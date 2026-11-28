@@ -142,7 +142,7 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>每站九肖台账 <span style="font-size:12px;color:#888;font-weight:400">v1.1.5</span></h1>
+    <h1>每站九肖台账 <span style="font-size:12px;color:#888;font-weight:400">v1.1.6</span></h1>
     <div class="meta">每站只记本站的九肖栏目（恰好9肖），排除杀栏 / 平特栏 / 图片栏 / 非九肖栏；生肖按站点原排序保留。<br>命中＝当期特肖落在九肖内；总中/总错与连对/连错由历史期推导；改料＝18点快照与当晚晚些快照九肖不一致。连错2期橙色提醒，连错≥3期红色重点提醒，顶部汇总列出。顶部「期号」下拉切换任意往期，主表即显示该期各站推荐；点任意一行可展开该站全部逐期明细（每期开奖、推荐九肖、中/错）复盘。</div>
   </header>
 
@@ -264,7 +264,7 @@ function renderTierBar(){
     return '<button type="button" class="tier-btn'+act+'" data-tier="'+t.key+'" title="'+t.desc+'"><span class="n">'+n+'</span><span class="nm">'+t.name+'</span></button>';
   }).join('')+'<span class="tier-hint" id="tierHint"></span>';
   Array.prototype.forEach.call(bar.querySelectorAll('.tier-btn'),function(b){
-    b.addEventListener('click',function(){ try{localStorage.setItem(TIER_KEY,b.dataset.tier);}catch(e){} renderTierBar(); renderPending(); });
+    b.addEventListener('click',function(){ try{localStorage.setItem(TIER_KEY,b.dataset.tier);}catch(e){} renderTierBar(); renderPending(); var s=document.getElementById('periodSel'); if(s && s.value!=='pending') render(); });
   });
   var def=tierDef(), excluded=DIR.sites.filter(function(x){return x.tier==='added'&&curTierKey()==='100';});
   var hint=document.getElementById('tierHint'); if(hint) hint.textContent='本档 '+tierCount(def)+' 站'+(excluded.length?' · 未纳入 '+excluded.length:'');
@@ -360,7 +360,7 @@ function firstPicks(){
     var per=LG.periods[i];
     Object.keys(per.stations).forEach(function(k){
       var r=per.stations[k];
-      if(r.status==='有九肖' && r.zodiacs && r.zodiacs.length){
+      if(r.status==='有九肖' && r.zodiacs && r.zodiacs.length && tierAllowed(r)){
         out.push({issue:i, key:k, siteKey:r.siteKey, system:r.system, name:nameOf(r,k), z:r.zodiacs[0]});
       }
     });
@@ -607,8 +607,11 @@ function renderSpecialNine(cur){
   if(!LG){ el.innerHTML=''; return; }
   var per=LG.periods[cur];
   var curPer=(POS&&POS.periods&&POS.periods[String(cur)])||null;
-  var curPos=curPer?curPer.firstRank:null;
-  var fr=(POS&&POS.total&&POS.total.firstRank)||null;
+  var tk=curTierKey();
+  var frbt=curPer?(curPer.firstRankByTier||{}):{};
+  var curPos=curPer?(frbt[tk]!=null?frbt[tk]:curPer.firstRank):null;
+  var frAll=(POS&&POS.total&&POS.total.firstRank)||null;
+  var fr=frAll?(frAll[tk]||frAll):null;
   var seg=fr?fr.seg:{}, n=fr?fr.n:0;
   function pct(k){ return n?Math.round((seg[k]||0)/n*100):0; }
   function row(label,k){ return '<div class="rank-row"><div class="rank-z">'+label+'</div><div class="rank-c">'+(seg[k]||0)+' 期 · '+pct(k)+'%</div></div>'; }
@@ -690,7 +693,7 @@ function render(){
   if(sel.value==='pending'){ document.getElementById('reviewSection').classList.add('hidden'); return; }
   var cur=sel.value||issues[issues.length-1];
   var per=LG.periods[cur];
-  var keys=Object.keys(per.stations);
+  var keys=Object.keys(per.stations).filter(function(k){return tierAllowed(per.stations[k]);});
   keys.sort(function(a,b){
     var ra=per.stations[a],rb=per.stations[b];
     if(ra.status!==rb.status) return ra.status==='有九肖'?-1:1;
@@ -826,6 +829,6 @@ fetchJson('data/max-zodiac-ledger.json').then(function(d){
 <script>
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
 </script>
-<div style="text-align:center;padding:18px 0 16px;color:var(--muted,#8a8f98);font-size:11px">九肖追踪 · 档位连错口径 · v1.1.5 · 2026-11-24</div>
+<div style="text-align:center;padding:18px 0 16px;color:var(--muted,#8a8f98);font-size:11px">九肖追踪 · 档位连错口径 · v1.1.6 · 2026-11-29</div>
 </body>
 </html>

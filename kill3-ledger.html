@@ -140,7 +140,7 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>每站杀三肖台账 <span style="font-size:12px;color:#888;font-weight:400">v1.1.5</span></h1>
+    <h1>每站杀三肖台账 <span style="font-size:12px;color:#888;font-weight:400">v1.1.6</span></h1>
     <div class="meta">每站只记本站固定的杀三肖栏（绝杀三肖/杀特3肖等），跳转外站的链接不计、同名站按站号分开记；生肖按站点原排序保留。<br>命中＝当期特肖<b>不在</b>所杀3肖内记「中」，落在所杀3肖内记「错」；总中/总错与连对/连错由逐期推导。连错2期橙色提醒，连错≥3期红色重点提醒。顶部「期号」下拉切换任意往期，主表即显示该期各站杀肖；点任意一行展开该站全部逐期明细（期号/开奖/推荐三肖/中错）复盘。<br>档位＝观察标记（S稳准 / A可靠 / B波动 / C噪声 / D反向，不足8期记观察），不参与中错判定。</div>
   </header>
 
@@ -245,7 +245,7 @@ function renderTierBar(){
     return '<button type="button" class="tier-btn'+act+'" data-tier="'+t.key+'" title="'+t.desc+'"><span class="n">'+n+'</span><span class="nm">'+t.name+'</span></button>';
   }).join('')+'<span class="tier-hint" id="tierHint"></span>';
   Array.prototype.forEach.call(bar.querySelectorAll('.tier-btn'),function(b){
-    b.addEventListener('click',function(){ try{localStorage.setItem(TIER_KEY,b.dataset.tier);}catch(e){} renderTierBar(); renderPendingKill(); });
+    b.addEventListener('click',function(){ try{localStorage.setItem(TIER_KEY,b.dataset.tier);}catch(e){} renderTierBar(); renderPendingKill(); if(CUR_ISSUE && document.getElementById('periodSel').value!=='pending') renderRank(CUR_ISSUE); });
   });
   var def=tierDef(), excluded=DIR.sites.filter(function(x){return x.tier==='added'&&curTierKey()==='100';});
   var hint=document.getElementById('tierHint'); if(hint) hint.textContent='本档 '+tierCount(def)+' 站'+(excluded.length?' · 未纳入 '+excluded.length:'');
@@ -341,9 +341,10 @@ function renderRank(cur){
   if(EDITION==='early'&&!earlyOk) EDITION='late';
   syncEditionBtns(per);
   var isEarly=EDITION==='early'&&earlyOk;
-  var rankArr=isEarly?(per.rankEarly||[]):per.rank;
-  var sitesN=isEarly?per.sitesEarly:per.sites;
-  var sk=isEarly?per.specialKilledEarly:per.specialKilled;
+  var tk=curTierKey();
+  var rankArr=isEarly?(per.rankEarly||[]):((per.rankByTier||{})[tk]||per.rank);
+  var sitesN=isEarly?per.sitesEarly:((per.sitesByTier||{})[tk]!=null?per.sitesByTier[tk]:per.sites);
+  var sk=isEarly?per.specialKilledEarly:((per.specialKilledByTier||{})[tk]!=null?per.specialKilledByTier[tk]:per.specialKilled);
   var tag=isEarly?'（早版对照）':'';
   if(!rankArr||!rankArr.length){
     subEl.textContent='第 '+cur+' 期'+tag+' 暂无杀三肖排行数据';
@@ -371,8 +372,9 @@ function renderRank(cur){
 function renderSpecial(per){
   var el=document.getElementById('specialRank');
   if(!KR||!KR.total||!KR.total.specialRank){ el.innerHTML=''; return; }
-  var sr=KR.total.specialRank;
-  var order=per.rank.map(function(r){return r.z;});
+  var srAll=KR.total.specialRank||{};
+  var sr=srAll[curTierKey()]||srAll;
+  var order=((per.rankByTier||{})[curTierKey()]||per.rank||[]).map(function(r){return r.z;});
   var curPos=per.actual?(order.indexOf(per.actual)+1):null;
   var c=sr.cred||{n:0,seg:{}};
   var seg=c.seg||{};
@@ -399,7 +401,8 @@ function renderCum(){
   var el=document.getElementById('cumList');
   if(!KR){el.innerHTML='';return;}
   var tot=KR.total||{};
-  var votes=tot.killVotes||{}, opens=tot.openCount||{};
+  var kv=tot.killVotes||{};
+  var votes=(kv[curTierKey()]||kv)||{}, opens=tot.openCount||{};
   var ZOD=Object.keys(votes).concat(Object.keys(opens).filter(function(z){return !(z in votes);}));
   var rows=ZOD.map(function(z){return {z:z,kill:votes[z]||0,open:opens[z]||0};})
     .sort(function(a,b){return b.kill-a.kill;});
@@ -611,7 +614,7 @@ function render(){
   if(sel.value==='pending'){ document.getElementById('reviewSection').classList.add('hidden'); return; }
   var cur=sel.value||issues[issues.length-1];
   var per=LG.periods[cur];
-  var keys=Object.keys(per.stations);
+  var keys=Object.keys(per.stations).filter(function(k){return tierAllowed(per.stations[k]);});
   keys.sort(function(a,b){
     var ra=per.stations[a],rb=per.stations[b];
     if(ra.status!==rb.status) return ra.status==='有三肖'?-1:1;
@@ -808,6 +811,6 @@ fetchJson('data/kill3-ledger.json').then(function(d){
 <script>
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
 </script>
-<div style="text-align:center;padding:18px 0 16px;color:var(--muted,#8a8f98);font-size:11px">杀三肖台账 · 档位票数与连错口径 · v1.1.4 · 2026-11-23</div>
+<div style="text-align:center;padding:18px 0 16px;color:var(--muted,#8a8f98);font-size:11px">杀三肖台账 · 档位票数与连错口径 · v1.1.6 · 2026-11-29</div>
 </body>
 </html>

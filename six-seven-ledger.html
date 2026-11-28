@@ -223,7 +223,7 @@
   <section class="hero">
     <div class="hero-grid">
       <div class="hero-main">
-        <div class="kicker">SIX / SEVEN ZODIAC LEDGER · v1.0.0</div>
+        <div class="kicker">SIX / SEVEN ZODIAC LEDGER · v1.0.1</div>
         <h1>六肖 · 七肖台账</h1>
         <p>逐站逐期记录带码主推六肖 / 七肖，开奖后复盘；生肖榜与号码榜分列。</p>
       </div>
@@ -358,7 +358,7 @@
 
   <footer class="foot">
     <span id="ruleNote">—</span>
-    <span>资料系统 · 只记录，不定论 · <b style="font-weight:700;color:var(--muted)">v1.0.0</b></span>
+    <span>资料系统 · 只记录，不定论 · <b style="font-weight:700;color:var(--muted)">v1.0.1</b></span>
   </footer>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -397,7 +397,7 @@ function renderTierBar(){
     return '<button type="button" class="tier-btn'+act+'" data-tier="'+t.key+'" title="'+t.desc+'"><span class="n">'+n+'</span><span class="nm">'+t.name+'</span></button>';
   }).join('')+'<span class="tier-hint" id="tierHint"></span>';
   Array.prototype.forEach.call(bar.querySelectorAll('.tier-btn'),function(b){
-    b.addEventListener('click',function(){ try{localStorage.setItem(TIER_KEY,b.dataset.tier);}catch(e){} renderTierBar(); renderPending(); });
+    b.addEventListener('click',function(){ try{localStorage.setItem(TIER_KEY,b.dataset.tier);}catch(e){} renderTierBar(); renderPending(); var s=$('periodSel'); if(s && s.value!=='pending') renderReview(); });
   });
   var def=tierDef(), excluded=DIR.sites.filter(function(x){return x.tier==='added'&&curTierKey()==='100';});
   var hint=document.getElementById('tierHint'); if(hint) hint.textContent='本档 '+tierCount(def)+' 站 · 当前维度现场重算'+(excluded.length?' · 未纳入 '+excluded.length:'');
@@ -659,7 +659,7 @@ function renderReview(){
   if(!per){ return; }
   var cfg=dimCfg();
   var allKeys=Object.keys(per.stations);
-  var keys=allKeys.filter(function(k){var r=per.stations[k];return r.hit===true||r.hit===false;});
+  var keys=allKeys.filter(function(k){var r=per.stations[k];return (r.hit===true||r.hit===false)&&tierAllowed(r);});
   var wins=keys.filter(function(k){return per.stations[k].hit===true;}).length;
   var misses=keys.filter(function(k){return per.stations[k].hit===false;}).length;
   var rate=keys.length?Math.round(wins/keys.length*100):0;
@@ -739,7 +739,7 @@ function filteredCurrentSites(){
     });
   }
   var per=LG.periods[currentPeriod]; if(!per) return [];
-  var keys=Object.keys(per.stations).filter(function(k){var r=per.stations[k];return r.hit===true||r.hit===false;}); var q2=reviewState.q.trim().toLowerCase();
+  var keys=Object.keys(per.stations).filter(function(k){var r=per.stations[k];return (r.hit===true||r.hit===false)&&tierAllowed(r);}); var q2=reviewState.q.trim().toLowerCase();
   return keys.map(function(k){return {key:k,r:per.stations[k]};}).filter(function(x){
     if(reviewState.filter==='hit' && x.r.hit!==true) return false;
     if(reviewState.filter==='miss' && x.r.hit!==false) return false;

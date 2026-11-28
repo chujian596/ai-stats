@@ -5,7 +5,7 @@
 口径（与前端榜单聚合/排序一致）：
 - 分母＝每期有有效推荐的站次；每站推荐项各计一票。
 - 榜序＝票数降序，同票生肖按生肖序、号码按数值序、其余按字符串序。
-- 名次＝开出项在固定全集票榜的 1-based 位置：有票项按票数在前，0 票项并列末位（＝有票数+1）；仅开出项不在全集（口径外）记 None（未入全集）。
+- 名次＝开出项在固定全集票榜的 1-based 位置：仅计有票项，按票数在前；0 票项记未上榜（None）；开出项不在全集（口径外）同样记 None（未入全集）。
 - 命中判定复用台账站级 hit 字段，本脚本不另造命中口径。
 - 杀三肖为反向榜（杀＝不推），名次仅作位置参考，命中语义与正向榜相反，单独标注。
 - 平特一肖：特肖(actual)名次单列；另按七肖集合(actualSet)逐肖记名次，与命中口径一致。
@@ -62,7 +62,7 @@ SHORT = {
     "head": "头数", "tail": "尾数", "size": "大小", "parity": "单双",
 }
 
-# 各榜固定全集（B 口径：0 票项并列末位，开出项必落在全集内）
+# 各榜固定全集（0 票项记未上榜，开出项 0 票同样不进名次桶）
 ENUMS = {
     "max_zodiac_first": list(ZOD), "max_zodiac_all": list(ZOD), "kill3": list(ZOD),
     "six": list(ZOD), "seven": list(ZOD), "pingte": list(ZOD),
@@ -123,16 +123,14 @@ def site_allowed(rec, tier):
 
 
 def rank_of(counter, item, enum=None):
-    """名次(1-based)：有票项按票数降序、同票按次序在前；0票项并列末位(=有票数+1)。
-    开出项不在固定全集内才返回 None（口径外兜底）。"""
+    """名次(1-based)：仅计有票项，按票数降序、同票按次序在前；0票项记未上榜(None)。
+    开出项不在固定全集内同样返回 None（口径外兜底）。"""
     item = str(item)
     voted = [(n, c) for n, c in counter.items() if c > 0]
     voted.sort(key=lambda kv: (-kv[1], order_key(kv[0])))
     names = [n for n, _ in voted]
     if item in names:
         return names.index(item) + 1
-    if enum and item in enum:
-        return len(voted) + 1
     return None
 
 
@@ -254,7 +252,7 @@ def analyze(board):
              for t in TIERS}
     return {"title": board["title"], "direction": board["direction"],
             "file": board["file"], "key": board["key"], "opts": board.get("opts", 12),
-            "rule": "名次＝开出项在跨站共识票榜的1-based位置；有票按票数在前，0票项并列末位(=有票数+1)，仅口径外项记未入全集；命中复用台账hit；各档独立计票排名",
+            "rule": "名次＝开出项在跨站共识票榜的1-based位置；仅计有票项，0票项记未上榜(None)，口径外项同样记未入全集；命中复用台账hit；各档独立计票排名",
             "tiers": tiers, "periods": periods}
 
 
@@ -272,7 +270,7 @@ def _matrix_block(L, boards, keys, tier_key, title):
 
     for i in range(1, 13):
         L.append("| " + " | ".join([f"第{i}位"] + [cell(k, i) for k in keys]) + " |")
-    L.append("| " + " | ".join(["未入全集"] + [str(boards[k]["tiers"][tier_key]["summary"]["rankNone"]) for k in keys]) + " |")
+    L.append("| " + " | ".join(["未上榜"] + [str(boards[k]["tiers"][tier_key]["summary"]["rankNone"]) for k in keys]) + " |")
     L.append("| " + " | ".join(["期数"] + [str(boards[k]["tiers"][tier_key]["summary"]["periods"]) for k in keys]) + " |")
     L.append("")
 
@@ -302,7 +300,7 @@ def write_report(boards):
         ps = b["periods"]; iss = sorted(ps, key=int)
         L += [f"### {b['title']}（{iss[0]}~{iss[-1]}）", "", "| 期 | 名次 |", "|---|---|"]
         for i in iss:
-            q = ps[i]; r = "未入全集" if q["rank"] is None else q["rank"]
+            q = ps[i]; r = "未上榜" if q["rank"] is None else q["rank"]
             L.append(f"| {i} | {r} |")
         L.append("")
     open(os.path.join(DATA, "rank-position-report.md"), "w", encoding="utf-8").write("\n".join(L))

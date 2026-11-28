@@ -223,7 +223,7 @@
   <section class="hero">
     <div class="hero-grid">
       <div class="hero-main">
-        <div class="kicker">EXTENDED LEDGER · v2.0.5 / 06 DIMENSIONS</div>
+        <div class="kicker">EXTENDED LEDGER · v2.0.6 / 06 DIMENSIONS</div>
         <h1>扩展维度台账</h1>
         <p>逐站逐期记录推荐，开奖后自动复盘。看清共识，也看清偏差。</p>
       </div>
@@ -354,7 +354,7 @@
 
   <footer class="foot">
     <span id="ruleNote">—</span>
-    <span>资料系统 · 只记录，不定论 · <b style="font-weight:700;color:var(--muted)">v2.0.5</b></span>
+    <span>资料系统 · 只记录，不定论 · <b style="font-weight:700;color:var(--muted)">v2.0.6</b></span>
   </footer>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -397,7 +397,7 @@ function renderTierBar(){
     return '<button type="button" class="tier-btn'+act+'" data-tier="'+t.key+'" title="'+t.desc+'"><span class="n">'+n+'</span><span class="nm">'+t.name+'</span></button>';
   }).join('')+'<span class="tier-hint" id="tierHint"></span>';
   Array.prototype.forEach.call(bar.querySelectorAll('.tier-btn'),function(b){
-    b.addEventListener('click',function(){ try{localStorage.setItem(TIER_KEY,b.dataset.tier);}catch(e){} renderTierBar(); renderPending(); });
+    b.addEventListener('click',function(){ try{localStorage.setItem(TIER_KEY,b.dataset.tier);}catch(e){} renderTierBar(); renderPending(); var s=$('periodSel'); if(s && s.value!=='pending') renderReview(); });
   });
   var def=tierDef(), excluded=DIR.sites.filter(function(x){return x.tier==='added'&&curTierKey()==='100';});
   var hint=document.getElementById('tierHint'); if(hint) hint.textContent='本档 '+tierCount(def)+' 站 · 当前维度现场重算'+(excluded.length?' · 未纳入 '+excluded.length:'');
@@ -652,7 +652,7 @@ function renderReview(){
   var per=LG.periods[currentPeriod];
   if(!per){ return; }
   var cfg=dimCfg();
-  var keys=Object.keys(per.stations);
+  var keys=Object.keys(per.stations).filter(function(k){return tierAllowed(per.stations[k]);});
   var wins=keys.filter(function(k){return per.stations[k].hit===true;}).length;
   var misses=keys.filter(function(k){return per.stations[k].hit===false;}).length;
   var rate=keys.length?Math.round(wins/keys.length*100):0;
@@ -730,7 +730,7 @@ function filteredCurrentSites(){
     });
   }
   var per=LG.periods[currentPeriod]; if(!per) return [];
-  var keys=Object.keys(per.stations); var q2=reviewState.q.trim().toLowerCase();
+  var keys=Object.keys(per.stations).filter(function(k){return tierAllowed(per.stations[k]);}); var q2=reviewState.q.trim().toLowerCase();
   return keys.map(function(k){return {key:k,r:per.stations[k]};}).filter(function(x){
     if(reviewState.filter==='hit' && x.r.hit!==true) return false;
     if(reviewState.filter==='miss' && x.r.hit!==false) return false;
