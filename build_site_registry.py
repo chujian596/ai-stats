@@ -5,6 +5,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PARENT = HERE.parent
 alias = json.load(open(HERE/'data/site-aliases.json', encoding='utf-8')).get('aliases', {})
+try:
+    removed = set(json.load(open(HERE/'data/removed-sites.json', encoding='utf-8')).get('sites', []))
+except Exception:
+    removed = set()
 snaps = sorted((PARENT/'snapshots').glob('snapshot-*.json'), key=os.path.getmtime)
 snap = snaps[-1]
 d = json.load(open(snap, encoding='utf-8'))
@@ -13,6 +17,7 @@ rows = []
 i = 0
 for key, s in d.get('sites', {}).items():
     site = s.get('siteKey'); sysname = s.get('system', '')
+    if f'{sysname}:{site}' in removed: continue
     host = sysname.replace('wanpz-', '')  # h2 / h9
     cols = s.get('columns', {})
     k3 = cols.get('杀特3肖') or cols.get('绝杀三肖') or cols.get('📛绝杀三肖')

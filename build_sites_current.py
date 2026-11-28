@@ -16,6 +16,10 @@ def load(p):
     return json.loads(Path(p).read_text(encoding='utf-8'))
 
 official = load(ROOT/'official-history.json')
+try:
+    removed = set(load(ROOT/'data/removed-sites.json').get('sites', []))
+except Exception:
+    removed = set()
 hist = {}
 # 历史库（到 317 左右）
 mh = load(PARENT/'multi-site-history.json')
@@ -41,6 +45,7 @@ for sp in snaps:
     for key, rec in (d.get('sites') or {}).items():
         if not (key.startswith('wanpz-') or key.startswith('bdmijg-')): continue
         sk = str(rec.get('siteKey'))
+        if f"{rec.get('system','')}:{sk}" in removed: continue
         h = hist.setdefault(sk, {})
         for col in COLS:
             v = (rec.get('columns') or {}).get(col,{}).get('value')
@@ -54,6 +59,7 @@ sites = []
 for key, rec in (latest.get('sites') or {}).items():
     if not (key.startswith('wanpz-') or key.startswith('bdmijg-')): continue
     sk = str(rec.get('siteKey'))
+    if f"{rec.get('system','')}:{sk}" in removed: continue
     h = hist.get(sk, {})
     def score(col):
         hit=miss=0

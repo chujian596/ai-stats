@@ -21,6 +21,10 @@ SNAP_DIR = os.path.join(PARENT, "snapshots")
 OUT = os.path.join(ROOT, "data", "current-recommend.json")
 CHANGE_LEDGER = os.path.join(PARENT, "改料台账.json")
 SITE_DIRECTORY = os.path.join(ROOT, "data", "site-directory.json")
+try:
+    REMOVED_SITES = set(json.load(open(os.path.join(ROOT, "data", "removed-sites.json"), encoding="utf-8")).get("sites", []))
+except Exception:
+    REMOVED_SITES = set()
 Z = "鼠牛虎兔龙蛇马羊猴鸡狗猪"
 WAVE = "红蓝绿"
 # 与 build_kill3_ledger.py 同一杀三肖栏口径
@@ -386,6 +390,7 @@ def main():
         for _sk, sd in merged_sites.items():
             system = sd.get("system", "?")
             site_key = str(sd.get("siteKey", _sk))
+            if f"{system}:{site_key}" in REMOVED_SITES: continue
             carried = bool(sd.get("carried"))
             carry_from = sd.get("carryFrom")
             cols = sd.get("columns") or {}
@@ -456,6 +461,8 @@ def main():
         known_keys = load_known_site_keys()
         empty_stations = []
         for fk, fr in fail_map.items():
+            if f"{fr.get('system','')}:{str(fr.get('siteKey',''))}" in REMOVED_SITES:
+                continue
             if fk in have_keys:
                 continue
             kind = fr.get("failKind", "fetch_error")
