@@ -26,6 +26,8 @@ DATA = os.path.join(ROOT, "data")
 OUT = os.path.join(DATA, "rank-position-stats.json")
 ZOD = "鼠牛虎兔龙蛇马羊猴鸡狗猪"
 SAMPLE_MIN = 30
+# 样本窗口下限：316 起站池抓取体系成型（站数 20+）；此前为个位数薄样本，票榜口径不可比，不计入频次。
+MIN_ISSUE = 316
 
 # key, 标题, 文件, 推荐字段, 开出字段, 是否只取首项, 方向, 选项上限
 BOARDS = [
@@ -180,6 +182,8 @@ def analyze(board):
     enum = ENUMS.get(board["key"])
 
     for issue in sorted(ledger.get("periods", {}).keys(), key=int):
+        if int(issue) < MIN_ISSUE:
+            continue  # 早于样本窗口下限：站池不足，不计入频次统计
         per = ledger["periods"][issue]
         actual = per.get(board["actual"])
         actual = None if actual is None else str(actual)
