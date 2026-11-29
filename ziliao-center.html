@@ -1102,16 +1102,6 @@
           </div>
           <div id="exRows" class="site-grid"></div>
         </div>
-        <div class="subcard" id="exCatRecWrap">
-          <h3>推荐肖 · 分类排行榜</h3>
-          <div class="subhint" id="exCatRecHint">—</div>
-          <div id="exCatRec"></div>
-        </div>
-        <div class="subcard" id="exCatKillWrap">
-          <h3>杀肖 · 分类排行榜</h3>
-          <div class="subhint" id="exCatKillHint">—</div>
-          <div id="exCatKill"></div>
-        </div>
       </div>
     </div>
   </section>
@@ -1151,7 +1141,7 @@
     </div>
   </section>
 
-  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.32</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
+  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.33</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
 </div>
 
 <div class="modal hidden" id="rulesModal" aria-hidden="true">
@@ -2736,7 +2726,7 @@
     var P=cfg.prefix;
     function el(id){ return $(P+id); }
     var st={dim:cfg.dims[0].key, LG:null, mode:'pending', period:'',
-      pend:{q:'',sort:'name',filter:'all'}, rev:{q:'',sort:'name',filter:'all'}, cache:{}, catCache:{}};
+      pend:{q:'',sort:'name',filter:'all'}, rev:{q:'',sort:'name',filter:'all'}, cache:{}};
     function dimCfg(){ return cfg.dims.find(function(d){return d.key===st.dim;})||cfg.dims[0]; }
     function isSplit(){ var d=dimCfg(); return !!(d&&d.split); }
     function lgMain(){ return isSplit()?st.LG.left:st.LG; }
@@ -2936,7 +2926,6 @@
         return nameOf(a,a.siteKey).localeCompare(nameOf(b,b.siteKey),'zh');
       });
       el('PendList').innerHTML=list.map(pendCard).join('')||'<div class="empty">没有符合条件的站点</div>';
-      renderCatRank();
     }
     function reviewCard(x){
       var split=isSplit();
@@ -2973,77 +2962,6 @@
         if(zs.length) sites++;
       });
       return {agg:agg,sites:sites,actual:actual};
-    }
-    var CAT_DEFS=[
-      {g:'rec', name:'九肖', src:'nine', file:'max-zodiac-ledger.json', base:9/12},
-      {g:'rec', name:'七肖', src:'fetch', file:'seven-zodiac-ledger.json', base:7/12},
-      {g:'rec', name:'六肖', src:'fetch', file:'six-zodiac-ledger.json', base:6/12},
-      {g:'rec', name:'五肖', src:null, base:5/12},
-      {g:'rec', name:'四肖', src:null, base:4/12},
-      {g:'rec', name:'三肖', src:null, base:3/12},
-      {g:'rec', name:'平特一肖', src:'fetch', file:'pingte-ledger.json', base:7/12},
-      {g:'kill', name:'绝杀一肖', src:null, base:11/12},
-      {g:'kill', name:'必杀两肖', src:null, base:10/12},
-      {g:'kill', name:'绝杀二肖', src:null, base:10/12},
-      {g:'kill', name:'绝杀三肖', src:'kill', file:'kill3-ledger.json', base:9/12},
-      {g:'kill', name:'稳杀五肖', src:null, base:7/12}
-    ];
-    function ensureCatLg(def){
-      if(def.src==='nine') return Promise.resolve(S.nine||null);
-      if(def.src==='kill') return Promise.resolve(S.kill||null);
-      if(!def.src) return Promise.resolve(null);
-      if(st.catCache[def.file]) return Promise.resolve(st.catCache[def.file]);
-      return fetchJson('data/'+def.file).then(function(lg){ st.catCache[def.file]=lg; return lg; }).catch(function(){ return null; });
-    }
-    function aggLedger(lg){
-      if(!lg||!lg.periods) return null;
-      var n=0, h=0;
-      Object.keys(lg.periods).forEach(function(per){
-        var stx=(lg.periods[per].stations)||{};
-        Object.keys(stx).forEach(function(k){
-          var r=stx[k];
-          if(r.hit===null||r.hit===undefined) return;
-          if(!tierAllowed({siteId:k,system:r.system,siteKey:r.siteKey})) return;
-          n++; if(r.hit===true) h++;
-        });
-      });
-      return n?{n:n,h:h,rate:h/n}:null;
-    }
-    function catRowHtml(def,stat){
-      if(!stat){
-        return '<tr><td><div class="site-name" style="color:var(--faint)">'+esc(def.name)+'</div></td>'+
-          '<td colspan="6" style="color:var(--faint)">暂无对账 · 散见原文，未入台账</td></tr>';
-      }
-      var base=def.base, excess=(stat.rate-base)*100;
-      var exCls=excess>0?'hit':(excess<0?'miss':'unk');
-      var tier=excess>0&&stat.n>=10?'good':(excess<0?'bad':'watch');
-      var tCls=tier==='good'?'hit':(tier==='bad'?'miss':'unk');
-      var tTx=tier==='good'?'占优':(tier==='bad'?'跑输':'观察');
-      return '<tr><td><div class="site-name">'+esc(def.name)+'</div></td>'+
-        '<td>'+stat.n+'</td><td>'+stat.h+'</td><td>'+(stat.rate*100).toFixed(1)+'%</td><td>'+(base*100).toFixed(1)+'%</td>'+
-        '<td><span class="hit-badge '+exCls+'">'+(excess>=0?'+':'')+excess.toFixed(1)+'</span></td>'+
-        '<td><span class="hit-badge '+tCls+'">'+tTx+'</span></td></tr>';
-    }
-    function renderCatGroup(results, box, hint){
-      var live=results.filter(function(r){return r.stat;});
-      live.sort(function(a,b){ return ((b.stat.rate-b.def.base)-(a.stat.rate-a.def.base))||(b.stat.n-a.stat.n); });
-      var empty=results.filter(function(r){return !r.stat;});
-      var html='<table class="detail-table"><thead><tr><th>分类</th><th style="width:13%">样本站次</th><th style="width:11%">命中</th><th style="width:12%">命中率</th><th style="width:11%">基线</th><th style="width:12%">超额</th><th style="width:11%">分层</th></tr></thead><tbody>';
-      live.forEach(function(r){ html+=catRowHtml(r.def,r.stat); });
-      empty.forEach(function(r){ html+=catRowHtml(r.def,null); });
-      html+='</tbody></table>';
-      box.innerHTML=html;
-      hint.textContent='按跑赢随机基线排序 · 共 '+live.length+' 类已对账 · 几肖基线不同，看超额不看裸命中率 · 历史记录不代表下期';
-    }
-    function renderCatRank(){
-      var recBox=el('CatRec'), killBox=el('CatKill');
-      if(!recBox||!killBox) return;
-      Promise.all(CAT_DEFS.map(function(def){
-        return ensureCatLg(def).then(function(lg){ return {def:def, stat:aggLedger(lg)}; });
-      })).then(function(results){
-        renderCatGroup(results.filter(function(r){return r.def.g==='rec';}), recBox, el('CatRecHint'));
-        renderCatGroup(results.filter(function(r){return r.def.g==='kill';}), killBox, el('CatKillHint'));
-      }).catch(function(){ recBox.innerHTML='<div class="empty">分类榜读取失败</div>'; });
     }
     function toggleRankWrap(split, pend){
       var w1=el(pend?'PendRankWrap':'RankWrap'), w2=el(pend?'PendDualWrap':'DualWrap');
@@ -3101,7 +3019,6 @@
         return nameOf(ra,a.key).localeCompare(nameOf(rb,b.key),'zh');
       });
       el('Rows').innerHTML=list.map(function(x){return reviewCard(x);}).join('')||'<div class="empty">没有符合条件的站点</div>';
-      renderCatRank();
     }
     function applyChips(id,active){
       Array.prototype.forEach.call(el(id).querySelectorAll('.filter-chip'),function(b){ b.classList.toggle('on',b.dataset.filter===active); });
