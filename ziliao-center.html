@@ -1060,6 +1060,11 @@
           <button class="btn" id="exCopy" type="button">复制本期</button>
           <button class="btn ghostish" id="exExpand" type="button">展开全部</button>
         </div>
+        <div class="subcard" id="exSiteRankWrap">
+          <h3>站级历史榜 · 跑赢随机基线</h3>
+          <div class="subhint" id="exSiteRankHint">—</div>
+          <div id="exSiteRank"></div>
+        </div>
         <div id="exPend">
           <div class="subcard" id="exPendRankWrap"><h3>共识票数</h3><div class="subhint" id="exPendHint"></div><div id="exPendRank"></div></div>
           <div class="two-col hidden" id="exPendDualWrap">
@@ -1141,7 +1146,7 @@
     </div>
   </section>
 
-  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.30</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
+  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.31</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
 </div>
 
 <div class="modal hidden" id="rulesModal" aria-hidden="true">
@@ -2926,6 +2931,7 @@
         return nameOf(a,a.siteKey).localeCompare(nameOf(b,b.siteKey),'zh');
       });
       el('PendList').innerHTML=list.map(pendCard).join('')||'<div class="empty">没有符合条件的站点</div>';
+      renderSiteRank();
     }
     function reviewCard(x){
       var split=isSplit();
@@ -2962,6 +2968,73 @@
         if(zs.length) sites++;
       });
       return {agg:agg,sites:sites,actual:actual};
+    }
+    function baseOf(side){
+      var d=dimCfg();
+      if(isSplit()) return side==='right'?d.right.base:d.left.base;
+      return d.base;
+    }
+    function aggSiteRank(side){
+      var lg=lgOf(side), agg={};
+      if(!lg||!lg.periods) return [];
+      Object.keys(lg.periods).sort(function(a,b){return +a-+b;}).forEach(function(per){
+        var stations=(lg.periods[per].stations)||{};
+        Object.keys(stations).forEach(function(k){
+          var r=stations[k];
+          if(!tierAllowed({siteId:k,system:r.system,siteKey:r.siteKey})) return;
+          if(r.hit===null||r.hit===undefined) return;
+          var a=agg[k]||(agg[k]={key:k,n:0,h:0,last5:[],name:nameOf(r,k),sub:subOf(r),column:r.column,seq:r.seq});
+          a.n++; if(r.hit===true) a.h++; a.last5.push(r.hit===true?1:0);
+        });
+      });
+      return Object.keys(agg).map(function(k){
+        var a=agg[k], l5=a.last5.slice(-5);
+        a.last5Hit=l5.filter(function(x){return x===1;}).length;
+        a.last5Len=l5.length;
+        a.rate=a.n?a.h/a.n:0;
+        a.base=baseOf(side);
+        a.excess=(a.rate-a.base)*100;
+        a.tier=a.n<5?'watch':(a.excess>0?(a.n>=10?'good':'watch'):'bad');
+        return a;
+      });
+    }
+    function rankRowHtml(r,i){
+      var exCls=r.excess>0?'hit':(r.excess<0?'miss':'unk');
+      var tierCls=r.tier==='good'?'hit':(r.tier==='bad'?'miss':'unk');
+      var tierTx=r.tier==='good'?'占优':(r.tier==='bad'?'跑输':'观察');
+      return '<tr><td>'+(i+1)+'</td>'+
+        '<td><div class="site-name">'+seqTag(r)+esc(r.name)+'</div><div class="site-sub" style="font-size:9px;color:var(--faint)">'+esc(r.sub||'')+(r.column?' · '+esc(r.column):'')+'</div></td>'+
+        '<td>'+r.n+' 期</td><td>'+(r.rate*100).toFixed(1)+'%</td><td>'+(r.base*100).toFixed(1)+'%</td>'+
+        '<td><span class="hit-badge '+exCls+'">'+(r.excess>=0?'+':'')+r.excess.toFixed(1)+'</span></td>'+
+        '<td>'+r.last5Hit+'/'+r.last5Len+'</td>'+
+        '<td><span class="hit-badge '+tierCls+'">'+tierTx+'</span></td></tr>';
+    }
+    function siteRankHtml(rows){
+      var main=rows.filter(function(r){return r.n>=5;});
+      var watch=rows.filter(function(r){return r.n<5;});
+      main.sort(function(a,b){return b.excess-a.excess||b.n-a.n;});
+      var head='<table class="detail-table"><thead><tr><th style="width:7%">#</th><th>站点 / 栏目</th><th style="width:11%">样本</th><th style="width:11%">命中率</th><th style="width:11%">基线</th><th style="width:12%">超额</th><th style="width:12%">近5期</th><th style="width:10%">分层</th></tr></thead><tbody>';
+      var body=main.map(rankRowHtml).join('');
+      var watchHtml='';
+      if(watch.length){
+        watch.sort(function(a,b){return b.n-a.n;});
+        watchHtml='<details class="site-card" style="margin-top:8px"><summary style="min-height:26px;padding:0 12px"><div class="site-name">样本不足（&lt;5 期）· '+watch.length+' 站</div></summary><div class="site-card-body">'+
+          '<table class="detail-table"><tbody>'+watch.map(rankRowHtml).join('')+'</tbody></table></div></details>';
+      }
+      return head+body+'</tbody></table>'+watchHtml;
+    }
+    function renderSiteRank(){
+      var box=el('SiteRank'); if(!box) return;
+      var d=dimCfg();
+      if(isSplit()){
+        var L=aggSiteRank('left'), R=aggSiteRank('right');
+        el('SiteRankHint').textContent='头数 / 尾数分栏 · 按跑赢随机基线排序 · 样本≥5期入榜 · 历史记录不代表下期';
+        box.innerHTML='<div class="two-col"><div class="subcard"><h3>头数站级榜</h3>'+siteRankHtml(L)+'</div><div class="subcard"><h3>尾数站级榜</h3>'+siteRankHtml(R)+'</div></div>';
+      } else {
+        var rows=aggSiteRank(null);
+        el('SiteRankHint').textContent=d.title+' · 基线 '+(baseOf(null)*100).toFixed(1)+'% · 按超额基线排序 · 样本≥5期入榜 · 历史记录不代表下期';
+        box.innerHTML=siteRankHtml(rows);
+      }
     }
     function toggleRankWrap(split, pend){
       var w1=el(pend?'PendRankWrap':'RankWrap'), w2=el(pend?'PendDualWrap':'DualWrap');
@@ -3019,6 +3092,7 @@
         return nameOf(ra,a.key).localeCompare(nameOf(rb,b.key),'zh');
       });
       el('Rows').innerHTML=list.map(function(x){return reviewCard(x);}).join('')||'<div class="empty">没有符合条件的站点</div>';
+      renderSiteRank();
     }
     function applyChips(id,active){
       Array.prototype.forEach.call(el(id).querySelectorAll('.filter-chip'),function(b){ b.classList.toggle('on',b.dataset.filter===active); });
@@ -3105,13 +3179,13 @@
         $('ssMixSevenCode').innerHTML=codeRankHtml(sevC);
       }}),
     ex:makeEmbed({prefix:'ex', dual:false, reviewHasOnly:false, tabCount:'tabExCount', dims:[
-      {key:'pingte',title:'平特一肖',file:'pingte-ledger.json',ext:'pingte',hot:'actual'},
-      {key:'wave',title:'波色',file:'wave-ledger.json',ext:'wave',hot:'actualWave'},
+      {key:'pingte',title:'平特一肖',file:'pingte-ledger.json',ext:'pingte',hot:'actual',base:7/12},
+      {key:'wave',title:'波色',file:'wave-ledger.json',ext:'wave',hot:'actualWave',base:2/3},
       {key:'headtail',title:'头数·尾数',split:true,
-        left:{file:'head-ledger.json',ext:'head',hot:'actualHead',label:'头数'},
-        right:{file:'tail-ledger.json',ext:'tail',hot:'actualTail',label:'尾数'}},
-      {key:'size',title:'大小',file:'size-ledger.json',ext:'size',hot:'actualSize'},
-      {key:'parity',title:'单双',file:'parity-ledger.json',ext:'parity',hot:'actualParity'}]})
+        left:{file:'head-ledger.json',ext:'head',hot:'actualHead',label:'头数',base:3/5},
+        right:{file:'tail-ledger.json',ext:'tail',hot:'actualTail',label:'尾数',base:7/10}},
+      {key:'size',title:'大小',file:'size-ledger.json',ext:'size',hot:'actualSize',base:1/2},
+      {key:'parity',title:'单双',file:'parity-ledger.json',ext:'parity',hot:'actualParity',base:1/2}]})
   };
   function bind(){
     $('tabbar').addEventListener('click',function(e){var b=e.target.closest('button[data-tab]');if(b)switchTab(b.dataset.tab);});
