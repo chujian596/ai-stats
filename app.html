@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.11</title>
+<title>录单 · v61.12</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1182,7 +1182,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.11';
+var APP_VER = 'v61.12';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -13887,8 +13887,13 @@ function renderRisk(){
   const pteKept = pteTotalSalesSum - pteFlyAmt;
   const lxKept = Math.max(0, lxTotalSalesSum - effectiveLxFly);
   const totalOtherPayout = ptePayout + lxPayout;
-  const worstNum = sorted[0];
-  const worstKeptBet = Math.max(0, (numBets[worstNum]||0) - realFlyOfNum(worstNum));
+  // 最坏场景要扫全部 49 个号的实际自留，不能只看注额最大的号：
+  // 注额最大的号可能已经飞得更多，另一个号的实际自留反而更高。
+  let worstNum = 0, worstKeptBet = 0;
+  for(let i=1;i<=49;i++){
+    const keptBet = Math.max(0, (numBets[i]||0) - realFlyOfNum(i));
+    if(keptBet > worstKeptBet){ worstKeptBet = keptBet; worstNum = i; }
+  }
   const worstNet = keptCash - worstKeptBet*payMult - totalOtherPayout;
   // 集中度
   const top5sum = top5.reduce((s,n) => s + numBets[n], 0);
@@ -14478,7 +14483,8 @@ function renderRisk(){
       var _sBest = simAddNum(_sb, _scap, 49, _scap);
       var _simRows = '';
       // 当前盘面最坏（刷新时同步给「目标最坏」输入框）
-      window.__curWorst = _kept - 47 * Math.max.apply(null, _bets.map(function(b){ return Math.min(b.nb, _cap); })) + _othNet;
+      // 当前最坏按实际已飞后的自留算；不能用「按阈值从零重算」的 _kept，否则会跟分组表差一截
+      window.__curWorst = specWorstNet + _othNet;
       var _ntv = (window.__needTarget !== undefined && window.__needTarget !== null && window.__needTarget !== '') ? window.__needTarget : Math.round(window.__curWorst);
       // 现在注额最少的 12 个号，先给人看"哪些号能补"
       var _lowArr = [];
@@ -14506,7 +14512,7 @@ function renderRisk(){
          + `<div style="font-size:11px;color:#888;margin-bottom:4px">`
          + `<span>现在 ${_bets.filter(function(b){return b.nb>0}).length}/49 号有注</span>`
          + `<span style="margin-left:6px">自留 ${_sK.toFixed(0)}</span>`
-         + `<span style="margin-left:6px">最坏 ${(_kept - 47*Math.max.apply(null,_bets.map(function(b){return Math.min(b.nb,_cap);}))).toFixed(0)}</span>`
+         + `<span style="margin-left:6px">最坏 ${(specWorstNet+_othNet).toFixed(0)}</span>`
          + `</div>`
          + `<div style="font-size:11px;color:#666;margin-bottom:3px">补**最低**的号（补新号不会抬高最重号，纯粹加自留）：</div>`
          + _lowHint
