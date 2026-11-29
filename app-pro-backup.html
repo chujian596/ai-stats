@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.13-Pro</title>
+<title>录单Pro · v61.14-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1182,7 +1182,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.13-Pro';
+var APP_VER = 'v61.14-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -16364,13 +16364,17 @@ function billRefreshBar(){
   const st = document.getElementById('billDayStat');
   if(st){
     const s = billSum();
-    let net = s.net, label = '净';
+    let net = s.net, label = '净', showNet = true;
     try{
       const b = buildBill();
-      if(b && b.draw && b.myNet !== null){ net = b.myNet; label = '自留净'; }
+      if(b){
+        label = '待开奖'; showNet = false;
+        if(b.draw && b.myNet !== null){ net = b.myNet; label = '自留净'; showNet = true; }
+      }
     }catch(e){}
     const f = v => (v >= 0 ? '+' : '') + v.toFixed(2);
-    st.textContent = s.n ? ('本期 ' + s.n + ' 单 · 收 ' + s.amt.toFixed(2) + ' · ' + label + ' ' + f(net)) : '本期暂无记录';
+    const tail = showNet ? (label + ' ' + f(net)) : label;
+    st.textContent = s.n ? ('本期 ' + s.n + ' 单 · 收 ' + s.amt.toFixed(2) + ' · ' + tail) : '本期暂无记录';
   }
 }
 
