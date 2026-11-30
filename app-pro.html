@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.14-Pro</title>
+<title>录单Pro · v61.15-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1182,7 +1182,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.14-Pro';
+var APP_VER = 'v61.15-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -9882,7 +9882,7 @@ function hideLiveBalls(){
   var box = document.getElementById('liveBalls');
   if(box){ box.style.display = 'none'; box.innerHTML = ''; }
 }
-// 自动定时获取开奖：21:33-21:35每秒刷新，号码逐个出来实时显示，稳定后才结算
+// 自动定时获取开奖：21:33-21:36每秒刷新，号码逐个出来实时显示；21:35 前只预览，21:35 后才结算
 var _liveDrawLast = '';
 var _liveDrawStable = 0;
 var _autoSettledPeriod = 0;
@@ -9890,7 +9890,8 @@ setInterval(function(){
   var now = new Date();
   var h = now.getHours(), m = now.getMinutes();
   var btn = document.getElementById('drawFetchBtn');
-  var isDrawTime = (h === 21 && m >= 33 && m <= 35);
+  var isDrawTime = (h === 21 && m >= 33 && m <= 36);
+  var canSettle = (h === 21 && m >= 35);
   if(btn && !_drawFetchBusy){
     if(isDrawTime){
       btn.textContent = '正在获取开奖数据...';
@@ -9909,6 +9910,9 @@ setInterval(function(){
       var _dk = (shop === 'B') ? 'hongkong' : 'macao';
       var m2 = d.latest && d.latest[_dk];
       if(!m2 || !m2.winner_numbers) return;
+      // 源头还没翻到今天的期：只可能是上一期/往日数据，不显示也不结算
+      var _autoDay = drawDayOf(m2);
+      if(_autoDay && _autoDay !== todayStr()) return;
       var newPeriod = parseInt(m2.draw);
       if(newPeriod <= already) return;
       var nums = m2.winner_numbers;
@@ -9918,11 +9922,20 @@ setInterval(function(){
       if(el) el.textContent = '期' + m2.draw + ' ' + numsStr + (nums.length < 7 ? ' ...' : '');
       renderLiveBalls(nums, true);
       // 凑齐7个后，连续两次相同才结算（防止号码跳动）
-      if(nums.length >= 7){
+      if(nums.length >= 7 && canSettle){
         var key = m2.draw + '|' + nums.join(',');
         if(key === _liveDrawLast){
           _liveDrawStable++;
-          if(_liveDrawStable >= 2 && newPeriod != _autoSettledPeriod){
+          // 21:35 前只预览不结算；连续 3 秒不变 + 期号前进才写账
+          if(_liveDrawStable >= 3 && newPeriod != _autoSettledPeriod){
+            // 防“期号先翻新、号码还是上一期”：7 个号与前一期完全相同则不结算
+            var _prev = lastDraw;
+            if(_prev && _prev.period && Number(_prev.period) !== newPeriod &&
+               _prev.regularNums && _prev.specialNum != null){
+              var _prevNums = _prev.regularNums.concat([_prev.specialNum]).map(Number).join(',');
+              var _newNums = nums.map(Number).join(',');
+              if(_prevNums === _newNums) return;
+            }
             _autoSettledPeriod = newPeriod;
             _liveDrawLast = ''; _liveDrawStable = 0;
             document.getElementById('input').value = '开' + m2.draw + ' ' + numsStr;
