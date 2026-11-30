@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.15-Pro</title>
+<title>录单Pro · v61.16-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1182,7 +1182,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.15-Pro';
+var APP_VER = 'v61.16-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -12143,6 +12143,16 @@ function copyProfit(){
   navigator.clipboard.writeText(text).then(()=>myAlert('已复制盈亏明细'));
 }
 
+function orderDayKey(o){
+  var raw = String((o && (o.ts || o.createdAt)) || '');
+  var m = raw.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+  if(m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+  return raw.trim().slice(0, 10);
+}
+function todayDayKey(){
+  var d = new Date();
+  return d.getFullYear() + '-' + ('0' + (d.getMonth()+1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
 function orderFilterState(){
   var q = (document.getElementById('orderSearch')||{}).value || '';
   var day = (document.getElementById('orderDay')||{}).value || 'all';
@@ -12150,8 +12160,7 @@ function orderFilterState(){
 }
 function orderMatches(o, isHK, st){
   if(st.day === 'today'){
-    var today = new Date().toLocaleDateString('zh-CN');
-    if(String(o.createdAt||'').slice(0,10) !== today) return false;
+    if(orderDayKey(o) !== todayDayKey()) return false;
   }
   if(st.day === 'hk' && !isHK) return false;
   if(!st.q) return true;
@@ -16505,6 +16514,20 @@ function billArchiveNow(silent){
   return true;
 }
 
+function billAdoptToday(){
+  const book = billBookDate() || '';
+  const today = billToday();
+  const tip = document.getElementById('billRollTip');
+  if(!book || book === today){ if(tip) tip.style.display = 'none'; billRefreshBar(); return; }
+  const n = activeOrders().length;
+  myConfirm('把当前账本日期从 ' + book + ' 改到今天 ' + today + '？\n\n不会归档、不会清空订单和赔付，只改账本归属日期。\n当前 ' + n + ' 单必须确实都是今天的单，才用这个按钮；如果里面混有 ' + book + ' 的旧单，先取消。', function(){
+    billSetBookDate(today);
+    if(tip) tip.style.display = 'none';
+    billRefreshBar();
+    myAlert('账本日期已改为 ' + today + '：订单和赔付未动。');
+  });
+}
+
 function billCheckRollover(){
   const book = billBookDate();
   const today = billToday();
@@ -16517,6 +16540,7 @@ function billCheckRollover(){
     tip.style.display = 'block';
     tip.innerHTML = '账本还停在 <b>' + book + '</b>（' + s.n + ' 单 / 收 ' + s.amt.toFixed(2) + ' 元）。今天已经是 ' + today + '。<br>'
       + '<button type="button" onclick="billArchiveNow()" style="margin-top:6px;border:none;background:#7c3aed;color:#fff;border-radius:6px;padding:6px 12px;font-size:13px;font-weight:600">归档 ' + book + '，开始今天</button> '
+      + '<button type="button" onclick="billAdoptToday()" style="margin-left:6px;border:1px solid #7c3aed;background:#f5f3ff;color:#6d28d9;border-radius:6px;padding:6px 12px;font-size:13px;font-weight:600">这些单是今天的，改到今天</button> '
       + '<button type="button" onclick="document.getElementById(\'billRollTip\').style.display=\'none\'" style="margin-left:6px;border:1px solid #ddd;background:#fff;border-radius:6px;padding:6px 12px;font-size:13px">继续用旧账本</button>';
   } else {
     billSetBookDate(today);
@@ -16670,18 +16694,18 @@ function billVoidOrder(k, idx){
 
 function billOldDayCount(){
   const book = billBookDate() || billToday();
-  const list = orders.filter(o => String(o.ts || o.createdAt || '').slice(0,10) < book);
-  return { n: list.length, days: new Set(list.map(o => String(o.ts || o.createdAt || '').slice(0,10))).size };
+  const list = orders.filter(o => orderDayKey(o) < book);
+  return { n: list.length, days: new Set(list.map(o => orderDayKey(o))).size };
 }
 
 function billSplitOld(){
   const book = billBookDate() || billToday();
-  const oldOnes = orders.filter(o => String(o.ts || o.createdAt || '').slice(0,10) < book);
+  const oldOnes = orders.filter(o => orderDayKey(o) < book);
   if(!oldOnes.length){ myAlert('当前账本里没有早于 ' + book + ' 的订单'); return; }
-  const days = new Set(oldOnes.map(o => String(o.ts || o.createdAt || '').slice(0,10)));
+  const days = new Set(oldOnes.map(o => orderDayKey(o)));
   myConfirm('把 ' + oldOnes.length + ' 笔、跨 ' + days.size + ' 天的旧订单，按日期拆进历史账单？\n当前账本只保留 ' + book + ' 的订单。', function(){
   const groups = {};
-  orders.forEach(o => { const d = String(o.ts || o.createdAt || '').slice(0,10); (groups[d] = groups[d] || []).push(o); });
+  orders.forEach(o => { const d = orderDayKey(o); (groups[d] = groups[d] || []).push(o); });
   Object.keys(groups).forEach(d => {
     if(d >= book) return;
     const g = groups[d];
@@ -16692,7 +16716,7 @@ function billSplitOld(){
     cur.sum.net = cur.sum.amt - cur.sum.pay;
     billArchive[d] = cur;
   });
-  orders = orders.filter(o => String(o.ts || o.createdAt || '').slice(0,10) >= book);
+  orders = orders.filter(o => orderDayKey(o) >= book);
   saveOrders(); billSaveArchive();
   if(typeof renderAll === 'function') renderAll();
   billRefreshBar(); billCloseHistory(); billOpenHistory();
