@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # 群众走向验证：开奖前冻结 12 肖拥挤分，开奖后打分。
 # 只读公开推荐数据；不接订单、资金、上家。
-import json, math, os, sys
+import json, math, os, re, sys
 from collections import defaultdict
 from datetime import datetime
 from statistics import pstdev
@@ -148,6 +148,44 @@ def actual_of(period):
     return None, None
 
 
+def freeze_periods():
+    """所有已留存冻结期号，降序（新→旧）。"""
+    ps = []
+    for fn in os.listdir(DATA):
+        m = re.fullmatch(r'crowd-freeze-(\d+)\.json', fn)
+        if m:
+            ps.append(int(m.group(1)))
+    return sorted(ps, reverse=True)
+
+
+def has_score(period):
+    return os.path.exists(os.path.join(DATA, f'crowd-score-{period}.json'))
+
+
+def score_pending(force=False):
+    """开奖后回检：给最近已开奖、且尚未打分的冻结期补回检。
+    旧逻辑默认取 current-recommend 的待开期，未开奖必然 SCORE_SKIP，导致上一期漏回检；
+    这里改为扫描冻结清单，跳过未开奖 / 非 FROZEN / 已有回检的期。"""
+    done = 0
+    for p in freeze_periods():
+        if has_score(p) and not force:
+            continue
+        fz_path = os.path.join(DATA, f'crowd-freeze-{p}.json')
+        if not os.path.exists(fz_path):
+            continue
+        fz = load(f'crowd-freeze-{p}.json')
+        if fz.get('status') != 'FROZEN':
+            continue
+        actual, _ = actual_of(p)
+        if not actual:
+            continue
+        score(p)
+        done += 1
+    if done == 0:
+        print('SCORE_SKIP no settled FROZEN period pending review')
+    return done
+
+
 def score(period):
     fname = f'crowd-freeze-{period}.json'
     if not os.path.exists(os.path.join(DATA, fname)):
@@ -200,6 +238,7 @@ def aggregate():
             if d.get('validation') and int(d.get('period', 0)) >= START:
                 scores.append(d)
     scores.sort(key=lambda x: x['period'])
+    freeze_ps = sorted(freeze_periods())
     n = len(scores)
     top3 = sum(1 for x in scores if x.get('top3Hit'))
     top1 = sum(1 for x in scores if x.get('top1Hit'))
@@ -211,6 +250,7 @@ def aggregate():
         'updatedAt': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'cohortStart': START,
         'periods': [x['period'] for x in scores],
+        'freezePeriods': freeze_ps,
         'n': n,
         'lastPeriod': scores[-1]['period'] if scores else None,
         'status': 'COLLECTING' if n < 20 else ('REVIEW' if n < 45 else 'HARD_REVIEW'),
@@ -262,12 +302,14 @@ if __name__ == '__main__':
             elif a.startswith('--period='): period = int(a.split('=', 1)[1])
         freeze(period, preview, force)
     elif cmd == 'score':
-        period = None
+        period = None; force = False
         for a in sys.argv[2:]:
             if a.startswith('--period='): period = int(a.split('=', 1)[1])
-        if period is None:
-            period = int(load('current-recommend.json').get('period', 0))
-        score(period)
+            elif a == '--force': force = True
+        if period is not None:
+            score(period)
+        else:
+            score_pending(force=force)
     elif cmd == 'aggregate':
         aggregate()
     else:

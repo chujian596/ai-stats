@@ -46,6 +46,9 @@ td b{color:var(--ink)}
 .hist .no em{color:var(--faint)}
 .footer{text-align:center;font-size:11px;color:var(--faint);margin:16px 0 4px}
 a.back{display:inline-block;margin-top:6px;font-size:12px;color:#fff;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:4px 10px;text-decoration:none}
+.sel-wrap{display:flex;align-items:center;gap:8px}
+#periodSel{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:6px 9px;font-size:12px;outline:none;max-width:150px}
+@media(max-width:520px){#periodSel{max-width:118px}}
 </style>
 </head>
 <body>
@@ -57,7 +60,7 @@ a.back{display:inline-block;margin-top:6px;font-size:12px;color:#fff;background:
 </div></header>
 <main class="wrap">
   <div class="card">
-    <div class="card-head"><h2>当前冻结</h2><span class="card-note" id="frozenAt">—</span></div>
+    <div class="card-head"><h2>当前冻结</h2><span class="sel-wrap"><select id="periodSel"></select><span class="card-note" id="frozenAt">—</span></span></div>
     <div class="top3" id="top3"><div class="zpill"><b>—</b><span>加载中</span></div></div>
     <div class="top3" id="bottom3"></div>
     <div class="muted" id="layerline"></div>
@@ -73,7 +76,7 @@ a.back{display:inline-block;margin-top:6px;font-size:12px;color:#fff;background:
     <div class="hist" id="hist"></div>
     <div class="muted" id="histline" style="margin-top:9px"></div>
   </div>
-  <div class="footer">AI资料统计 · 人群冻结 v1.0 · 只做公开资料统计，不生成投注指令</div>
+  <div class="footer">AI资料统计 · 人群冻结 v1.1 · 只做公开资料统计，不生成投注指令</div>
 </main>
 <script>
 (function(){
@@ -129,39 +132,64 @@ a.back{display:inline-block;margin-top:6px;font-size:12px;color:#fff;background:
     }
   }
 
+  var state={freezeList:[], latest:null};
+
+  function loadPeriod(p){
+    return Promise.all([race(get('data/crowd-freeze-'+p+'.json'),9000).catch(function(){return null;}),
+                        get('data/crowd-score-'+p+'.json').catch(function(){return null;})]).then(function(x){
+      return x[0]?{fz:x[0],sc:x[1]}:null;
+    });
+  }
+
+  function loadHist(p){
+    var ps=[]; for(var k=0;k<5;k++) ps.push(p-k);
+    Promise.all(ps.map(function(q){
+      return Promise.all([get('data/crowd-freeze-'+q+'.json').catch(function(){return null;}),
+                          get('data/crowd-score-'+q+'.json').catch(function(){return null;})]);
+    })).then(function(items){
+      var list=[];
+      items.forEach(function(it){
+        if(!it[0]||!it[1]) return;
+        list.push({period:it[1].period,actual:it[1].actual,rank:it[1].rank,hit:it[1].top3Hit,avoid:it[1].bottom3Avoid});
+      });
+      hist(list);
+    });
+  }
+
+  function renderPeriod(p,note){
+    return loadPeriod(p).then(function(x){
+      if(!x){ $('subline').textContent='第 '+p+' 期无冻结快照'; return; }
+      render(x.fz,x.sc,note);
+      loadHist(p);
+    });
+  }
+
+  function fillSelect(list,cur){
+    var sel=$('periodSel'); if(!sel) return;
+    sel.innerHTML=list.map(function(p){
+      var label='第'+p+'期'+(p===state.latest?'（最近）':'');
+      return '<option value="'+p+'">'+esc(label)+'</option>';
+    }).join('');
+    sel.value=String(cur||state.latest);
+  }
+
   function boot(){
     Promise.all([get('data/current-recommend.json').catch(function(){return null;}),
                  get('data/crowd-validation.json').catch(function(){return null;})]).then(function(r){
       var cur=r[0], val=r[1];
-      var base=cur&&cur.period?parseInt(cur.period,10):329;
-      function tryP(i){
-        if(i>4) return Promise.resolve(null);
-        var p=base-i;
-        return Promise.all([race(get('data/crowd-freeze-'+p+'.json'),9000).catch(function(){return null;}),
-                            get('data/crowd-score-'+p+'.json').catch(function(){return null;})]).then(function(x){
-          if(!x[0]) return tryP(i+1);
-          return {fz:x[0],sc:x[1],i:i};
-        });
-      }
-      tryP(0).then(function(x){
-        if(!x){ $('subline').textContent='还没有任何冻结数据'; return; }
-        var note=(x.i>0)?('第 '+esc(base)+' 期尚未冻结，显示最近冻结的第 '+esc(x.fz.period)+' 期'):'';
-        render(x.fz,x.sc,note);
-        // 近 5 期
-        var list=[];
-        var ps=[]; for(var k=0;k<5;k++) ps.push(parseInt(x.fz.period,10)-k);
-        var jobs=ps.map(function(p){
-          return Promise.all([get('data/crowd-freeze-'+p+'.json').catch(function(){return null;}),
-                              get('data/crowd-score-'+p+'.json').catch(function(){return null;})]);
-        });
-        Promise.all(jobs).then(function(items){
-          items.forEach(function(it){
-            if(!it[0]||!it[1]) return;
-            list.push({period:it[1].period,actual:it[1].actual,rank:it[1].rank,hit:it[1].top3Hit,avoid:it[1].bottom3Avoid});
-          });
-          hist(list);
-        });
+      var base=cur&&cur.period?parseInt(cur.period,10):null;
+      var list=(val&&val.freezePeriods?val.freezePeriods.slice():[]).sort(function(a,b){return b-a;});
+      if(!list.length && base){ for(var i=0;i<6;i++) list.push(base-i); }
+      state.freezeList=list;
+      if(!list.length){ $('subline').textContent='还没有任何冻结数据'; return; }
+      state.latest=list[0];
+      fillSelect(list,state.latest);
+      $('periodSel').addEventListener('change',function(){
+        var p=parseInt($('periodSel').value,10);
+        renderPeriod(p, p===state.latest?'':('第 '+p+' 期冻结复盘'));
       });
+      var note=(base && state.latest<base)?('第 '+base+' 期尚未冻结，显示最近冻结的第 '+state.latest+' 期'):'';
+      renderPeriod(state.latest,note);
     }).catch(function(){ $('subline').textContent='数据读取失败，检查网络后刷新'; });
   }
   boot();
