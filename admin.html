@@ -233,7 +233,7 @@ body{
 <div class="top">
   <div class="top-in">
     <div>
-      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.10</span></h1>
+      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.11</span></h1>
       <div class="sub" id="topSub">正在读取…</div>
     </div>
     <button class="iconbtn" onclick="openSettings()" aria-label="设置">
@@ -667,7 +667,7 @@ function loadData(){
     url = 'https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE + '?ref=main';
     opts = { headers: { Authorization: 'Bearer ' + PAT, Accept: 'application/vnd.github+json' } };
   } else {
-    url = DATAFILE + '?t=' + Date.now();
+    url = PAGES_BASE + DATAFILE + '?t=' + Date.now();
   }
   fetch(url, opts).then(function(r){
     if(!r.ok) throw new Error('HTTP ' + r.status);
@@ -710,7 +710,7 @@ function refreshMembers(){
     url = 'https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE + '?ref=main&t=' + Date.now();
     opts = { headers: { Authorization: 'Bearer ' + PAT, Accept: 'application/vnd.github+json' }, cache: 'no-store' };
   } else {
-    url = DATAFILE + '?t=' + Date.now();
+    url = PAGES_BASE + DATAFILE + '?t=' + Date.now();
     opts = { cache: 'no-store' };
   }
   fetch(url, opts).then(function(r){
