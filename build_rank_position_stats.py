@@ -191,7 +191,10 @@ def analyze(board):
         elig = {t["key"]: 0 for t in TIERS}
         hit = {t["key"]: 0 for t in TIERS}
 
-        for rec in per.get("stations", {}).values():
+        stations = per.get("stations")
+        if not isinstance(stations, dict):
+            continue  # 波色等计数型台账 stations 为站次数，非逐站字典，跳过逐站名次统计
+        for rec in stations.values():
             vals = valid_pick(rec, board["pick"])
             if not vals:
                 continue
@@ -298,6 +301,8 @@ def write_report(boards):
     L += ["", "## 四、逐期名次（备查·全量口径）", ""]
     for b in boards.values():
         ps = b["periods"]; iss = sorted(ps, key=int)
+        if not iss:
+            continue
         L += [f"### {b['title']}（{iss[0]}~{iss[-1]}）", "", "| 期 | 名次 |", "|---|---|"]
         for i in iss:
             q = ps[i]; r = "未上榜" if q["rank"] is None else q["rank"]
