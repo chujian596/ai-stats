@@ -48,6 +48,10 @@ public class MainActivity extends Activity {
     private View errorView;
     private ValueCallback<Uri[]> fileCallback;
     private long lastBackPress = 0L;
+    // 回前台轻量刷新：离开超过阈值再切回才重载，避免打断正在看的复盘/弹层
+    private static final long REFRESH_GAP_MS = 120_000L;
+    private long lastPauseAt = 0L;
+    private long lastReloadAt = 0L;
     // 离线兜底：加载失败时改用包里内置的页面副本，URL 不变，本地数据不搬家
     private boolean offlineMode = false;
     private boolean triedOffline = false;
@@ -107,7 +111,7 @@ public class MainActivity extends Activity {
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
         s.setSupportZoom(false);
-        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE); // 页面每期都在变，禁用缓存，避免旧版卡在壳里
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         if (Build.VERSION.SDK_INT >= 21) {
             s.setMediaPlaybackRequiresUserGesture(false);
@@ -447,6 +451,37 @@ public class MainActivity extends Activity {
         s = s.replace("/", "_").replace("\\", "_").replace(":", "_");
         if (s.length() == 0) s = "备份.json";
         return s;
+    }
+
+    @Override
+    protected void onPause() {
+        lastPauseAt = System.currentTimeMillis();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        maybeRefreshOnResume();
+    }
+
+    /** 冷启动不刷；短暂切回不打断；离开较久回前台才重载当前页，拿到最新线上台账。 */
+    private void maybeRefreshOnResume() {
+        if (web == null) return;
+        long now = System.currentTimeMillis();
+        if (lastPauseAt == 0L) return; // 首次冷启动，onCreate 已加载
+        if (now - lastPauseAt < REFRESH_GAP_MS) return;
+        if (now - lastReloadAt < 30_000L) return;
+        try {
+            String url = web.getUrl();
+            if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                web.reload();
+            } else {
+                web.loadUrl(HOME_URL);
+            }
+            lastReloadAt = now;
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
