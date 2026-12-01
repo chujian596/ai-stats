@@ -2306,6 +2306,8 @@ function loadAccessData(cb){
   });
   getFirst(M, function(md){
     MEMBERS = (md && md.devices) ? md.devices : null;
+    // 名单一到就先刷新锁屏，不再等另一份白名单（授权/到期以 members 为准）
+    try { applyMemberExpire(); showLock(); } catch(e){}
     _gm = true; _fin();
   });
 }
