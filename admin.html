@@ -233,7 +233,7 @@ body{
 <div class="top">
   <div class="top-in">
     <div>
-      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.11</span></h1>
+      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.12</span></h1>
       <div class="sub" id="topSub">正在读取…</div>
     </div>
     <button class="iconbtn" onclick="openSettings()" aria-label="设置">
@@ -455,6 +455,20 @@ var ADMIN_CODE = 'xg2024!oa';
 var PAT_KEY = 'admin_gh_pat';
 var LOCAL_KEY = 'admin_local_members';
 var CACHE_KEY = 'admin_cache_members';
+
+/* 未填仓库密钥时也能读云端名单：绝对地址，不依赖 WebView 的相对路径。
+   Cloudflare 优先（国内快），失败再回 GitHub Pages。 */
+function fetchPublicMembers(){
+  var ts = Date.now();
+  function get(u){
+    return fetch(u, { cache: 'no-store' }).then(function(r){
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return r;   // 交给调用方统一解析，避免外层再当 Response 用
+    });
+  }
+  return get('https://aistats-9uo.pages.dev/' + DATAFILE + '?t=' + ts)
+    .catch(function(){ return get(PAGES_BASE + DATAFILE + '?t=' + ts); });
+}
 /* 云端只存指纹；设备码（客户手机上的 9 位）只记在这台手机里，不上传 */
 var CODE_MAP = {};
 try { CODE_MAP = JSON.parse(localStorage.getItem('admin_code_map') || '{}') || {}; } catch(e){ CODE_MAP = {}; }
@@ -666,10 +680,8 @@ function loadData(){
   if(PAT){
     url = 'https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE + '?ref=main';
     opts = { headers: { Authorization: 'Bearer ' + PAT, Accept: 'application/vnd.github+json' } };
-  } else {
-    url = PAGES_BASE + DATAFILE + '?t=' + Date.now();
   }
-  fetch(url, opts).then(function(r){
+  (PAT ? fetch(url, opts) : fetchPublicMembers()).then(function(r){
     if(!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   }).then(function(j){
@@ -709,11 +721,8 @@ function refreshMembers(){
   if(PAT){
     url = 'https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE + '?ref=main&t=' + Date.now();
     opts = { headers: { Authorization: 'Bearer ' + PAT, Accept: 'application/vnd.github+json' }, cache: 'no-store' };
-  } else {
-    url = PAGES_BASE + DATAFILE + '?t=' + Date.now();
-    opts = { cache: 'no-store' };
   }
-  fetch(url, opts).then(function(r){
+  (PAT ? fetch(url, opts) : fetchPublicMembers()).then(function(r){
     if(!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   }).then(function(j){
