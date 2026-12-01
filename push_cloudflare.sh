@@ -38,7 +38,7 @@ fi
 mkdir -p "$DEPLOY"
 cd "$SRC" || exit 1
 cp -f admin.html admin58.html
-for f in index.html app.html app-pro.html app-pro-backup.html app-pro-preview.html app-client-v59.03-test.html admin.html admin58.html portal.html start.html manifest.json sw.js icon-512.png apple-touch-icon.png draw-latest.json stats.html ziliao-center.html independence.html forum-picks.html members.json whitelist.json version.txt version-client.txt version-client-test.txt system-guide.html 0491.html ai-analysis.html shengxiao.html update-tool.html zhengpiao.html ziliao.html apps.html lab.html issues.html manage.html max-zodiac-current.html max-zodiac.html compare.html nine-zodiac.html kill3-ledger.html extra-ledger.html site-registry.html sources.html engine.html dashboard.html crowd.html change-ledger.html independence.html; do
+for f in index.html app.html app-pro.html app-pro-backup.html app-pro-preview.html app-client-v59.03-test.html admin.html admin58.html portal.html start.html manifest.json sw.js icon-512.png apple-touch-icon.png draw-latest.json stats.html ziliao-center.html independence.html forum-picks.html members.json whitelist.json version.txt version-client.txt version-client-test.txt system-guide.html 0491.html ai-analysis.html shengxiao.html update-tool.html zhengpiao.html ziliao.html apps.html lab.html issues.html manage.html max-zodiac-current.html max-zodiac.html compare.html nine-zodiac.html kill3-ledger.html six-seven-ledger.html extra-ledger.html site-registry.html sources.html engine.html dashboard.html crowd.html change-ledger.html independence.html; do
   [ -f "$f" ] && cp -f "$f" "$DEPLOY/"
 done
 
@@ -67,7 +67,7 @@ if git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1; then
   UNEXPECTED=()
   while IFS= read -r -d '' p; do
     case "$p" in
-      app-pro.html|app-pro-backup.html|app-pro-preview.html|app.html|app-client-backup.html|app-client-v59.03-test.html|apps.html|version.txt|version-client.txt|version-client-test.txt|sw.js|manifest.json|system-guide.html|extra-ledger.html|kill3-ledger.html|nine-zodiac.html|site-registry.html|engine.html|dashboard.html|change-ledger.html|independence.html|max-zodiac-current.html|max-zodiac.html|compare.html|stats.html|ziliao-center.html|start.html|lab.html|ziliao.html|portal.html|0491.html|ai-analysis.html|issue*.html|zhengpiao.html) ;;
+      app-pro.html|app-pro-backup.html|app-pro-preview.html|app.html|app-client-backup.html|app-client-v59.03-test.html|apps.html|version.txt|version-client.txt|version-client-test.txt|sw.js|manifest.json|system-guide.html|extra-ledger.html|kill3-ledger.html|six-seven-ledger.html|nine-zodiac.html|site-registry.html|engine.html|dashboard.html|change-ledger.html|independence.html|max-zodiac-current.html|max-zodiac.html|compare.html|stats.html|ziliao-center.html|start.html|lab.html|ziliao.html|portal.html|0491.html|ai-analysis.html|issue*.html|zhengpiao.html) ;;
       data/zhengpiao-*.json|data/*-ledger.json|data/current-recommend.json|data/site-directory.json|data/site-registry.json|data/sites-current.json|data/closure-report-*.json|data/rank-position-stats.json|data/zodiac-position-stats.json|data/kill-rank-stats.json) ;;
       official-history.json|draw-latest.json) ;;
       versions/*|functions/*) ;;
