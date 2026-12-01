@@ -233,7 +233,7 @@ body{
 <div class="top">
   <div class="top-in">
     <div>
-      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.9</span></h1>
+      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.10</span></h1>
       <div class="sub" id="topSub">正在读取…</div>
     </div>
     <button class="iconbtn" onclick="openSettings()" aria-label="设置">
@@ -314,6 +314,10 @@ body{
         <label>自定天数</label>
         <input id="edDays" type="number" inputmode="numeric" placeholder="不选套餐时填这里" oninput="onDaysInput()">
       </div>
+      <div class="field">
+        <label>直接改到期日（修正错误日期）</label>
+        <input id="edExpireDate" type="date" style="width:100%;text-align:left;font-size:14px;border:.5px solid var(--line);border-radius:8px;padding:10px">
+      </div>
     </div>
 
     <div class="preview">
@@ -326,6 +330,7 @@ body{
 
     <div class="sheet-actions">
       <button class="primary" id="edSave" onclick="doRecharge()">确认充值</button>
+      <button class="primary ghost" id="edSetDate" onclick="doSetExpire()">只改到期日</button>
       <button class="primary ghost" onclick="saveNote()">只存备注不充值</button>
       <button class="dangerlink" id="edDel" onclick="doDelete()">删除这个客户</button>
     </div>
@@ -675,6 +680,7 @@ function loadData(){
     }
     DATA.devices = DATA.devices || {};
     DATA.plan_days = DATA.plan_days || PLAN_DAYS;
+    BASE = cloneData(DATA);
     dirty = false;
     // 存一份到本机，下次断网直接看
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(DATA)); } catch(e){}
@@ -718,6 +724,7 @@ function refreshMembers(){
     }
     DATA.devices = DATA.devices || {};
     DATA.plan_days = DATA.plan_days || PLAN_DAYS;
+    BASE = cloneData(DATA);
     dirty = false;
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(DATA)); } catch(e){}
     updateSyncBar();
@@ -894,6 +901,7 @@ function openEdit(code){
   if($('edCodeBind')) $('edCodeBind').value = '';
   $('edNote').value = rec.note || '';
   $('edDays').value = '';
+  if($('edExpireDate')) $('edExpireDate').value = rec.expire || '';
   $('edTitle').textContent = rec.note || code;
   $('edHint').textContent = '当前套餐：' + (rec.plan || '未设置') + ' · 到期 ' + fmtDate(rec.expire);
   $('edDel').style.display = Object.keys(DATA.devices).length > 1 ? '' : 'none';
@@ -972,6 +980,18 @@ function saveNote(){
   DATA.devices[editing] = rec;
   render();
   persist('改备注 ' + (rec.note || editing), function(){ toast('备注已保存'); });
+}
+
+function doSetExpire(){
+  if(!editing) return;
+  var d = ($('edExpireDate').value || '').trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d) || !parseYMD(d)){ toast('请选择正确的到期日'); return; }
+  var rec = DATA.devices[editing] || {};
+  var note = rec.note || editing;
+  if(!confirm('把「' + note + '」的到期日改为 ' + fmtDate(d) + '？\n只改到期日，不改套餐、不增减订单。')) return;
+  DATA.devices[editing] = { plan: rec.plan || '自定', expire: d, note: rec.note || '' };
+  closeSheet(); render();
+  persist('改到期日 ' + note + ' → ' + d, function(){ toast(note + ' 到期日已改为 ' + fmtDate(d)); });
 }
 
 function doRecharge(){
@@ -1160,6 +1180,25 @@ function exportJson(){
 }
 
 /* ---------- 写回云端 ---------- */
+var BASE = null;
+function cloneData(x){ return JSON.parse(JSON.stringify(x || {})); }
+function mergeData(remote){
+  // 以云端最新为底，只把「本机相对 BASE 改过/删过」的客户覆盖上去。
+  // 这样既保留别的手机刚改的客户，也不会把刚续的码覆盖回旧日期。
+  var local = DATA || { devices: {} };
+  var base = BASE || { devices: {} };
+  var out = cloneData(remote);
+  out.devices = out.devices || {};
+  var ld = local.devices || {}, bd = base.devices || {}, rd = out.devices;
+  Object.keys(ld).forEach(function(k){
+    if(JSON.stringify(ld[k]) !== JSON.stringify(bd[k])) rd[k] = cloneData(ld[k]);
+  });
+  Object.keys(bd).forEach(function(k){
+    if(!ld[k] && JSON.stringify(rd[k]) === JSON.stringify(bd[k])) delete rd[k];
+  });
+  return out;
+}
+
 function persist(msg, done){
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(DATA)); } catch(e){}
   if(!PAT){
@@ -1171,40 +1210,67 @@ function persist(msg, done){
     return;
   }
   toast('正在保存…');
-  var body = {
-    message: msg,
-    content: b64enc(JSON.stringify(DATA, null, 2)),
-    branch: 'main'
-  };
-  if(SHA) body.sha = SHA;
 
-  fetch('https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE, {
-    method: 'PUT',
-    headers: {
-      Authorization: 'Bearer ' + PAT,
-      Accept: 'application/vnd.github+json',
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(body)
-  }).then(function(r){
-    if(!r.ok) return r.text().then(function(t){ throw new Error('HTTP ' + r.status + ' ' + t.slice(0,120)); });
-    return r.json();
-  }).then(function(j){
-    if(j && j.content && j.content.sha) SHA = j.content.sha;
-    dirty = false;
-    lastSyncErr = '';
-    updateSyncBar();
-    render();
-    syncWhitelist();
-    if(done) done();
-    toast('已同步云端 · 客户约 1 分钟后生效');
-  }).catch(function(e){
-    dirty = true;
-    lastSyncErr = e.message;
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(DATA)); } catch(err){}
-    updateSyncBar();
-    toast('保存失败：' + e.message);
-  });
+  function putNow(sha){
+    var body = {
+      message: msg,
+      content: b64enc(JSON.stringify(DATA, null, 2)),
+      branch: 'main'
+    };
+    if(sha) body.sha = sha;
+    return fetch('https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE, {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer ' + PAT,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    }).then(function(r){
+      if(!r.ok) return r.text().then(function(t){ throw new Error('HTTP ' + r.status + ' ' + t.slice(0,160)); });
+      return r.json();
+    });
+  }
+
+  // 保存前先拿云端最新 SHA，并在本地改动的基础上做三方合并，避免 409 / 旧名单覆盖新授权。
+  fetch('https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE + '?ref=main&t=' + Date.now(), {
+    headers: { Authorization: 'Bearer ' + PAT, Accept: 'application/vnd.github+json' },
+    cache: 'no-store'
+  }).then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(j){
+      if(j && j.content){
+        var remote = JSON.parse(b64dec(j.content));
+        DATA = mergeData(remote);
+        DATA.updated = new Date().toISOString();
+        SHA = j.sha;
+        BASE = cloneData(remote);
+        render();
+      }
+      return putNow(SHA);
+    })
+    .then(function(j){
+      if(j && j.content && j.content.sha) SHA = j.content.sha;
+      BASE = cloneData(DATA);
+      dirty = false;
+      lastSyncErr = '';
+      updateSyncBar();
+      render();
+      syncWhitelist();
+      if(done) done();
+      toast('已同步云端 · 客户重新打开即生效');
+    })
+    .catch(function(e){
+      dirty = true;
+      lastSyncErr = e.message;
+      try { localStorage.setItem(LOCAL_KEY, JSON.stringify(DATA)); } catch(err){}
+      updateSyncBar();
+      if(/HTTP 409/.test(e.message)){
+        toast('云端名单刚被别的手机改过，正在重新读取；请刷新后再操作');
+        setTimeout(loadData, 500);
+      } else {
+        toast('保存失败：' + e.message);
+      }
+    });
 }
 
 /* ===================== 启动 ===================== */
