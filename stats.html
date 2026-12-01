@@ -415,7 +415,7 @@ function curTierKey(){ try{return localStorage.getItem(TIER_KEY)||'100';}catch(e
 function tierDef(){ var k=curTierKey(); return POOL_TIERS.find(function(t){return t.key===k;})||POOL_TIERS[0]; }
 function keyOf(s){ return s.siteId || ((s.system||'')+':'+(s.siteKey||'')); }
 function dirOf(s){ if(!s) return null; var k=keyOf(s); return DIR.byId[k]||DIR.byKey[s.siteKey]||null; }
-function tierAllowed(s){ if(curTierKey()==='194') return true; var d=dirOf(s); if(!d) return true; return d.tier==='core'; }
+function tierAllowed(s){ var d=dirOf(s); if(!d) return false; if(curTierKey()==='194') return true; return d.tier==='core'; }
 function tierCount(def){ if(def.key==='194') return DIR.sites.length; return DIR.sites.filter(function(d){return d.tier==='core';}).length; }
 function renderTierBar(){
   var bar=document.getElementById('tierBar'); if(!bar) return;

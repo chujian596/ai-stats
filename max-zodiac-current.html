@@ -171,9 +171,9 @@ td .picks{color:var(--muted);font-size:11px;line-height:1.45}
   function tierDef(){ var k=curTierKey(); return TIERS.find(function(t){return t.key===k;})||TIERS[0]; }
   function tierCount(def){ if(def.key==='194') return DIR.sites.length; return DIR.sites.filter(function(d){return d.tier==='core';}).length; }
   function tierAllowed(s){
-    if(curTierKey()==='194') return true;
     var d=DIR.byId[s.siteId]||DIR.byKey[s.siteKey]||null;
-    if(!d) return true;
+    if(!d) return false;
+    if(curTierKey()==='194') return true;
     return d.tier==='core';
   }
   function loadDir(){ return fetchJson('data/site-directory.json').then(function(dir){

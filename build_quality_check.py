@@ -25,6 +25,12 @@ Z12 = ["马", "蛇", "龙", "兔", "虎", "牛", "鼠", "猪", "狗", "鸡", "�
 WAVE_C = '红蓝绿'
 KILL_COLS = ['杀特3肖', '绝杀三肖', '📛绝杀三肖']
 
+# 下架空壳站：与台账/待开同一剔除口径，对账快照侧一并排除，避免误报「快照有台账缺」。
+try:
+    REMOVED_SITES = set(json.loads((ROOT / 'data' / 'removed-sites.json').read_text(encoding='utf-8')).get('sites', []))
+except Exception:
+    REMOVED_SITES = set()
+
 
 def zchars(v):
     return [c for c in (v or '') if c in ZOD]
@@ -212,10 +218,14 @@ def parsed_map(snap, kind, n=None):
                 continue
         sk = str(rec.get('siteKey') or _k)
         sysn = rec.get('system') or ''
-        if kind == 'kill':
-            canon = ('bdmijg-' + _k[len('bdmijg-js-'):]) if _k.startswith('bdmijg-js-') else sk
-        else:
-            canon = f"{sysn}:{sk}"
+        if not sysn:
+            if _k.startswith('bdmijg-js-'):
+                sysn = 'bdmijg'
+            else:
+                sysn = '-'.join(_k.split('-')[:-1]) or _k.split('-')[0]
+        canon = f"{sysn}:{sk}"
+        if canon in REMOVED_SITES:
+            continue
         out[canon] = zs
     return out
 
@@ -529,16 +539,19 @@ def _comb_map(kind, slot, union=True):
     e = (slot.get('early_parsed') or {}).get(kind) or {}
     l = (slot.get('late_parsed') or {}).get(kind) or {}
     if union:
-        # 杀三 / 波色 / 头 / 尾 / 大小 / 单双 / 平特：台账按 siteKey 合并，晚版有效覆盖早版
+        # 晚版有效覆盖早版；kill3 台账按标准 sid 入账，保留 system:siteKey 主键避免同编号跨体系误合并；
+        # 波色/头尾/大小/单双/平特台账按 siteKey 合并，归一到短号对齐。
         out = {}
         for src in (e, l):
             for canon, zs in src.items():
-                out[_norm_sk(canon)] = zs
-        return out
-    # 九肖 / 六肖 / 七肖：台账以早版站点为基准，晚版有效兜底；晚版独有站不补入
-    out = {}
-    for canon, zs in e.items():
-        out[canon] = l.get(canon) or l.get(_norm_sk(canon)) or zs
+                out[canon if kind == 'kill' else _norm_sk(canon)] = zs
+    else:
+        # 九肖 / 六肖 / 七肖：台账以早版站点为基准，晚版有效兜底；晚版独有站不补入
+        out = {}
+        for canon, zs in e.items():
+            out[canon] = l.get(canon) or l.get(_norm_sk(canon)) or zs
+    # 空壳站两侧同口径剔除，避免误报「快照有台账缺」。
+    out = {k: v for k, v in out.items() if k not in REMOVED_SITES}
     return out
 
 

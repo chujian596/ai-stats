@@ -68,8 +68,42 @@ for k, v in load(DRAW).items():
     if sp:
         draws[int(k)] = (int(sp), zchar_of(int(sp)))
 
+# 下架空壳站：不进站池与台账（与待开 current-recommend、九肖台账同一剔除口径）。
+try:
+    REMOVED_SITES = set(json.loads((ROOT / 'data' / 'removed-sites.json').read_text(encoding='utf-8')).get('sites', []))
+except Exception:
+    REMOVED_SITES = set()
+
+
+def _site_id(system, key):
+    """统一身份键：system:siteKey，与目录 siteId、九肖台账、待开 siteId 同口径。"""
+    return f"{system}:{key}"
+
+
+def _is_removed(system, key):
+    return _site_id(system, key) in REMOVED_SITES
+
+
 # ---- 历史库补充（早期无本地快照的期，仅作补充；快照为准）----
 sc = load(ROOT / 'data' / 'sites-current.json')
+# 站点目录：历史库段只有短号 id，按目录反查真实 system 拼成标准 siteId，与快照段同键合并去重。
+_dir = load(ROOT / 'data' / 'site-directory.json')
+_BY_KEY = _dir.get('bySiteKey', {})
+_BY_ID = _dir.get('bySiteId', {})
+
+
+def _in_directory(system, key):
+    """快照段只入目录在册站；同编号跨 host 的重复入口（目录只锁定其一）不进台账。"""
+    return _site_id(system, key) in _BY_ID
+
+
+def _hist_sid(sitekey):
+    e = _BY_KEY.get(sitekey)
+    if e:
+        return e['siteId'], e['system'], e['siteKey']
+    return f'wanpz:{sitekey}', 'wanpz', sitekey
+
+
 # periods[iss][sid] = {'zs': [...], 'raw': 原文, 'src': 'history'|'snap'}
 periods = {}
 sites_meta = {}
@@ -77,9 +111,12 @@ for s in sc['sites']:
     h = (s.get('history') or {}).get('杀特3肖') or {}
     if not h:
         continue
-    sites_meta[s['id']] = {'siteKey': s['id'], 'system': 'wanpz'}
+    sid, sys, sk = _hist_sid(s['id'])
+    if _is_removed(sys, sk):
+        continue
+    sites_meta[sid] = {'siteKey': sk, 'system': sys}
     for iss, val in h.items():
-        periods.setdefault(int(iss), {})[s['id']] = {'zs': zchars(val), 'raw': val, 'src': 'history'}
+        periods.setdefault(int(iss), {})[sid] = {'zs': zchars(val), 'raw': val, 'src': 'history'}
 
 # ---- 本地快照按期归集：早/晚完整版按 generated_at 排序 + 覆盖度过滤；晚份优先入账，早份兜底并用于改料比对 ----
 KILL_COLS = ['杀特3肖', '绝杀三肖', '📛绝杀三肖']
@@ -103,13 +140,15 @@ def snapshot_pick(snap):
         v = pick_kill(rec.get('columns') or {})
         if not v:
             continue
-        if key.startswith('bdmijg-js-'):
-            hk = 'bdmijg-' + key[len('bdmijg-js-'):]
-            sys = 'bdmijg'
-        else:
-            hk = str(rec.get('siteKey'))
-            sys = key.split('-')[0]
-        out[hk] = {'zs': zchars(v), 'raw': v, 'system': sys}
+        sys = rec.get('system')
+        if not sys:
+            if key.startswith('bdmijg-js-'):
+                sys = 'bdmijg'
+            else:
+                sys = '-'.join(key.split('-')[:-1]) or key.split('-')[0]
+        hk = str(rec.get('siteKey'))  # 保留原始短号（bdmijg 为 js-143），不剥前缀、不改连接符
+        sid = _site_id(sys, hk)
+        out[sid] = {'zs': zchars(v), 'raw': v, 'system': sys, 'siteKey': hk}
     return out
 
 
@@ -151,12 +190,14 @@ for iss in sorted({int(p.split('-')[1]) for p in glob.glob(os.path.join(PARENT, 
     if not early_pick and not late_pick:
         continue
     snapshot_issues.add(iss)
-    for hk in set(early_pick) | set(late_pick):
-        e = early_pick.get(hk)
-        l = late_pick.get(hk)
+    for sid in set(early_pick) | set(late_pick):
+        e = early_pick.get(sid)
+        l = late_pick.get(sid)
         rec = l or e  # 晚份优先入账，与旧口径「取最晚有效一份」一致
-        sites_meta.setdefault(hk, {'siteKey': hk, 'system': rec['system']})
-        periods.setdefault(iss, {})[hk] = {
+        if _is_removed(rec['system'], rec['siteKey']) or not _in_directory(rec['system'], rec['siteKey']):
+            continue
+        sites_meta.setdefault(sid, {'siteKey': rec['siteKey'], 'system': rec['system']})
+        periods.setdefault(iss, {})[sid] = {
             'zs': rec['zs'], 'raw': rec['raw'], 'src': 'snap',
             'late_zs': l['zs'] if l else None,
             'early_zs': e['zs'] if e else None,
@@ -173,13 +214,14 @@ for iss in sorted(periods):
         zs = rec['zs']
         if not zs:
             continue
-        meta = sites_meta.get(sid, {'system': 'wanpz'})
+        meta = sites_meta.get(sid, {'system': 'wanpz', 'siteKey': ''})
         hit = sp_z not in zs
         early_zs = rec.get('early_zs')
         late_zs = rec.get('late_zs')
         changed = bool(early_zs is not None and late_zs is not None and early_zs != late_zs)
         st[sid] = {
-            'siteKey': sid,
+            'siteId': sid,
+            'siteKey': meta.get('siteKey') or sid.split(':', 1)[-1],
             'system': meta['system'],
             'status': '有三肖',
             'zodiacs': zs,
