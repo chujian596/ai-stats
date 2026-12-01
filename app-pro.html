@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.16-Pro</title>
+<title>录单Pro · v61.17-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1182,7 +1182,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.16-Pro';
+var APP_VER = 'v61.17-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -2285,13 +2285,17 @@ function loadAccessData(cb){
     (function next(){
       if(i >= urls.length){ finish(null); return; }
       if(finished) return;
-      fetchT(urls[i++], 4000).then(function(r){ if(!r.ok) throw new Error('x'); return r.json(); })
+      fetchT(urls[i++], i === 1 ? 2500 : 4000).then(function(r){ if(!r.ok) throw new Error('x'); return r.json(); })
         .then(function(d){ finish(d); })
         .catch(function(){ next(); });
     })();
   }
-  var W = isGH ? ['whitelist.json?t=' + t] : ['https://chujian596.github.io/ai-stats/whitelist.json?t=' + t, 'whitelist.json?t=' + t];
-  var M = isGH ? ['members.json?t=' + t] : ['https://chujian596.github.io/ai-stats/members.json?t=' + t, 'members.json?t=' + t];
+  var RAW = 'https://raw.githubusercontent.com/chujian596/ai-stats/main/';
+  var CF = 'https://aistats-9uo.pages.dev/';
+  var GH = 'https://chujian596.github.io/ai-stats/';
+  // Cloudflare 备用站实测约 1 秒且发布后最新；其次 GitHub Pages；最后 raw（raw 有 CDN 缓存，可能晚几分钟）。
+  var W = [CF + 'whitelist.json?t=' + t, GH + 'whitelist.json?t=' + t, RAW + 'whitelist.json?t=' + t, 'whitelist.json?t=' + t];
+  var M = [CF + 'members.json?t=' + t, GH + 'members.json?t=' + t, RAW + 'members.json?t=' + t, 'members.json?t=' + t];
   // 两份名单并行拉，各自超时，都到齐才回调 —— 断网时最多等 6 秒，不叠加
   var _gw = false, _gm = false;
   function _fin(){ if(_gw && _gm) cb(); }
@@ -2305,7 +2309,6 @@ function loadAccessData(cb){
     _gm = true; _fin();
   });
 }
-loadAccessData(function(){ applyMemberExpire(); showLock(); reportDevice(); });
 // 自动上报设备码到邮箱（未授权设备每天报一次，已授权不报）
 function reportDevice(){
   if(!DEVICE_ID) return; // 还没输码，不上报
@@ -2396,6 +2399,9 @@ function showLock(){
   if(mem) mem.innerHTML = (expired ? '会员已到期' : '会员剩' + md + '天' + mh + '时' + mm + '分') + ' <span style="opacity:0.6">' + APP_VER + '</span>';
   document.getElementById('lockScreen').style.display = 'flex';
 }
+showLock();
+loadAccessData(function(){ applyMemberExpire(); showLock(); reportDevice(); });
+
 function unlock(){
   var p = document.getElementById('lockPwd').value;
   // 管理员码：延期30天 + 绕过设备检查
