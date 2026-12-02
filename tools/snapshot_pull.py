@@ -28,6 +28,22 @@ def _load_site_directory():
 SITE_DIRECTORY = _load_site_directory()
 
 
+def _load_removed():
+    """已下架站复合键（system:siteKey）集合；拿不到返回空集合（不过滤）。"""
+    p = os.path.join(BASE, "ai-stats", "data", "removed-sites.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            rs = json.load(f)
+        if isinstance(rs, dict) and isinstance(rs.get("sites"), list):
+            return set(rs["sites"])
+    except Exception:
+        pass
+    return set()
+
+
+REMOVED_SITES = _load_removed()
+
+
 def attach_site_name(rec):
     """给每个抓取记录固化 siteId / 站名，后续任何一期都能追回同站。"""
     key = str(rec.get("siteKey") or "")
@@ -286,6 +302,11 @@ def main():
     sites = json.load(open(os.path.join(BASE, 'all-sites-kill3.json')))
     wan = [(v['system'], str(v['siteKey'])) for v in sites.values() if str(v.get('system','')).startswith('wanpz-')]
     bd = [v['siteKey'] for v in sites.values() if v['system'] == 'bdmijg']
+
+    # 剔除已下架空壳站（removed-sites）：不再抓取、不再计入未更新告警；榜单/建账口径一致
+    if REMOVED_SITES:
+        wan = [(s, k) for s, k in wan if f"{s}:{k}" not in REMOVED_SITES]
+        bd = [k for k in bd if f"bdmijg:{k}" not in REMOVED_SITES]
     from collections import Counter
     print('wanpz=' + str(len(wan)) + ' ' + str(dict(Counter(x[0] for x in wan))) + f' bdmijg={len(bd)}')
 
