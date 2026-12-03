@@ -278,9 +278,12 @@ for iss, dr in draws.items():
                                 'picks': hrec['picks'], 'raw': hrec['raw'],
                                 'hit': hit_of(dim, hrec['picks'], dr),
                                 'changed': False, 'latePicks': None}
-        # 纯站号索引：历史库段键为纯站号，快照段键为复合键；同站按纯站号去重，
-        # 快照料覆盖历史库记录，不再因两套键名并存而重复入账（#381）。
-        pure_idx = {k.split(':', 1)[-1]: k for k in stations}
+        # 历史库段键为纯站号，快照段键为复合键；纯站号索引只用于把历史库
+        # 遗留的纯站号旧键替换为快照复合键（#381）。同站号跨体系的真双站
+        # （如 wanpz-h8:4906 / wanpz-h9:4906）必须各自独立成键，禁止按纯站号
+        # 互相覆盖，否则残留先入键、后入记录字段造成键/system/siteId 撕裂（#404）。
+        hist_pure = {k.split(':', 1)[-1]: k for k in stations if ':' not in k}
+        seen_complex = {k for k in stations if ':' in k}
         # 快照覆盖/补充
         if early_path:
             ep, lp = snap_data[dim]
@@ -299,11 +302,18 @@ for iss, dr in draws.items():
                     'changed': changed,
                     'latePicks': l['picks'] if changed else None,
                 }
-                if sk in pure_idx:
-                    stations[pure_idx[sk]] = entry
+                if ck in seen_complex:
+                    # 同复合键覆盖（晚版/重跑），键与记录始终同源
+                    stations[ck] = entry
+                elif sk in hist_pure:
+                    # 仅替换历史库遗留的纯站号旧键
+                    oldk = hist_pure[sk]
+                    del stations[oldk]
+                    stations[ck] = entry
+                    hist_pure.pop(sk, None)
                 else:
                     stations[ck] = entry
-                    pure_idx[sk] = ck
+                seen_complex.add(ck)
         if stations:
             ledgers[dim]['periods'][str(iss)] = {
                 'specialNum': dr['sp'], 'actual': dr['sp_zod'],
