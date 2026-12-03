@@ -206,6 +206,14 @@ td.actual{color:var(--blue);font-weight:800}
     <div class="grid2" id="verdicts"></div>
   </div>
 
+  <div class="card">
+    <div class="sectionHead">
+      <div><h2>各栏站次命中</h2><div class="sub">按台账 hit 字段重算；六肖/七肖独立成路，不计入拥挤度合分。样本不足 30 期，只记录不下结论。</div></div>
+      <div class="tag" id="sigTag"></div>
+    </div>
+    <div class="tableWrap"><table id="signals"></table></div>
+  </div>
+
   <div class="grid2">
     <div class="card">
       <div class="sectionHead">
@@ -356,6 +364,20 @@ function renderRules(){
   document.getElementById('rules').innerHTML=rules;
 }
 
+function renderSignals(){
+  const sig=engine.signals||{};
+  const order=[['kill3','杀三肖'],['nine','九肖'],['first','九肖首位'],['six','六肖'],['seven','七肖']];
+  const fmtCI=s=> (s.ciLow!=null&&s.ciHigh!=null)?`${pct(s.ciLow)}–${pct(s.ciHigh)}`:'—';
+  const rows=order.map(([k,label])=>{
+    const s=sig[k]; if(!s) return '';
+    const rate=s.rate!=null?pct(s.rate):'—';
+    const avoid=s.topAvoid||'—';
+    return `<tr><td class="actual">${label}</td><td>${s.n}</td><td>${s.hits}</td><td>${rate}</td><td>${pct(s.baseline)}</td><td>${fmtCI(s)}</td><td>${avoid}</td></tr>`;
+  }).join('');
+  document.getElementById('signals').innerHTML='<thead><tr><th>栏目</th><th>站次</th><th>命中</th><th>命中率</th><th>随机基线</th><th>95%CI</th><th>顶端未开</th></tr></thead><tbody>'+rows+'</tbody>';
+  document.getElementById('sigTag').textContent=(engine.window&&engine.window.nPeriods)+' 期样本';
+}
+
 function renderValidation(){
   const el=document.getElementById('validation');
   const tag=document.getElementById('valStatus');
@@ -383,7 +405,7 @@ function renderValidation(){
 }
 
 function render(){
-  renderKpis();renderLatest();renderBacktest();renderVerdicts();renderNetwork();renderTargets();renderRules();renderValidation();
+  renderKpis();renderLatest();renderBacktest();renderVerdicts();renderSignals();renderNetwork();renderTargets();renderRules();renderValidation();
 }
 
 async function loadValidation(){
