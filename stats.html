@@ -176,6 +176,12 @@
 
   .method{border-left:2px solid #d9e1ee;padding:2px 0 2px 10px;margin-top:12px;color:var(--muted);font-size:11.5px;line-height:1.75}
   .method b{color:var(--ink)}
+  .sub-block{margin-bottom:14px}
+  .sub-block:last-child{margin-bottom:0}
+  .sub-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+  .sub-head b{font-size:13px;color:var(--ink)}
+  .tier-bar.compact{margin:0 0 10px;padding:6px 8px}
+  .rev-tag{display:inline-block;font-size:10px;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-left:2px}
 
   .search{display:flex;align-items:center;gap:8px;margin-bottom:10px}
   .search input{flex:1;width:100%;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:9px 11px;font:inherit;font-size:13px;color:var(--ink);outline:none}
@@ -393,7 +399,7 @@ var state = {
   ratio:null, core:null, forum:null, intensityLoading:false, intensitySeq:0,
   ledgers:{}, ledgerPending:{}, closure:null, closureView:null, closureSel:null, activeTab:'now', dim:'nine',
   stationQuery:'', stationLimit:30, openSite:'', expanded:{},
-  rankPos:null, rankTier:'100'
+  rankPos:null, rankTier:'100', rvWindow:'all'
 };
 
 // ===== 站池筛选档位：基线=core 站，全量=全部在册站；计数随目录动态计算；作用于站点列表收窄 =====
@@ -523,8 +529,44 @@ function rankMap(c){
   var order=Object.keys(c).sort(function(a,b){ return c[b]-c[a]||ZOD.indexOf(a)-ZOD.indexOf(b); });
   var r={}; order.forEach(function(z,i){ r[z]=c[z]>0?i+1:null; }); return r;
 }
-// 历史开出位置频次：表头=类目，行=1~12 名次，格内为该档累计开出次数；档位按钮切换站池
+// 历史开出位置频次：表头=类目，行=名次桶，格内为累计开出次数；档位按钮切换站池
 var RANK_SHORT={max_zodiac_first:'首肖九',max_zodiac_all:'全集九',kill3:'杀三',six:'六肖',seven:'七肖',pingte:'平特',wave:'波色',head:'头数',tail:'尾数',size:'大小',parity:'单双'};
+var FREQ_BUCKETS=[['r1','第1位'],['r2_3','2–3位'],['r4_6','4–6位'],['r7plus','7位+'],['none','未上榜']];
+var RV_LABEL={first:'九肖首位',nine:'全集九肖',six:'六肖',seven:'七肖',kill3:'杀三肖'};
+
+function rvColMap(direction){
+  if(direction==='exclude'){
+    return {c1:'top1Avoid',c2:'top3Avoid',c3:'bottom3Hit',h1:'躲一肖',h2:'躲三肖',h3:'冷三开出'};
+  }
+  return {c1:'top1',c2:'top3',c3:'bottom3Avoid',h1:'Top1',h2:'Top3',h3:'冷三规避'};
+}
+function rvCell(x){
+  if(!x||!x.n){ return '<td class="m-cell zero">—</td>'; }
+  var pct=x.rate!=null?Math.round(x.rate*1000)/10+'%':'-';
+  var base=Math.round(x.baseline*1000)/10+'%';
+  return '<td class="m-cell"><b>'+pct+'</b><div class="m-n">'+x.hits+'/'+x.n+' · 基'+base+'</div></td>';
+}
+
+function rankValidationBlock(rv){
+  if(!rv||!rv.dimensions||!Object.keys(rv.dimensions).length){ return ''; }
+  var win=state.rvWindow||'all';
+  var winBtn=[['all','全量 '+rv.legacyStart+'起'],['frozen','冻结 '+rv.frozenStart+'起']].map(function(w){
+    var act=w[0]===win?' active':'';
+    return '<button type="button" class="tier-btn'+act+'" data-rvwindow="'+w[0]+'"><span class="nm">'+esc(w[1])+'</span></button>';
+  }).join('');
+  var keys=Object.keys(rv.dimensions);
+  var heads='<tr><th>维度</th><th>首位</th><th>前三位</th><th>末三位</th></tr>';
+  var rows=keys.map(function(k){
+    var d=rv.dimensions[k], w=d[win], cm=rvColMap(d.direction);
+    var rev=d.direction==='exclude'?' <span class="rev-tag">反向</span>':'';
+    return '<tr><td class="m-z">'+esc(RV_LABEL[k]||d.label)+rev+'</td>'
+      +rvCell(w[cm.c1])+rvCell(w[cm.c2])+rvCell(w[cm.c3])+'</tr>';
+  }).join('');
+  return '<div class="sub-block"><div class="sub-head"><b>榜单命中率</b><span class="card-note">按期跨站聚合 · 样本不足30期待定</span></div>'
+    +'<div class="tier-bar compact">'+winBtn+'</div>'
+    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+'</tbody></table></div></div>';
+}
+
 function rankPosSection(){
   var rp=state.rankPos;
   if(!rp||!rp.boards||!Object.keys(rp.boards).length){
@@ -532,35 +574,35 @@ function rankPosSection(){
   }
   var keys=Object.keys(rp.boards);
   var tk=state.rankTier||'100';
-  var tierBtn=RANK_TIERS.map(function(t){
-    var act=t.key===tk?' active':'';
-    return '<button type="button" class="tier-btn'+act+'" data-rptier="'+t.key+'"><span class="n">'+t.key+'</span><span class="nm">'+esc(t.name)+'</span></button>';
+  var tierBtn=[['100','基线'],['194','全量']].map(function(t){
+    var act=t[0]===tk?' active':'';
+    return '<button type="button" class="tier-btn'+act+'" data-rptier="'+t[0]+'"><span class="nm">'+esc(t[1])+'</span></button>';
   }).join('');
-  var heads='<tr><th>位置</th>'+keys.map(function(k){ return '<th>'+esc(RANK_SHORT[k]||rp.boards[k].title)+'</th>'; }).join('')+'</tr>';
-  var rows='';
-  for(var i=1;i<=12;i++){
+  var heads='<tr><th>名次桶</th>'+keys.map(function(k){ return '<th>'+esc(RANK_SHORT[k]||rp.boards[k].title)+'</th>'; }).join('')+'</tr>';
+  var rows=FREQ_BUCKETS.map(function(b){
+    var bid=b[0], label=b[1];
     var tds=keys.map(function(k){
-      var b=rp.boards[k], s=b.tiers[tk].summary;
-      if(i>b.opts) return '<td class="m-cell zero">—</td>';
-      return '<td class="m-cell"><b>'+s.rankDist[i-1]+'</b></td>';
+      var s=rp.boards[k].tiers[tk].summary;
+      var v=(s.bucket&&s.bucket[bid])||0;
+      return '<td class="m-cell"><b>'+v+'</b></td>';
     }).join('');
-    rows+='<tr><td class="m-z">第'+i+'位</td>'+tds+'</tr>';
-  }
-  var noneSum=keys.reduce(function(a,k){return a+rp.boards[k].tiers[tk].summary.rankNone;},0);
-  var none=noneSum>0?'<tr><td class="m-z">未上榜</td>'+keys.map(function(k){ return '<td class="m-cell">'+rp.boards[k].tiers[tk].summary.rankNone+'</td>'; }).join('')+'</tr>':'';
+    return '<tr><td class="m-z">'+label+'</td>'+tds+'</tr>';
+  }).join('');
   var periods='<tr><td class="m-z">期数</td>'+keys.map(function(k){ return '<td class="m-cell zero">'+rp.boards[k].tiers[tk].summary.periods+'</td>'; }).join('')+'</tr>';
   return '<section class="card" id="rankPosCard"><div class="card-head"><div class="card-title"><span class="sec-no">03</span><h3>历史开出位置频次</h3></div><span class="card-note">只记落在第几名 · 不记生肖</span></div>'
-    +'<div class="tier-bar">'+tierBtn+'</div>'
-    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+none+periods+'</tbody></table>'
-    +'<div class="method"><b>读法：</b>表头是类目，行是历史开出落在共识榜的名次（1~12），格子为累计开出次数；上方按钮切换站池档位（100 基线 / 139 / 147 / 151 / 192 / 194 全量），各档独立计票排名。样本不足 30 期仅供参考。</div></section>';
+    +rankValidationBlock(rp.rankValidation)
+    +'<div class="sub-block"><div class="sub-head"><b>名次桶分布</b><span class="card-note">各站池档位独立计票</span></div>'
+    +'<div class="tier-bar compact">'+tierBtn+'</div>'
+    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+periods+'</tbody></table></div>'
+    +'<div class="method"><b>读法：</b>上表看各维度榜单首位/前三位/末三位的历史命中与基线；推荐榜看命中，杀三反向榜看规避成功。下表看开出项落在共识榜的名次桶（第1位、2–3位、4–6位、7位+、未上榜）。样本不足 30 期仅供参考，不下结论。</div></div></section>';
 }
 function bindRankTier(){
   var card=$('rankPosCard'); if(!card) return;
   Array.prototype.forEach.call(card.querySelectorAll('[data-rptier]'),function(b){
-    b.addEventListener('click',function(){
-      state.rankTier=b.dataset.rptier;
-      renderNow();
-    });
+    b.addEventListener('click',function(){ state.rankTier=b.dataset.rptier; renderNow(); });
+  });
+  Array.prototype.forEach.call(card.querySelectorAll('[data-rvwindow]'),function(b){
+    b.addEventListener('click',function(){ state.rvWindow=b.dataset.rvwindow; renderNow(); });
   });
 }
 

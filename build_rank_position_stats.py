@@ -311,6 +311,38 @@ def write_report(boards):
     open(os.path.join(DATA, "rank-position-report.md"), "w", encoding="utf-8").write("\n".join(L))
 
 
+# 五维度期级聚合榜单验证（zodiac-rank-validation.json）并入摘要，供频次卡「榜单命中率」卡位
+RV_MAP = {
+    "first": "九肖首位", "nine": "全集九肖", "six": "六肖",
+    "seven": "七肖", "kill3": "杀三肖",
+}
+
+
+def load_rank_validation():
+    p = os.path.join(DATA, "zodiac-rank-validation.json")
+    if not os.path.exists(p):
+        return None
+    d = json.load(open(p, encoding="utf-8"))
+    dims = {}
+    for k, label in RV_MAP.items():
+        src = d.get("dimensions", {}).get(k)
+        if not src:
+            continue
+        dims[k] = {
+            "label": label,
+            "direction": src["direction"],
+            "stationBaseline": src.get("stationBaseline"),
+            "all": src["all"],
+            "frozen": src["frozen"],
+        }
+    return {
+        "generatedAt": d.get("generatedAt"),
+        "legacyStart": d.get("legacyStart"),
+        "frozenStart": d.get("frozenStart"),
+        "dimensions": dims,
+    }
+
+
 def main():
     load_directory()
     boards = {}
@@ -325,6 +357,7 @@ def main():
         "tiers": [{"key": t["key"], "name": t["name"], "grades": t["grades"]} for t in TIERS],
         "note": "样本不足30期标 tentative，趋势仅供参考；杀三为反向榜；平特特肖名次见 rank，七肖各名次见 setRanks；各档独立计票排名。",
         "boards": boards,
+        "rankValidation": load_rank_validation(),
     }
     json.dump(out, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     write_report(boards)

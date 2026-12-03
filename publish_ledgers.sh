@@ -61,6 +61,8 @@ data/change-ledger.json
 data/draws-recent.json
 data/quality-report.json
 data/closure-report.json
+data/rank-position-stats.json
+data/zodiac-rank-validation.json
 $(ls data/closure-report-*.json 2>/dev/null | tr '\n' ' ')
 data/source-registry.json
 data/site-performance.json
