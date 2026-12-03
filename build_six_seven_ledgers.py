@@ -26,6 +26,17 @@ HISTORY = PARENT / "official-history.json"
 Z = "鼠牛虎兔龙蛇马羊猴鸡狗猪"
 Z12 = ["马", "蛇", "龙", "兔", "虎", "牛", "鼠", "猪", "狗", "鸡", "猴", "羊"]
 
+
+def _load_removed():
+    """下架空壳站名单（与抓取层/质检快照侧/九肖台账同一口径）：入账即剔除。"""
+    try:
+        return set(json.loads((ROOT / "data" / "removed-sites.json").read_text(encoding="utf-8")).get("sites", []))
+    except Exception:
+        return set()
+
+
+REMOVED_SITES = _load_removed()
+
 DIM = {"six": 6, "seven": 7}
 FILES = {"six": "six-zodiac-ledger.json", "seven": "seven-zodiac-ledger.json"}
 RULES = {
@@ -175,8 +186,11 @@ def find_snapshots(issue):
     if not loaded:
         return (None, None)
     loaded.sort(key=lambda t: (t[0], t[1]))
-    med = sorted(x[3] for x in loaded)[len(loaded) // 2]
-    good = [x for x in loaded if x[3] >= max(1, int(med * 0.8))] or loaded
+    # 覆盖度门槛以当期站数最大值为基准（与九肖/extra 台账一致）：不足最大值六成的
+    # 早期残缺留底份剔除；旧中位数×0.8 口径会被多数残份拉低门槛，残份混入早晚版选取。
+    max_n = max(x[3] for x in loaded)
+    keep = max(1, int(max_n * 0.6))
+    good = [x for x in loaded if x[3] >= keep] or loaded
     early = good[0][2]
     late = good[-1][2] if len(good) > 1 else None
     return (early, late)
@@ -193,6 +207,9 @@ def build_period(issue, hist, n):
     actual = hist["specialZod"]
     stations = {}
     for key, rec in early_pick.items():
+        if key in REMOVED_SITES or any(
+                r.split(':', 1)[1] == rec.get('siteKey') for r in REMOVED_SITES if ':' in r):
+            continue
         late = late_pick.get(key)
         late_ok = bool(late and late["status"] != f"无{n}肖栏目")
         eff = late if late_ok else rec
@@ -260,8 +277,12 @@ def main():
         (ROOT / "data" / fn).write_text(
             json.dumps(ledgers[dim], ensure_ascii=False, indent=2), encoding="utf-8")
         ps = ledgers[dim]["periods"]
-        tail = "  ".join(f"{i}:站{len([r for r in ps[i]['stations'].values() if r['status'].startswith('有')])}"
-                         for i in sorted(ps, key=int)[-4:])
+        def _cnt(i):
+            st = ps[i].get('stations')
+            if not isinstance(st, dict):
+                return 0
+            return len([r for r in st.values() if str(r.get('status', '')).startswith('有')])
+        tail = "  ".join(f"{i}:站{_cnt(i)}" for i in sorted(ps, key=int)[-4:])
         print(f"{dim} {len(ps)} 期  {tail}")
     print("台账已写: data/six-zodiac-ledger.json, data/seven-zodiac-ledger.json")
 

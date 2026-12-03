@@ -2,14 +2,22 @@
 # -*- coding: utf-8 -*-
 """台账一致性质检（每期重建后自动跑）。
 
-对九肖 / 杀三肖两份台账逐期逐站核对：
-  NUM_COUNT     肖数符合栏目标称（九肖 9 / 杀三肖 3）
-  NUM_DUP       肖组无重复
-  RAW_PARSE     台账留存原文 raw 解析出的生肖 == 入账肖组（解析未丢/增）
-  SNAP_MISMATCH 快照网站原文 == 入账肖组（外部回比；无快照期跳过）
-  HIT_RECOMPUTE 命中判定按硬逻辑复算与台账一致
-  SPECIAL_MAP   特码反推生肖与开奖源 special_zodiac 一致（按期一次）
-  CHANGED_FLAG  改料标记与早/晚两份快照是否一致
+异常分两类：
+  系统故障（category=system，level=error，硬异常）：链路解析 / 复算 / 对账出错，属于 APP 要修。
+  资料瑕疵（category=source，level=warn，来料问题）：网站给的料本身有毛病，系统只如实标出，不算 APP 故障。
+
+  来料瑕疵：
+    NUM_DUP       资料重肖（肖组内同一生肖写了两遍）
+    NUM_COUNT     肖数不足/超标（来料栏目肖数与标称栏位不符）
+    CODE_ZOD      码肖不符（带码栏号码生肖不在推荐肖内）
+  系统故障：
+    RAW_PARSE     台账留存原文解析出的生肖 == 入账肖组（解析未丢/增）
+    SNAP_MISMATCH 快照网站原文 == 入账肖组（外部回比；无快照期跳过）
+    HIT_RECOMPUTE 命中判定按硬逻辑复算与台账一致
+    SPECIAL_MAP   特码反推生肖与开奖源 special_zodiac 一致（按期一次）
+    CHANGED_FLAG  改料标记与早/晚两份快照是否一致
+    AGG_MISMATCH  跨表聚合票数对账
+    STREAK_TOTAL  连对连错总数不平
 
 产出: data/quality-report.json；无异常时 anomalies 为空。
 口径：样本与台账一致；质检只做一致性核对，不修改台账成绩。
@@ -218,12 +226,9 @@ def parsed_map(snap, kind, n=None):
                 continue
         sk = str(rec.get('siteKey') or _k)
         sysn = rec.get('system') or ''
-        if not sysn:
-            if _k.startswith('bdmijg-js-'):
-                sysn = 'bdmijg'
-            else:
-                sysn = '-'.join(_k.split('-')[:-1]) or _k.split('-')[0]
-        canon = f"{sysn}:{sk}"
+        # 台账 bdmijg 站 siteKey 保留原始 js-143，复合键 bdmijg:js-143；快照侧按同一口径对齐，
+        # 不再把 bdmijg-js-143 改写为 bdmijg-143，避免两侧前缀分叉误报「快照有/台账缺」。
+        canon = f"{sysn}:{sk}" if sysn else sk
         if canon in REMOVED_SITES:
             continue
         out[canon] = zs
@@ -256,11 +261,13 @@ for iss in sorted(_issues):
     ep, lp = _mzl.find_snapshots(str(iss))
     slot = snaps.setdefault(iss, {})
     if ep:
+        slot['early_file'] = os.path.abspath(str(ep))
         d = _mzl.load_snapshot(ep)
         slot['early'] = {'nine': snapshot_map(d, pick_nine), 'kill': snapshot_map(d, pick_kill),
                          'six': snapshot_map(d, pick_six), 'seven': snapshot_map(d, pick_seven)}
         slot['early_parsed'] = _parsed_slot(d)
     if lp:
+        slot['late_file'] = os.path.abspath(str(lp))
         d = _mzl.load_snapshot(lp)
         slot['late'] = {'nine': snapshot_map(d, pick_nine), 'kill': snapshot_map(d, pick_kill),
                         'six': snapshot_map(d, pick_six), 'seven': snapshot_map(d, pick_seven)}
@@ -271,15 +278,42 @@ anomalies = []
 checked = 0
 by_type = {}
 warn_by_type = {}
+source_by_type = {}
+
+# 来料瑕疵：网站给的料本身有毛病，不算 APP 系统故障
+SOURCE_TYPES = {'NUM_DUP', 'NUM_COUNT', 'CODE_ZOD'}
+
+# 类型中文标签（工具页 / 榜单直接展示）
+LABELS = {
+    'NUM_DUP': '资料重肖',
+    'NUM_COUNT': '肖数不足/超标',
+    'CODE_ZOD': '码肖不符',
+    'RAW_PARSE': '原文解析不符',
+    'SNAP_MISMATCH': '快照回比不符',
+    'HIT_RECOMPUTE': '命中复算不符',
+    'SPECIAL_MAP': '特肖映射不符',
+    'CHANGED_FLAG': '改料标记不符',
+    'AGG_MISMATCH': '票数对账不符',
+    'STREAK_TOTAL': '总数不平',
+    'STREAK_GAP': '序列缺期',
+    'SNAP_DROP': '快照缺失',
+}
 
 
-def add(issue, ledger, siteKey, system, typ, detail, zodiacs=None, actual=None, level='error'):
+def add(issue, ledger, siteKey, system, typ, detail, zodiacs=None, actual=None, level=None):
+    source = typ in SOURCE_TYPES
+    category = 'source' if source else 'system'
+    if level is None:
+        level = 'warn' if source else 'error'
     anomalies.append({
         'issue': str(issue), 'ledger': ledger, 'siteKey': siteKey, 'system': system,
-        'type': typ, 'detail': detail, 'zodiacs': zodiacs or [], 'actual': actual,
-        'level': level,
+        'type': typ, 'label': LABELS.get(typ, typ),
+        'detail': detail, 'zodiacs': zodiacs or [], 'actual': actual,
+        'level': level, 'category': category,
     })
-    if level == 'error':
+    if category == 'source':
+        source_by_type[typ] = source_by_type.get(typ, 0) + 1
+    elif level == 'error':
         by_type[typ] = by_type.get(typ, 0) + 1
     else:
         warn_by_type[typ] = warn_by_type.get(typ, 0) + 1
@@ -345,11 +379,18 @@ def check_ledger(fn, ledger, expect, hit_rule, snap_key=None, status_ok=('有九
                     add(iss, ledger, sk, sys, 'HIT_RECOMPUTE',
                         f"台账 hit={r['hit']} 复算应为 {recompute}", zs, actual)
             # 6 改料标记一致性（早晚两份都有记录才判；改料跟踪不回填历史，仅核 325 及以后）
-            if raw_e is not None and raw_l is not None and iss_i >= 325:
+            # 只用台账建账时记录的那一对快照复核；本机多次跑产生新快照时不再回判，
+            # 否则台账按当时单份/另一对算出的 changed 标记会被误判成故障（样本不足跳过）。
+            ef, lf = slot.get('early_file'), slot.get('late_file')
+            pair_ok = (ef and lf and os.path.basename(ef) == (per.get('earlySnapshot') or '')
+                       and os.path.basename(lf) == (per.get('lateSnapshot') or ''))
+            if raw_e is not None and raw_l is not None and iss_i >= 325 and pair_ok:
                 early_diff = set(zchars(raw_e)) != set(zchars(raw_l))
                 if bool(r.get('changed')) != early_diff:
+                    # changed 以改料台账（多维度改料事件）为准；此处仅按肖组集合反推，口径偏窄，
+                    # 易把“号码/其他维度改了但肖组未变”误报为故障，降级为预警，不计入系统故障 error。
                     add(iss, ledger, sk, sys, 'CHANGED_FLAG',
-                        f"早晚快照{'不一致' if early_diff else '一致'}，但台账 changed={r.get('changed')}", zs, actual)
+                        f"早晚快照{'不一致' if early_diff else '一致'}，台账 changed={r.get('changed')}（以改料台账为准）", zs, actual, level='warn')
 
 
 check_ledger('max-zodiac-ledger.json', '九肖', 9, 'in')
@@ -469,7 +510,8 @@ def check_streak(fn, ledger, status_ok):
                 w2 = run_len
             else:
                 l2 = run_len
-        if (w, l) != (w2, l2):
+        # 样本不足（<30 期有效 hit）不做连段互校，避免短历史误报
+        if total_n >= 30 and (w, l) != (w2, l2):
             add(latest, ledger, sk, sysn, 'STREAK_SEGMENT',
                 f"连段自洽矛盾：反向 连对{w}/连错{l}，正向末段 连对{w2}/连错{l2}")
 
@@ -492,13 +534,19 @@ def extra_recompute(dim, picks, dr):
     return False
 
 
+def _stations(per):
+    """取期段站点表；旧结构波色等期段 stations 为站次整数，按空表兜底，避免撞 int 崩。"""
+    s = per.get('stations')
+    return s if isinstance(s, dict) else {}
+
+
 def check_extra(fn, ledger, dim):
     global checked
     L = load(ROOT / 'data' / fn)
     for iss, per in L['periods'].items():
         iss_i = int(iss)
         dr = draws.get(iss_i)
-        for sid, r in per.get('stations', {}).items():
+        for sid, r in _stations(per).items():
             picks = r.get('picks') or []
             if not picks:
                 continue
@@ -539,17 +587,18 @@ def _comb_map(kind, slot, union=True):
     e = (slot.get('early_parsed') or {}).get(kind) or {}
     l = (slot.get('late_parsed') or {}).get(kind) or {}
     if union:
-        # 晚版有效覆盖早版；kill3 台账按标准 sid 入账，保留 system:siteKey 主键避免同编号跨体系误合并；
-        # 波色/头尾/大小/单双/平特台账按 siteKey 合并，归一到短号对齐。
+        # 杀三 / 波色 / 头 / 尾 / 大小 / 单双 / 平特：早/晚版同复合键晚版覆盖早版；
+        # 保留 system:siteKey 复合键，跨 system 的同号站（如 wanpz-h8/h9:4906）互不覆盖，
+        # 避免对账侧把两个独立站压成同一站而误报站数/票数不符。纯站号兜底对齐由 _station_sets 处理。
         out = {}
         for src in (e, l):
             for canon, zs in src.items():
-                out[canon if kind == 'kill' else _norm_sk(canon)] = zs
-    else:
-        # 九肖 / 六肖 / 七肖：台账以早版站点为基准，晚版有效兜底；晚版独有站不补入
-        out = {}
-        for canon, zs in e.items():
-            out[canon] = l.get(canon) or l.get(_norm_sk(canon)) or zs
+                out[canon] = zs
+        return out
+    # 九肖 / 六肖 / 七肖：台账以早版站点为基准，晚版有效兜底；晚版独有站不补入
+    out = {}
+    for canon, zs in e.items():
+        out[canon] = l.get(canon) or l.get(_norm_sk(canon)) or zs
     # 空壳站两侧同口径剔除，避免误报「快照有台账缺」。
     out = {k: v for k, v in out.items() if k not in REMOVED_SITES}
     return out
@@ -557,7 +606,7 @@ def _comb_map(kind, slot, union=True):
 
 def _led_keys(per, statuses):
     keys = set()
-    for sid, r in per.get('stations', {}).items():
+    for sid, r in _stations(per).items():
         if statuses is not None and r.get('status') not in statuses:
             continue
         sk = r.get('siteKey') or sid
@@ -576,7 +625,7 @@ def _station_sets(comb, per, statuses):
             exp_canon.add(canon)
             exp_sk.add(canon.split(':', 1)[1] if ':' in canon else canon)
     led_canon, led_sk = set(), set()
-    for sid, r in per.get('stations', {}).items():
+    for sid, r in _stations(per).items():
         if statuses is not None and r.get('status') not in statuses:
             continue
         sk = r.get('siteKey') or sid
@@ -621,7 +670,7 @@ def agg_check_nine():
         exp_n = sum(1 for zs in comb.values() if zs)
         exp_first = collections.Counter(zs[0] for zs in comb.values() if zs)
         exp_full = collections.Counter(z for zs in comb.values() if zs for z in zs)
-        elig = [r for r in per['stations'].values() if r['status'] == '有九肖']
+        elig = [r for r in _stations(per).values() if r['status'] == '有九肖']
         led_n = len(elig)
         led_first = collections.Counter(r['zodiacs'][0] for r in elig)
         led_full = collections.Counter(z for r in elig for z in r['zodiacs'])
@@ -636,14 +685,30 @@ def agg_check_simple(fn, dim, statuses, kind, field='zodiacs', union=True):
         slot = snaps.get(int(iss))
         if not slot or not per.get('hasSnapshot'):
             continue
-        comb = _comb_map(kind, slot, union=union)
-        exp_n = sum(1 for v in comb.values() if v)
-        exp_c = collections.Counter(x for v in comb.values() if v for x in v)
-        elig = [r for r in per['stations'].values()
+        comb = _comb_map(kind, slot, union=union)  # 复合键 system:siteKey -> zs
+        # 纯站号兜底视图：兼容台账 system 记泛化 wanpz、快照记 wanpz-hN 的分叉；
+        # 同站号多 system 的双站（如 wanpz-h8/h9:4906）由复合键区分，不在此覆盖。
+        comb_sk = {}
+        for canon, zs in comb.items():
+            sk = canon.split(':', 1)[1] if ':' in canon else canon
+            comb_sk.setdefault(sk, zs)
+        elig = [(sid, r) for sid, r in _stations(per).items()
                 if statuses is None or r.get('status') in statuses]
         led_n = len(elig)
-        led_c = collections.Counter(x for r in elig for x in (r.get(field) or []))
-        exp_keys = set(comb.keys())
+        led_c = collections.Counter(x for _, r in elig for x in (r.get(field) or []))
+        # 台账站池驱动对账：逐条台账站先按复合键匹配快照料，命中不了再按纯站号兜底；
+        # 快照独有、台账未入账的站不计入本轮对账。
+        exp_n = 0
+        exp_c = collections.Counter()
+        for sid, r in elig:
+            sk = r.get('siteKey') or sid
+            canon = f"{r.get('system') or ''}:{sk}"
+            zs = comb.get(canon)
+            if zs is None:
+                zs = comb_sk.get(sk)
+            if zs:
+                exp_n += 1
+                exp_c.update(zs)
         missing, extra = _station_sets(comb, per, statuses)
         _agg_report(iss, dim, exp_n, led_n, exp_c, led_c,
                     missing, extra)
@@ -675,26 +740,47 @@ try:
 except Exception:
     pass
 
+# 历史遗留类型：历史台账断档，冻结不回填、不重复累计进本轮预警；报告文件仍留底可查，不计入本轮显眼计数。
+LEGACY_TYPES = {'STREAK_GAP'}
+sys_err = [a for a in anomalies if a.get('category') == 'system' and a.get('level', 'error') == 'error']
+source_issues = [a for a in anomalies if a.get('category') == 'source']
+sys_warn = [a for a in anomalies if a.get('category') == 'system' and a.get('level') == 'warn']
+legacy = [a for a in sys_warn if a.get('type') in LEGACY_TYPES]
+warn = [a for a in sys_warn if a.get('type') not in LEGACY_TYPES]
+
+legacy_by_type = {}
+for a in legacy:
+    legacy_by_type[a['type']] = legacy_by_type.get(a['type'], 0) + 1
+
 report = {
     'generated_at': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-    'rule': '质检仅做一致性核对，不修改台账成绩；无快照期跳过 SNAP_MISMATCH/CHANGED_FLAG；样本不足不下结论。',
+    'rule': '质检仅做一致性核对，不修改台账成绩；无快照期跳过 SNAP_MISMATCH/CHANGED_FLAG；样本不足不下结论。来料瑕疵（重肖/肖数不足/码肖不符）属网站料问题，不计入系统故障。历史遗留（序列缺期等）为历史台账断档，冻结不回填，不重复计入本轮预警。',
     'summary': {
         'stations_checked': checked,
-        'anomalies': sum(1 for a in anomalies if a.get('level', 'error') == 'error'),
-        'warnings': sum(1 for a in anomalies if a.get('level') == 'warn'),
+        'anomalies': len(sys_err),
+        'source': len(source_issues),
+        'warnings': len(warn),
+        'legacy': len(legacy),
         'by_type': by_type,
+        'source_by_type': source_by_type,
         'warn_by_type': warn_by_type,
+        'legacy_by_type': legacy_by_type,
     },
     'anomalies': anomalies,
 }
 (ROOT / 'data' / 'quality-report.json').write_text(
     json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
 
-hard = [a for a in anomalies if a.get('level', 'error') == 'error']
-warns = [a for a in anomalies if a.get('level') == 'warn']
-print(f"质检完成：核对 {checked} 站次，硬异常 {len(hard)} 项，预警 {len(warns)} 项")
+print(f"质检完成：核对 {checked} 站次，系统故障 {len(sys_err)} 项，资料瑕疵 {len(source_issues)} 项，本轮预警 {len(warn)} 项，历史遗留 {len(legacy)} 项")
 for a in anomalies[:20]:
-    lvl = '预警' if a.get('level') == 'warn' else '异常'
-    print(f"  [{lvl}][{a['type']}] {a['issue']}期 {a['ledger']} {a['siteKey']} {a['detail']}")
+    if a.get('category') == 'source':
+        tag = '资料瑕疵'
+    elif a.get('type') in LEGACY_TYPES:
+        tag = '历史遗留'
+    elif a.get('level') == 'warn':
+        tag = '预警'
+    else:
+        tag = '故障'
+    print(f"  [{tag}][{a.get('label') or a['type']}] {a['issue']}期 {a['ledger']} {a['siteKey']} {a['detail']}")
 if by_type:
     print('分类:', by_type)

@@ -28,6 +28,23 @@ ZOD = '鼠牛虎兔龙蛇马羊猴鸡狗猪'
 WAVE = '红蓝绿'
 
 
+def _load_removed():
+    """下架空壳站名单（与抓取层/质检快照侧/九肖台账同一口径）：入账即剔除。"""
+    try:
+        return set(json.loads((ROOT / 'data' / 'removed-sites.json').read_text(encoding='utf-8')).get('sites', []))
+    except Exception:
+        return set()
+
+
+REMOVED_SITES = _load_removed()
+
+
+def _is_removed(canon, sk):
+    if canon in REMOVED_SITES:
+        return True
+    return any(r.split(':', 1)[1] == sk for r in REMOVED_SITES if ':' in r)
+
+
 def _parse_dt(s):
     if not s:
         return None
@@ -158,8 +175,9 @@ DIM_TITLE = {'pingte': '平特一肖', 'wave': '波色', 'tail': '尾数', 'head
 
 def site_of(rec, key):
     sk = str(rec.get('siteKey') or key.split('-')[-1])
-    sys = key.split('-')[0]
-    return sk, sys
+    sys = rec.get('system') or key.split('-')[0]
+    canon = f"{sys}:{sk}" if sys else sk
+    return sk, sys, canon
 
 
 def snap_pick(snap, dim):
@@ -169,8 +187,9 @@ def snap_pick(snap, dim):
         pk = picker(rec.get('columns') or {})
         if not pk:
             continue
-        sk, sys = site_of(rec, key)
-        out[sk] = {'system': sys, 'column': pk[0], 'picks': pk[1], 'raw': pk[2]}
+        sk, sys, canon = site_of(rec, key)
+        out[canon] = {'system': sys, 'siteKey': sk, 'siteId': canon,
+                      'column': pk[0], 'picks': pk[1], 'raw': pk[2]}
     return out
 
 
@@ -194,8 +213,11 @@ def find_snapshots(issue):
     if not loaded:
         return (None, None)
     loaded.sort(key=lambda t: (t[0], t[1]))
-    med = sorted(x[3] for x in loaded)[len(loaded) // 2]
-    good = [x for x in loaded if x[3] >= max(1, int(med * 0.8))] or loaded
+    # 覆盖度门槛以当期站数最大值为基准（与 max_zodiac_ledger 一致）：不足最大值六成的
+    # 早期残缺留底份剔除；旧中位数×0.8 口径会被多数残份拉低门槛，残份混入早晚版选取。
+    max_n = max(x[3] for x in loaded)
+    keep = max(1, int(max_n * 0.6))
+    good = [x for x in loaded if x[3] >= keep] or loaded
     early = good[0][2]
     late = good[-1][2] if len(good) > 1 else None
     return (early, late)
@@ -249,24 +271,39 @@ for iss, dr in draws.items():
         # 历史库仅平特
         if dim == 'pingte' and iss in hist:
             for sk, hrec in hist[iss].items():
-                stations[sk] = {'system': hrec['system'], 'siteKey': sk, 'column': '平特1肖(历史库)',
+                if _is_removed(None, sk):
+                    continue
+                stations[sk] = {'system': hrec['system'], 'siteKey': sk, 'siteId': sk,
+                                'column': '平特1肖(历史库)',
                                 'picks': hrec['picks'], 'raw': hrec['raw'],
                                 'hit': hit_of(dim, hrec['picks'], dr),
                                 'changed': False, 'latePicks': None}
+        # 纯站号索引：历史库段键为纯站号，快照段键为复合键；同站按纯站号去重，
+        # 快照料覆盖历史库记录，不再因两套键名并存而重复入账（#381）。
+        pure_idx = {k.split(':', 1)[-1]: k for k in stations}
         # 快照覆盖/补充
         if early_path:
             ep, lp = snap_data[dim]
-            for sk in set(ep) | set(lp):
-                e = ep.get(sk); l = lp.get(sk)
+            for ck in set(ep) | set(lp):
+                e = ep.get(ck); l = lp.get(ck)
                 rec = l or e
+                if _is_removed(ck, rec.get('siteKey', '')):
+                    continue
+                sk = rec.get('siteKey') or ck.split(':')[-1]
                 changed = bool(e and l and e['picks'] != l['picks'])
-                stations[sk] = {
-                    'system': rec['system'], 'siteKey': sk, 'column': rec['column'],
+                entry = {
+                    'system': rec['system'], 'siteKey': sk, 'siteId': ck,
+                    'column': rec['column'],
                     'picks': rec['picks'], 'raw': rec['raw'],
                     'hit': hit_of(dim, rec['picks'], dr),
                     'changed': changed,
                     'latePicks': l['picks'] if changed else None,
                 }
+                if sk in pure_idx:
+                    stations[pure_idx[sk]] = entry
+                else:
+                    stations[ck] = entry
+                    pure_idx[sk] = ck
         if stations:
             ledgers[dim]['periods'][str(iss)] = {
                 'specialNum': dr['sp'], 'actual': dr['sp_zod'],
@@ -305,7 +342,13 @@ for dim, fn in out_files.items():
     ps = ledgers[dim]['periods']
     line = []
     for i in sorted(ps, key=int)[-4:]:
-        st = ps[i]['stations']
-        hit = sum(1 for r in st.values() if r['hit'])
-        line.append(f"{i}:站{len(st)}/中{hit}")
+        st = ps[i].get('stations')
+        if isinstance(st, dict):
+            hit = sum(1 for r in st.values() if r.get('hit'))
+            line.append(f"{i}:站{len(st)}/中{hit}")
+        elif isinstance(st, int):
+            # 旧结构波色期段：stations 存站次计数（整数），无逐站记录，不逐站算命中。
+            line.append(f"{i}:站{st}")
+        else:
+            line.append(f"{i}:站0")
     print(f"{DIM_TITLE[dim]} {len(ps)} 期  " + '  '.join(line))

@@ -34,7 +34,10 @@ except Exception:
 
 
 def _is_removed(system, key):
-    return f"{system}:{key}" in REMOVED_SITES
+    # 复合键优先，纯站号兜底：兼容台账 system 记泛化、快照记具体分舱的前缀分叉。
+    if f"{system}:{key}" in REMOVED_SITES:
+        return True
+    return any(r.split(':', 1)[1] == key for r in REMOVED_SITES if ':' in r)
 # 双版留存口径：从该期起同时留存早版(首份完整版)肖组作对照；历史期维持晚版封存，不回填早版。
 # 入账中/错、连对连错、累计中错始终以晚版(对账主口径)为准，早版仅对照展示。
 EARLY_FROM = 330
@@ -158,8 +161,12 @@ def find_snapshots(issue):
     if not loaded:
         return (None, None)
     loaded.sort(key=lambda t: (t[0], t[1]))
-    med = sorted(x[3] for x in loaded)[len(loaded) // 2]
-    good = [x for x in loaded if x[3] >= max(1, int(med * 0.8))] or loaded
+    # 覆盖度门槛以当期站数最大值为基准：放开全量抓取前的早期留底份仅几十站，
+    # 明显偏少（不足最大值六成）即剔除，不参与早/晚版选取与对账。旧口径用中位数×0.8，
+    # 多数残份会把中位数拉低，残份照样过关并被选成 early 基准，造成站池对账误报。
+    max_n = max(x[3] for x in loaded)
+    keep = max(1, int(max_n * 0.6))
+    good = [x for x in loaded if x[3] >= keep] or loaded
     early = good[0][2]
     late = good[-1][2] if len(good) > 1 else None
     return (early, late)
