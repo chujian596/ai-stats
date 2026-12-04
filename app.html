@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.12</title>
+<title>录单 · v61.13</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1182,7 +1182,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.12';
+var APP_VER = 'v61.13';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -10266,6 +10266,16 @@ function openManualEntry(){
 /* ===== 主录入框键盘压缩：隐藏底部导航，录入框缩 1/3，把保存行留在键盘上方 ===== */
 (function(){
   var input=null, lastScroll=0;
+  // 键盘动画期间 visualViewport 会连续触发几十次，每次都改 --inpH 会让输入框一路呼吸，
+  // 整块内容上下抽动（手机浏览器里最明显，App 里原生只推一次所以稳）。
+  // 这里统一只在键盘停稳后算一次，并且高度变化小于 6px 不写。
+  var _kbPend = 0, _kbTimer = null, _lastInpH = -1;
+  function setInpH(h){
+    h = Math.round(h);
+    if(Math.abs(h - _lastInpH) < 6) return;
+    _lastInpH = h;
+    try{ document.documentElement.style.setProperty('--inpH', h + 'px'); }catch(e){}
+  }
 
   function visualKb(){
     var vv = window.visualViewport;
@@ -10304,7 +10314,7 @@ function openManualEntry(){
       var gapFix = rb0.bottom - ib0.bottom;      // 输入框底 → 按钮条底 的固定距离
       var h = Math.round((vh - 6) - ib0.top - gapFix);
       h = Math.max(84, h);
-      try{ document.documentElement.style.setProperty('--inpH', h + 'px'); }catch(e){}
+      setInpH(h);
     }
     var r = row.getBoundingClientRect();
     var over = r.bottom - (vh - 12);
@@ -10321,10 +10331,10 @@ function openManualEntry(){
     }
     if(over > 0){
       var now = Date.now();
-      if(now - lastScroll < 140) return;
+      if(now - lastScroll < 220) return;
       lastScroll = now;
-      try{ window.scrollBy({top: over + 4, behavior:'smooth'}); }
-      catch(e){ window.scrollBy(0, over + 4); }
+      // 键盘动画里做平滑滚动会和浏览器自带的对焦滚动打架，看着就是一顿一顿地跳
+      try{ window.scrollBy(0, over + 4); }catch(e){}
     }
   }
   function apply(on, kb){
@@ -10332,6 +10342,7 @@ function openManualEntry(){
     document.body.classList.toggle('kb-open', !!on);
     if(!on){
       try{ document.documentElement.style.removeProperty('--inpH'); }catch(e){}
+      _lastInpH = -1;
       if(input){
         try{ input.style.removeProperty('height'); input.style.removeProperty('min-height'); }catch(e){}
       }
@@ -10341,9 +10352,9 @@ function openManualEntry(){
     if(!wasOpen && input){
       try{ input.style.removeProperty('height'); input.style.removeProperty('min-height'); }catch(e){}
     }
-    setTimeout(function(){ revealSaveRow(kb); }, 80);
-    setTimeout(function(){ revealSaveRow(kb); }, 300);
-    setTimeout(function(){ revealSaveRow(kb); }, 650);
+    setTimeout(function(){ revealSaveRow(kb); }, 60);
+    // 键盘完全落定后再校一次位置，只是补滚动，高度有 6px 门限不会反复抽动
+    setTimeout(function(){ revealSaveRow(kb); }, 420);
   }
   window.__kbLayout = function(raw){
     var kb = Number(raw) || 0;
@@ -10354,9 +10365,16 @@ function openManualEntry(){
     }
     kb = Math.max(0, kb, visualKb());
     window.__kbRaw = kb;
-    var _focusIn = (document.activeElement === input);
-    if(kb > 20 && _focusIn) apply(true, kb);
-    else apply(false, 0);
+    // 停稳再算：键盘升起/收起时 resize 会连来几十次，逐次重排就是“页面跳动”的来源
+    _kbPend = kb;
+    if(_kbTimer){ clearTimeout(_kbTimer); }
+    _kbTimer = setTimeout(function(){
+      _kbTimer = null;
+      var k = _kbPend;
+      var _focusIn = (document.activeElement === input);
+      if(k > 20 && _focusIn) apply(true, k);
+      else if(k <= 20 && !_focusIn) apply(false, 0);
+    }, 110);
   };
   window.quickSaveFromHeader = function(){
     try{ if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); }catch(e){}
