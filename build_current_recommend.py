@@ -271,14 +271,16 @@ def merge_pending(early_slot, late_slot):
             if not _station_has_value(rec):
                 continue
             m = copy.deepcopy(rec)
-            # 栏目并集：晚版缺失/空值的栏目用早版有效值补齐，空栏不覆盖有效值
+            # 栏目并集：晚版有值栏目置顶（晚版骨干优先，主栏取晚版）；晚版缺失/空值栏目
+            # 用早版有效值补齐。早版不能排在晚版前，否则多同阶梯九肖栏目并列时，同分候选
+            # 按字典插入序取首，早版并入栏目会抢晚版主栏（§80m）。
             prev_rec = merged.get(key)
             if prev_rec:
-                union_cols = dict(prev_rec.get("columns") or {})
-                for title, cd in (m.get("columns") or {}).items():
-                    if _col_has_value(cd):
-                        union_cols[title] = copy.deepcopy(cd)
-                m["columns"] = union_cols
+                late_cols = {t: copy.deepcopy(cd) for t, cd in (m.get("columns") or {}).items()
+                             if _col_has_value(cd)}
+                early_only = {t: cd for t, cd in (prev_rec.get("columns") or {}).items()
+                              if t not in late_cols}
+                m["columns"] = {**late_cols, **early_only}
                 if not any(_col_has_value(cd) for cd in (m.get("columns") or {}).values()):
                     continue
             m["_lastSource"] = os.path.basename(late_slot[2])
