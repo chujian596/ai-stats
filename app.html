@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.14</title>
+<title>录单 · v61.15</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1190,7 +1190,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.14';
+var APP_VER = 'v61.15';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -10322,11 +10322,8 @@ function openManualEntry(){
       var gapFix = rb0.bottom - ib0.bottom;      // 输入框底 → 按钮条底 的固定距离
       var h = Math.round((vh - 6) - ib0.top - gapFix);
       h = Math.max(84, h);
-      // 内容没那么多就别硬撑满：按实际行高来，订单有几行就显示几行，不被截掉；
-      // 行数超过键盘以上空间才封顶，多出来的在框内滑动
-      var need = 0;
-      try{ need = Math.round(input.scrollHeight + 2); }catch(e){ need = 0; }
-      if(need > 0) h = Math.min(h, Math.max(84, need));
+      // 键盘以上有多少用多少：框铺满，保存条贴着键盘，中间不留大白块；
+      // 行数超过这个高度才在框内滚动
       setInpH(h);
     }
     var r = row.getBoundingClientRect();
