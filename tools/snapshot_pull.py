@@ -61,6 +61,25 @@ def attach_site_name(rec):
     return rec
 
 
+def _settled_period():
+    """已入账最大期：优先 latest-period.json，兜底 max-zodiac-ledger periods；取不到返回 0。"""
+    try:
+        p = os.path.join(BASE, "ai-stats", "data", "latest-period.json")
+        d = json.load(open(p, encoding="utf-8"))
+        v = int(d.get("period") or 0)
+        if v:
+            return v
+    except Exception:
+        pass
+    try:
+        p = os.path.join(BASE, "ai-stats", "data", "max-zodiac-ledger.json")
+        d = json.load(open(p, encoding="utf-8"))
+        iss = [int(k) for k in d.get("periods", {}).keys() if str(k).isdigit()]
+        return max(iss) if iss else 0
+    except Exception:
+        return 0
+
+
 def hourly_hash():
     n = datetime.now()
     s = f"{n.year}{n.month:02d}{n.day:02d}_{n.hour}"
@@ -320,8 +339,24 @@ def main():
                 results.append({"system": meta[0], "siteKey": meta[1], "error": str(e)})
 
     from collections import Counter
-    iss_cnt = Counter(r.get('issue') for r in results if 'columns' in r)
-    main_issue = iss_cnt.most_common(1)[0][0] if iss_cnt else 0
+    settled = _settled_period()
+
+    def _iss(r):
+        try:
+            return int(r.get('issue'))
+        except Exception:
+            return None
+
+    ok_iss = [i for r in results if 'columns' in r for i in (_iss(r),) if i is not None]
+    future_iss = [i for i in ok_iss if i > settled]
+    # 目标期定向：存在已翻到下期(>settled)的料时，取下期众数；否则回落全站众数(白天待开同期场景)。
+    # 不靠整份众数定号，避免过渡期先翻篇的站被多数派上期料带走。
+    if future_iss:
+        main_issue = Counter(future_iss).most_common(1)[0][0]
+    elif ok_iss:
+        main_issue = Counter(ok_iss).most_common(1)[0][0]
+    else:
+        main_issue = 0
 
     with ThreadPoolExecutor(max_workers=5) as ex:
         futs2 = {ex.submit(pull_bdmijg, k, main_issue): ('bd', k) for k in bd}
@@ -373,6 +408,22 @@ def main():
         if fetch_fail:
             time.sleep(min(5 * (rnd + 1), 20))
     results = list(by_key.values())
+
+    # 期号隔离：有料但回报期号仍属上期(<=settled)的站，不进下期快照，转为未更新；
+    # 上期料不冒充下期，也不参与下期快照的合并/carry/栏目并集。原始 issue 留痕 legacyIssue。
+    legacy = []
+    for r in results:
+        if 'columns' not in r:
+            continue
+        i = _iss(r)
+        if settled and i is not None and i <= settled:
+            r['legacyIssue'] = i
+            r['issue'] = main_issue
+            r.pop('columns', None)
+            r['error'] = 'not_updated'
+            legacy.append(f"{r['system']}-{r['siteKey']}")
+    if legacy:
+        print(f'  上期料隔离 {len(legacy)} 站（issue<={settled}，未进下期快照）')
 
     now = datetime.now()
     issue = main_issue or max((r.get('issue', 0) for r in results if 'columns' in r), default=0)

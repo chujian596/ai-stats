@@ -314,15 +314,26 @@ def main():
         except Exception:
             continue
         issue = snap.get("issue")
-        if issue is None:
-            continue
-        try:
-            issue = int(issue)
-        except Exception:
-            continue
-        if issue <= max_issue:
-            continue
-        pending.setdefault(issue, []).append((sp, snap))
+        # 混合快照兜底：顶层期号被众数归为上期时，扫描站内已翻下期(>max_issue)的站，
+        # 按站内 issue 归入对应下期 pending；站点遍历处再按站内 issue 过滤非本期料。
+        site_issues = set()
+        for v in (snap.get("sites") or {}).values():
+            try:
+                si = int(v.get("issue"))
+                if si > max_issue:
+                    site_issues.add(si)
+            except Exception:
+                pass
+        if issue is not None:
+            try:
+                issue = int(issue)
+            except Exception:
+                issue = None
+        if issue is not None and issue > max_issue:
+            pending.setdefault(issue, []).append((sp, snap))
+        elif site_issues:
+            for si in site_issues:
+                pending.setdefault(si, []).append((sp, snap))
     for _issue in pending:
         # 同一期可能跨午夜；文件名只有 HHMM，必须按 generated_at 真实时间排序，
         # 否则 00:05 会排到 23:31 前面，旧数据反覆盖新数据。
@@ -390,6 +401,13 @@ def main():
         six_zod, six_code, seven_zod, seven_code = {}, {}, {}, {}
         six_sites = seven_sites = 0
         for _sk, sd in merged_sites.items():
+            # 站内期号隔离：混合快照里非本期(issue!=当前待开期)的上期料站不进榜
+            try:
+                sd_iss = int(sd.get("issue"))
+            except Exception:
+                sd_iss = None
+            if sd_iss is not None and sd_iss != issue:
+                continue
             system = sd.get("system", "?")
             site_key = str(sd.get("siteKey", _sk))
             if f"{system}:{site_key}" in REMOVED_SITES: continue
