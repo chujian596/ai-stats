@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.13</title>
+<title>录单 · v61.14</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -158,7 +158,15 @@ body.kb-open #liveBalls{display:none!important}
 body.kb-open #liveBalls>span>span:first-child{width:32px!important;height:32px!important;font-size:15px!important}
 body.kb-open #liveBalls>span>span:last-child{font-size:9px!important;margin-top:0!important}
 body.kb-open #drawInfoBar{display:none!important}
+body.kb-open #recentDrawBar,body.kb-open #recentDrawPanel{display:none!important}
 body.kb-open #mainSaveRow{margin-top:4px!important}
+/* 打字时把上方品牌条、日账条和下方页签让出来，录入框能多显示几行，订单不会被截断 */
+body.kb-open .pro-brand{display:none!important}
+body.kb-open #billBar{display:none!important}
+body.kb-open #billRollTip{display:none!important}
+body.kb-open .pro-tabs{display:none!important}
+body.kb-open #tab-rank,body.kb-open #tab-all,body.kb-open #tab-orders,body.kb-open #tab-cust,body.kb-open #tab-pay,body.kb-open #tab-split,body.kb-open #tab-settings{display:none!important}
+body.kb-open .pro-hero{padding-bottom:0!important}
 @media(min-width:900px){body{padding-bottom:120px!important}main{max-width:620px!important}.pro-hero{margin-left:-12px;margin-right:-12px}.pro-nav{max-width:600px}.pro-settings-dock{max-width:596px!important}}
 @media(max-width:380px){.pro-h1{font-size:22px}.pro-toolbar button{font-size:11px!important;padding:5px 7px!important}#liveClock{font-size:14px!important}.rank-btn{font-size:11px!important}#bottomBtns{grid-template-columns:repeat(2,minmax(0,1fr))!important}#bottomBtns .btn:last-child{grid-column:span 2}}
 
@@ -1182,7 +1190,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.13';
+var APP_VER = 'v61.14';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -10314,6 +10322,11 @@ function openManualEntry(){
       var gapFix = rb0.bottom - ib0.bottom;      // 输入框底 → 按钮条底 的固定距离
       var h = Math.round((vh - 6) - ib0.top - gapFix);
       h = Math.max(84, h);
+      // 内容没那么多就别硬撑满：按实际行高来，订单有几行就显示几行，不被截掉；
+      // 行数超过键盘以上空间才封顶，多出来的在框内滑动
+      var need = 0;
+      try{ need = Math.round(input.scrollHeight + 2); }catch(e){ need = 0; }
+      if(need > 0) h = Math.min(h, Math.max(84, need));
       setInpH(h);
     }
     var r = row.getBoundingClientRect();
@@ -10391,6 +10404,13 @@ function openManualEntry(){
     if(!input) return;
     input.addEventListener('focus', function(){
       setTimeout(function(){ window.__kbLayout(Number(window.__kbRaw) || 0); }, 30);
+    });
+    // 边打边按内容长高：加了几行后框跟着变高，不会新写的被挡在下面
+    var _fitT = null;
+    input.addEventListener('input', function(){
+      if(!document.body.classList.contains('kb-open')) return;
+      if(_fitT) clearTimeout(_fitT);
+      _fitT = setTimeout(function(){ try{ revealSaveRow(_kbPend); }catch(e){} }, 150);
     });
     input.addEventListener('blur', function(){
       setTimeout(function(){
