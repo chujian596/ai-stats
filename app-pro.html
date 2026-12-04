@@ -10386,14 +10386,15 @@ function openManualEntry(){
     kb = Math.max(0, kb, visualKb());
     window.__kbRaw = kb;
     // 停稳再算：键盘升起/收起时 resize 会连来几十次，逐次重排就是“页面跳动”的来源
-    _kbPend = kb;
+    _kbPend = kb = Math.max(0, kb, visualKb());
     if(_kbTimer){ clearTimeout(_kbTimer); }
     _kbTimer = setTimeout(function(){
       _kbTimer = null;
       var k = _kbPend;
       var _focusIn = (document.activeElement === input);
+      // 键盘收起后焦点可能还留在输入框里（点了键盘「完成」），也要复位，否则框会一直撑着
       if(k > 20 && _focusIn) apply(true, k);
-      else if(k <= 20 && !_focusIn) apply(false, 0);
+      else apply(false, 0);
     }, 110);
   };
   window.quickSaveFromHeader = function(){
@@ -10415,14 +10416,17 @@ function openManualEntry(){
       setTimeout(function(){
         // 键盘收起可能仍留着焦点（原生不回调 0），这里强制复位，避免输入框一直撑大
         window.__kbRaw = 0;
+        window.__kbNative = 0;
         apply(false, 0);
       }, 220);
     });
     if(window.visualViewport){
-      window.visualViewport.addEventListener('resize', function(){ window.__kbLayout(Number(window.__kbRaw) || 0); });
-      window.visualViewport.addEventListener('scroll', function(){ window.__kbLayout(Number(window.__kbRaw) || 0); });
+      // 只有原生桥推来的高度才要沿用；浏览器里直接按当前视口算，
+      // 否则收起键盘时会把上一次的高度又读回来，框一直撑着不还原
+      window.visualViewport.addEventListener('resize', function(){ window.__kbLayout(Number(window.__kbNative) || 0); });
+      window.visualViewport.addEventListener('scroll', function(){ window.__kbLayout(Number(window.__kbNative) || 0); });
     }
-    window.addEventListener('resize', function(){ window.__kbLayout(Number(window.__kbRaw) || 0); });
+    window.addEventListener('resize', function(){ window.__kbLayout(Number(window.__kbNative) || 0); });
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
@@ -10435,6 +10439,7 @@ window.__kbFix = function(kb){
     kb = Number(kb) || 0;
     if(kb > window.innerHeight * 1.15 && window.devicePixelRatio > 1) kb = Math.round(kb / window.devicePixelRatio);
     window.__kbRaw = kb;
+    window.__kbNative = kb;
     window.__kbFixActive = kb > 0;
     var vv = window.visualViewport;
     if(vv && (window.innerHeight - vv.height) > 40){ kb = 0; }   // 视口已随键盘缩小，无需额外补偿
