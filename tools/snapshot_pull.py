@@ -62,7 +62,20 @@ def attach_site_name(rec):
 
 
 def _settled_period():
-    """已入账最大期：优先 latest-period.json，兜底 max-zodiac-ledger periods；取不到返回 0。"""
+    """已开奖入账最大期：优先 official-history.json（真实开奖史），兜底 latest-period/max-zodiac-ledger。
+
+    F-305 修复：latest-period.json 的 period 是「资料期」，盘前会等于当期，
+    用它做 settled 会把当期站全部误判为「上期料」隔离（ok/fail 双记）。故改用真实开奖史。
+    """
+    for p in (os.path.join(BASE, "ai-stats", "official-history.json"),
+              os.path.join(BASE, "official-history.json")):
+        try:
+            d = json.load(open(p, encoding="utf-8"))
+            iss = [int(k) for k in d.keys() if str(k).isdigit()]
+            if iss:
+                return max(iss)
+        except Exception:
+            continue
     try:
         p = os.path.join(BASE, "ai-stats", "data", "latest-period.json")
         d = json.load(open(p, encoding="utf-8"))
