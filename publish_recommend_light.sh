@@ -8,11 +8,11 @@ cd "$(dirname "$0")" || exit 1
 python3 ../snapshot_pull.py || echo "SNAPSHOT_PULL_WARN $(date '+%F %T')"
 
 # 2. 当前票池 → 站点登记 → 站点目录 → 待开推荐榜（待开视图最小闭环）
+#    站名由 directory/registry 生成阶段补齐；不跑 enrich_site_names，避免回写历史台账文件。
 python3 build_sites_current.py || exit 1
 python3 build_site_registry.py || exit 1
 python3 build_site_directory.py || exit 1
 python3 build_current_recommend.py || exit 1
-python3 enrich_site_names.py || exit 1
 
 # 3. 仅待开榜相关文件纳入提交；历史台账不在本脚本写盘范围
 FILES="data/sites-current.json
