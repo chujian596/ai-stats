@@ -9,6 +9,7 @@
 """
 import json
 import os
+import re
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
@@ -101,7 +102,16 @@ def main():
     # 站点登记本体也补 siteId / displayName；空名按目录补
     reg = load("site-registry.json")
     for s in reg.get("sites", []):
-        site = BY_ID.get(f"{s.get('system') or ''}:{s.get('id')}") or BY_KEY.get(str(s.get("id")))
+        # 登记行的 system 字段常缺（只有 path 如 h8/4906），不能退化成按 siteKey 反查，
+        # 否则跨系统同站号（如 h8/4906 与 h9/4906）会互相串号、丢站。
+        sysname = s.get("system") or ""
+        if not sysname and s.get("path"):
+            sysname = "wanpz-" + str(s["path"]).split("/")[0]
+        if not sysname and s.get("host"):
+            m = re.match(r"https?://([a-z0-9]+)\.wanpz\.com", str(s["host"]))
+            if m:
+                sysname = "wanpz-" + m.group(1)
+        site = BY_ID.get(f"{sysname}:{s.get('id')}") or BY_KEY.get(str(s.get("id")))
         if site:
             s["siteId"] = site["siteId"]
             s["name"] = s.get("name") or site["name"]
