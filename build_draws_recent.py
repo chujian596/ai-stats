@@ -34,8 +34,8 @@ def main():
         sp = v.get('special')
         fetched = v.get('fetched_at') or ''
         latest_at = max(latest_at, fetched)
-        # 开奖日期：取入账时间（当日开奖当日入账）的日期部分；缺时间则留空，不臆造。
-        draw_date = fetched[:10] if len(fetched) >= 10 else ''
+        # 开奖日期：优先官方开奖日 draw_date；早期无该字段时回退入账时间日期部分；都缺则留空，不臆造。
+        draw_date = v.get('draw_date') or (fetched[:10] if len(fetched) >= 10 else '')
 
         def cell(n, is_special):
             m = meta.get(n, {})
