@@ -34,6 +34,8 @@ def main():
         sp = v.get('special')
         fetched = v.get('fetched_at') or ''
         latest_at = max(latest_at, fetched)
+        # 开奖日期：取入账时间（当日开奖当日入账）的日期部分；缺时间则留空，不臆造。
+        draw_date = fetched[:10] if len(fetched) >= 10 else ''
 
         def cell(n, is_special):
             m = meta.get(n, {})
@@ -54,6 +56,7 @@ def main():
             'specialZodiac': sp_meta.get('zodiac') or v.get('special_zodiac'),
             'specialWave': sp_meta.get('wave'),
             'plains': plains,
+            'date': draw_date,
             'numbers': numbers,
         })
 

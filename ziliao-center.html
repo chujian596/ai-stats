@@ -1213,6 +1213,28 @@
   var $=function(id){return document.getElementById(id);};
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function num(v){var n=Number(v);return isFinite(n)?n:0;}
+  // 期号 → 开奖日期（取自 draws-recent 的 date；缺日期的期号回退纯期号，不臆造）
+  var DATE_MAP={};
+  var WEEK_CN=['周日','周一','周二','周三','周四','周五','周六'];
+  function dateLabel(date){
+    if(!date||typeof date!=='string'||date.length<10) return '';
+    var y=+date.slice(0,4), m=+date.slice(5,7), d=+date.slice(8,10);
+    if(!y||!m||!d) return '';
+    var dt=new Date(y,m-1,d);
+    if(isNaN(dt.getTime())) return '';
+    return date.slice(5)+' '+WEEK_CN[dt.getDay()];
+  }
+  function issueLabel(i){
+    var k=String(i), lab=dateLabel((DATE_MAP[k]||{}).date);
+    return lab?('第'+k+'期 · '+lab):('第'+k+'期');
+  }
+  function loadDrawDates(){
+    fetchJson('data/draws-recent.json').then(function(d){
+      (d&&d.periods||[]).forEach(function(p){ if(p&&p.issue!=null) DATE_MAP[String(p.issue)]=p; });
+      try{ buildPeriod('nine'); buildPeriod('kill'); buildBriefPeriod(); buildNowPeriod(); buildOvPeriod(); buildMixPeriod(); buildChangePeriods(); }catch(e){}
+      try{ if(typeof embeds!=='undefined'&&embeds.ss) embeds.ss.render(); if(typeof embeds!=='undefined'&&embeds.ex) embeds.ex.render(); }catch(e){}
+    }).catch(function(){});
+  }
   function seqTag(s){return (s && s.seq)?'<span class="seq-no">#'+esc(s.seq)+'</span>':'';}
   // ===== 站池筛选档位：基线=core 站，全量=全部在册站；计数随目录动态计算；作用于站点列表收窄 =====
   var POOL_TIERS=[
@@ -1759,7 +1781,7 @@
     if(kind==='nine' || kind==='kill'){
       var o=document.createElement('option'); o.value='pending'; o.textContent='待开 · 第'+(S.pend?S.pend.period:(parseInt(issues[issues.length-1]||0,10)+1))+'期（未开奖）'; sel.appendChild(o);
     }
-    issues.slice().reverse().forEach(function(i){var o=document.createElement('option');o.value=i;o.textContent='第'+i+'期';sel.appendChild(o);});
+    issues.slice().reverse().forEach(function(i){var o=document.createElement('option');o.value=i;o.textContent=issueLabel(i);sel.appendChild(o);});
     if(S.per[kind]==='pending') sel.value='pending'; else if(issues.indexOf(S.per[kind])>=0) sel.value=S.per[kind];
   }
   function buildIssuePeriod(selId,perKey){
@@ -1768,7 +1790,7 @@
     var o=document.createElement('option'); o.value='pending'; o.textContent='待开 · 第'+(S.pend?S.pend.period:'—')+'期（未开奖）'; sel.appendChild(o);
     var nin=issuesOf('nine'), kil=issuesOf('kill');
     var both=nin.filter(function(i){return kil.indexOf(i)>=0;});
-    (both.length?both:nin).slice().reverse().forEach(function(i){var x=document.createElement('option');x.value=i;x.textContent='第'+i+'期';sel.appendChild(x);});
+    (both.length?both:nin).slice().reverse().forEach(function(i){var x=document.createElement('option');x.value=i;x.textContent=issueLabel(i);sel.appendChild(x);});
     var cur=S.per[perKey];
     sel.value=(cur&&cur!=='pending'&&(both.length?both:nin).indexOf(cur)>=0)?cur:'pending';
   }
@@ -2168,7 +2190,7 @@
     var sel=$('mixPeriod'); if(!sel) return;
     sel.innerHTML='';
     var o=document.createElement('option'); o.value='pending'; o.textContent='待开 · 第'+(S.pend?S.pend.period:'—')+'期（未开奖）'; sel.appendChild(o);
-    mixIssues().slice().reverse().forEach(function(i){var x=document.createElement('option');x.value=i;x.textContent='第'+i+'期';sel.appendChild(x);});
+    mixIssues().slice().reverse().forEach(function(i){var x=document.createElement('option');x.value=i;x.textContent=issueLabel(i);sel.appendChild(x);});
     sel.value=(S.per.nine===S.per.kill)?S.per.nine:'pending';
   }
   function renderOverview(){
@@ -2568,7 +2590,7 @@
     if(S.pend && S.pend.changeStatus==='no_baseline' && S.pend.period && !ps[S.pend.period]){
       pendingOpt=[[String(S.pend.period),'第'+S.pend.period+'期（无基线）']];
     }
-    var opts=[['all','全部期号']].concat(pendingOpt).concat(Object.keys(ps).sort(function(a,b){return +b-+a;}).map(function(p){return [p,'第'+p+'期'];}));
+    var opts=[['all','全部期号']].concat(pendingOpt).concat(Object.keys(ps).sort(function(a,b){return +b-+a;}).map(function(p){return [p,issueLabel(p)];}));
     sel.innerHTML=opts.map(function(o){return '<option value="'+o[0]+'">'+esc(o[1])+'</option>';}).join('');
     if(!opts.some(function(o){return String(o[0])===String(S.c.period);})) S.c.period='all';
     sel.value=S.c.period;
@@ -2872,7 +2894,7 @@
     function buildSelect(){
       var sel=el('Period'); sel.innerHTML='';
       if(isPending()){ var op=document.createElement('option'); op.value='pending'; op.textContent='待开 · 第'+S.pend.period+'期（未开奖）'; sel.appendChild(op); }
-      issues().slice().reverse().forEach(function(i){ var o=document.createElement('option'); o.value=i; o.textContent='第'+i+'期'; sel.appendChild(o); });
+      issues().slice().reverse().forEach(function(i){ var o=document.createElement('option'); o.value=i; o.textContent=issueLabel(i); sel.appendChild(o); });
       sel.onchange=function(){ if(sel.value==='pending') enterPending(); else enterReview(sel.value); };
     }
     function trailOf(key,cur){
@@ -3301,6 +3323,7 @@
       $('tabMixCount').textContent=(S.nine?Object.keys(S.nine.periods).length:0)+'·'+(S.kill?Object.keys(S.kill.periods).length:0)+' 期';
       $('tabChangeCount').textContent=S.change?(changeGroupList(S.change.entries||[],changeCurrentMap(S.change.entries||[])).filter(function(g){return g.net;}).length+' 组'):'—';
       buildPeriod('nine'); buildPeriod('kill'); buildChangePeriods();
+      loadDrawDates();
       renderTierBar();
       renderNow();
       renderBrief();
