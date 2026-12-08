@@ -123,7 +123,7 @@ def classify_fail(err):
     if err in NOT_UPDATED_KINDS:
         return "not_updated"
     e = str(err).lower()
-    if any(k in e for k in ("empty", "无料", "未更新", "还没更新")):
+    if any(k in e for k in ("empty", "无料", "未更新", "还没更新", "not_updated", "not updated")):
         return "not_updated"
     return "fetch_error"
 
