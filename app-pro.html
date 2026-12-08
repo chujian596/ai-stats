@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.21-Pro</title>
+<title>录单Pro · v61.22-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -778,8 +778,8 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
         <b style="color:var(--modalText,#fff)">③ 平特（平特肖）</b><br>
         &nbsp;&nbsp;平虎500　平肖虎500　虎平500　平特马500　平特马龙兔各50　马龙兔平特肖100<br><br>
 
-        <b style="color:var(--modalText,#fff)">④ 连肖（二/三/四连）</b><br>
-        &nbsp;&nbsp;连肖龙虎兔100　龙虎兔三连肖100　平连龙虎100　三四连肖虎马龙兔100<br><br>
+        <b style="color:var(--modalText,#fff)">④ 连肖（二/三/四/五连）</b><br>
+        &nbsp;&nbsp;连肖龙虎兔100　龙虎兔三连肖100　平连龙虎100　三四连肖虎马龙兔100　连肖马鸡蛇虎狗10<br><br>
 
         <b style="color:var(--modalText,#fff)">⑤ 组合玩法</b><br>
         &nbsp;&nbsp;二中二 03,10 100　二中二:03,10 100　03,10二中二100<br>
@@ -1190,7 +1190,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.21-Pro';
+var APP_VER = 'v61.22-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -8905,6 +8905,44 @@ function normalizeComboBlocks(lines){
   }
   return out;
 }
+// 批次连肖块：连续几行裸生肖组，末尾注头行「三连各20 / 5连各10 / 五连各10」回挂到上方每组，
+// 每组各下一注；注头行本身不再入解析。仿照 normalizeComboBlocks 的暂存→补价→回写思路。
+var LX_ZOD = '[马蛇龙兔虎牛鼠猪狗鸡猴羊]';
+function lxBatchSuffixInfo(line){
+  var s = String(line||'').trim();
+  var m = s.match(/^(?:(香港|澳门|澳|港)\s*)?([二三四五2345])\s*连\s*各?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:元|米|块|钱)?$/);
+  if(!m) return null;
+  var map = {'二':2,'三':3,'四':4,'五':5,'2':2,'3':3,'4':4,'5':5};
+  return { prefix: m[1]||'', count: map[m[2]], price: parseFloat(m[3]) };
+}
+function lxBareZodGroup(line){
+  var s = String(line||'').trim();
+  var m = s.match(new RegExp('^(?:(香港|澳门|澳|港)\\s*)?(' + LX_ZOD + '{2,5})$'));
+  return m ? { prefix: m[1]||'', zods: m[2] } : null;
+}
+function normalizeLianxiaoBlocks(lines){
+  var out = lines.slice();
+  for(var i=0;i<out.length;i++){
+    var suf = lxBatchSuffixInfo(out[i]);
+    if(!suf || !(suf.price>0)) continue;
+    var members=[], j=i-1;
+    while(j>=0){
+      var b = lxBareZodGroup(out[j]);
+      if(!b) break;
+      members.unshift(j); j--;
+    }
+    if(!members.length) continue;
+    // 组肖个数必须与注头连数一致；不一致就整批放行，交正常解析报错，不擅自改口径
+    var okLen = members.every(function(k){ var bk=lxBareZodGroup(out[k]); return bk && bk.zods.length === suf.count; });
+    if(!okLen) continue;
+    for(var k=0;k<members.length;k++){
+      var bk = lxBareZodGroup(out[members[k]]);
+      out[members[k]] = (bk.prefix?bk.prefix+' ':'') + '连肖' + bk.zods + ' ' + suf.price;
+    }
+    out[i] = null;
+  }
+  return out.filter(function(x){ return x !== null; });
+}
 function parseLine(text){
   text = String(text).trim().replace(/[\s,，、;；.。]+$/,'');
   // 只写「号码.金额」：48.100 → 48 100（小数点当分隔符，金额需 ≥10 才认，避免 0.5 之类）
@@ -9164,15 +9202,15 @@ function parseLine(text){
   if(em && /^[马蛇龙兔虎牛鼠猪狗鸡猴羊]+$/.test(em[1])){
     codeText = em[1].split('').map(c => '平特' + c).join('');
   }
-  // 5. 连肖识别：2-4个生肖（顺序：平连 → X连YZ → 连X）
-  codeText = codeText.replace(/平连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/g, '连肖$1');
+  // 5. 连肖识别：2-5个生肖（顺序：平连 → X连YZ → 连X）
+  codeText = codeText.replace(/平连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/g, '连肖$1');
   // "马连龙兔"→"连肖马龙兔"（生肖+连+生肖串，必须先于下面的"连XX"规则）
   codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,4})/g, (m, a, b) => '连肖' + a + b);
-  codeText = codeText.replace(/连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/g, '连肖$1');
-  codeText = codeText.replace(/([三四])连肖\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/g, '连肖$2');
-  codeText = codeText.replace(/平特?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})([二三四])连肖?/g, (m, z, n) => '连肖' + z);
-  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})([二三四])连肖?/g, (m, z, n) => '连肖' + z);
-  codeText = codeText.replace(/([二三四])连肖([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/g, '连肖$2');
+  codeText = codeText.replace(/连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/g, '连肖$1');
+  codeText = codeText.replace(/([三四五])连肖\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/g, '连肖$2');
+  codeText = codeText.replace(/平特?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})([二三四五])连肖?/g, (m, z, n) => '连肖' + z);
+  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})([二三四五])连肖?/g, (m, z, n) => '连肖' + z);
+  codeText = codeText.replace(/([二三四五])连肖([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/g, '连肖$2');
   codeText = codeText.replace(/^澳门|^澳/, '');   // 「澳门01.02」整词剔掉，只去「澳」会剩「门01」被当非法片段丢弃
   // "蛇数"→展开蛇的所有号码
   codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])数/g, (m, z) => {
@@ -9296,8 +9334,8 @@ function parseLine(text){
         rest = rest.slice(emm[0].length);
         continue;
       }
-      // 先识别"连肖XXXX"（2-4连肖）
-      const lmM = rest.match(/^连肖([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/);
+      // 先识别"连肖XXXX"（2-5连肖）
+      const lmM = rest.match(/^连肖([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/);
       if(lmM){
         codes.push('连肖' + lmM[1]);
         rest = rest.slice(lmM[0].length);
@@ -10903,7 +10941,7 @@ function doSave(overrideText){
   text = text.replace(/\s+(?=(?:特号|特肖|特马|平特|平肖|连肖|二中二|三中二|三中三|红波|蓝波|绿波|合数|头|尾))(?![^\n]*复式)/g, '\n');
   // 生肖之间的空格先合并，避免「特肖 龙 虎 兔 各100」被当成单个肖而漏问
   var _zchars0 = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
-  text = text.replace(new RegExp('(['+_zchars0+'])\\s+(?=['+_zchars0+'])', 'g'), '$1');
+  text = text.replace(new RegExp('(['+_zchars0+'])[ \\t　]+(?=['+_zchars0+'])', 'g'), '$1');
   text = text.replace(new RegExp('特\\s*肖\\s*(?=['+_zchars0+'])', 'g'), '特肖');
   text = text.replace(new RegExp('特\\s+(?=['+_zchars0+'])', 'g'), '特');
   // 「每肖」明确是每生肖；「每」单写等同于「各」，走歧义确认
@@ -11372,7 +11410,7 @@ function doSave(overrideText){
     if(mDef){ defaultPrice = parseFloat(mDef[1]); break; }
   }
   // 多行组合：前面几行纯号码组合，最后一行"三中三各组20"给类型和每组金额
-  let workLines = normalizeComboBlocks(mergedLines);
+  let workLines = normalizeLianxiaoBlocks(normalizeComboBlocks(mergedLines));
   let comboProduct = null, comboPrice = null;
   for(const ln of mergedLines){
     const mc = ln.match(/^(三中三|二中二|三中二)\s*(?:各(?:组|数|号|个)?\s*)?([0-9]+(?:\.[0-9]+)?)\s*$/);
@@ -12063,9 +12101,10 @@ function emHitOf(code, hasFn){
   if(code.indexOf('三中二:') === 0) return hit >= 2;
   return hit >= nums.length;
 }
-// 连肖赔率：二连4、三连10、四连30；含马各减0.5（与飞单、对账、客单明细共用同一把尺）
+// 连肖赔率：二连4、三连10、四连30；五连不含马100、含马固定85；二三四连含马各减0.5（与飞单、对账、客单明细共用同一把尺）
 function lxOddsOf(zs){
   var n = (zs||'').length;
+  if(n === 5) return zs && zs.indexOf('马') >= 0 ? 85 : 100;
   var base = n===2 ? 4 : (n===3 ? 10 : (n===4 ? 30 : 4));
   return zs && zs.indexOf('马') >= 0 ? base - 0.5 : base;
 }

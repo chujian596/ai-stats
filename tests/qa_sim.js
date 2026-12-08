@@ -606,12 +606,13 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
       two:codeWinMult('二中二:01,02',D), three:codeWinMult('三中三:01,02,03',D),
       mid2:codeWinMult('三中二:01,02,49',D), mid1:codeWinMult('三中二:01,49,48',D),
       lx2, lx3, lx4, lx2e:lxOddsOf(z1+z2), lx3e:lxOddsOf(z1+z2+z3), lx4e:lxOddsOf(z1+z2+z3+z4),
+      lx5h:lxOddsOf('马鸡蛇虎狗'), lx5p:lxOddsOf('鸡蛇虎狗羊'),
       pte:codeWinMult('平特'+z1,D), num:codeWinMult('07',D)
     };
     const o={id:'QA-PAY',ts:'2026-11-19T10:00:00',customer:'派彩',codes:['三中二:01,02,49','连肖'+z1+z2+z3],amount:20,codeAmts:{}};
     o.codes.forEach(c=>o.codeAmts[c]=10);
     _detail=calcOrderWinDetail(o,D);
-    _ok=(_vals.two===60 && _vals.three===600 && _vals.mid2===20 && _vals.mid1===0 && Math.abs(_vals.lx2-_vals.lx2e)<0.01 && Math.abs(_vals.lx3-_vals.lx3e)<0.01 && Math.abs(_vals.lx4-_vals.lx4e)<0.01 && Math.abs(_detail.total-(200+10*_vals.lx3e))<0.01 && _vals.pte===1.8 && _vals.num===47);
+    _ok=(_vals.two===60 && _vals.three===600 && _vals.mid2===20 && _vals.mid1===0 && Math.abs(_vals.lx2-_vals.lx2e)<0.01 && Math.abs(_vals.lx3-_vals.lx3e)<0.01 && Math.abs(_vals.lx4-_vals.lx4e)<0.01 && _vals.lx5h===85 && _vals.lx5p===100 && Math.abs(_detail.total-(200+10*_vals.lx3e))<0.01 && _vals.pte===1.8 && _vals.num===47);
     orders=[o]; lastDraw=D; saveOrders();
     const r=todayReconData(); _reconPay=r.payout;
     _reconOk=Math.abs(r.payout-_detail.total)<0.01;
@@ -643,6 +644,8 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
   ck('3中3', '3中3 07,24,32 100', one('三中三','07,24,32',100));
   ck('连肖前置', '连肖龙虎兔100', r => r.codes.length===1 && r.codes[0]==='连肖龙虎兔' && r.price===100);
   ck('连肖后置', '龙虎兔三连肖100', r => r.codes.length===1 && r.codes[0]==='连肖龙虎兔' && r.price===100);
+  ck('五连肖前置', '连肖马鸡蛇虎狗10', r => r.codes.length===1 && r.codes[0]==='连肖马鸡蛇虎狗' && r.price===10);
+  ck('五连肖后置', '马鸡蛇虎狗五连肖10', r => r.codes.length===1 && r.codes[0]==='连肖马鸡蛇虎狗' && r.price===10);
   ck('平特多肖', '平特马龙兔各100', r => r.codes.length===3 && r.codes.indexOf('平特马')>=0 && r.codes.indexOf('平特龙')>=0 && r.codes.indexOf('平特兔')>=0 && r.price===100);
   ck('平特一肖', '平特一肖猴100', r => r.codes[0]==='平特猴' && r.price===100);
   ck('尾数', '尾5各20', r => r.codes.length===5 && r.price===20 && r.isPer===true);
@@ -654,6 +657,23 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
   ck('复式歧义', '三中三复式01.02.03.04 100', r => r.codes.length===4 && r.price===100 && r.ambiguousCombo===true);
   ck('组金额', '三中三 04-07-18组100', r => r.codes.length===1 && r.codes[0]==='三中三:04,07,18' && r.isPer===true);
   gate('旧词回归·新词不抢老词', fails.length===0, {fails});
+}
+
+/* 批次注头回挂：裸肖组 + 末尾「三连各20 / 5连各10」→ 每组各下一注，注头行剔除 */
+{
+  const fails=[];
+  function ck(name, arr, check){
+    try{ const out=normalizeLianxiaoBlocks(arr); if(!check(out)) fails.push(name+':'+JSON.stringify(out)); }
+    catch(e){ fails.push(name+':ERR '+e.message); }
+  }
+  ck('批次三连回挂', ['马鸡蛇','马鸡虎','马鸡狗','三连各20'], out =>
+     out.length===3 && ['连肖马鸡蛇 20','连肖马鸡虎 20','连肖马鸡狗 20'].every((l,i)=>out[i]===l) &&
+     out.every(l => { const r=parseLine(l); return r.codes.length===1 && r.price===20; }));
+  ck('批次五连回挂', ['马鸡蛇虎狗','5连各10'], out =>
+     out.length===1 && out[0]==='连肖马鸡蛇虎狗 10' &&
+     (()=>{const r=parseLine(out[0]); return r.codes[0]==='连肖马鸡蛇虎狗' && r.price===10;})());
+  ck('连数不符不回挂', ['马鸡','三连各20'], out => out.length===2);
+  gate('批次注头回挂·各下一注', fails.length===0, {fails});
 }
 
 /* 裸复式不带「各」：必须弹窗选每组/总共，并落对金额 */

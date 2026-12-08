@@ -204,7 +204,8 @@ def _classify(info):
 
     # 号码 + 中特词
     if info["middle"] and nums and money:
-        units = len(nums) if info["middle"] == "三中三" else 1
+        # 组合（二中二/三中二/三中三）一律一组一注，金额即下单额；不按号码个数摊乘（与线上 JS 对齐）
+        units = 1
         return {"kind": "order", "play": info["middle"], "nums": nums,
                 "money": money, "units": units, "amount": money * units}
 
