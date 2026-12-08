@@ -1125,6 +1125,9 @@
       <div class="section">
         <div class="subcard">
           <h3>当前冻结</h3>
+          <div class="ledger-toolbar">
+            <div class="period-box"><label for="crowdPeriod">复盘期号</label><select id="crowdPeriod"></select></div>
+          </div>
           <div class="subhint" id="crowdFrozenAt">—</div>
           <div class="crowd-pills" id="crowdTop3"></div>
           <div class="crowd-pills small" id="crowdBottom3"></div>
@@ -1204,8 +1207,8 @@
     sort:{now:'name',nine:'name',kill:'name'},
     limit:{now:30,nine:30,kill:30,change:30,ov:30},
     expand:{ov:false},
-    per:{nine:'pending',kill:'pending',brief:'pending',now:'pending',ov:'pending'},
-    freeze:{},
+    per:{nine:'pending',kill:'pending',brief:'pending',now:'pending',ov:'pending',crowd:'latest'},
+    freeze:{}, crowdVal:null,
     c:{dim:'all',status:'all',period:'all',sort:'rank',view:'list',site:null},
     changeError:'',
     loadError:''
@@ -1231,7 +1234,7 @@
   function loadDrawDates(){
     fetchJson('data/draws-recent.json').then(function(d){
       (d&&d.periods||[]).forEach(function(p){ if(p&&p.issue!=null) DATE_MAP[String(p.issue)]=p; });
-      try{ buildPeriod('nine'); buildPeriod('kill'); buildBriefPeriod(); buildNowPeriod(); buildOvPeriod(); buildMixPeriod(); buildChangePeriods(); }catch(e){}
+      try{ buildPeriod('nine'); buildPeriod('kill'); buildBriefPeriod(); buildNowPeriod(); buildOvPeriod(); buildMixPeriod(); buildChangePeriods(); buildCrowdPeriods(); }catch(e){}
       try{ if(typeof embeds!=='undefined'&&embeds.ss) embeds.ss.render(); if(typeof embeds!=='undefined'&&embeds.ex) embeds.ex.render(); }catch(e){}
     }).catch(function(){});
   }
@@ -1857,18 +1860,30 @@
     var b3=list.filter(function(x){return x.avoid;}).length;
     $('crowdHistline').innerHTML='近 '+n+' 期：Top3 命中 <b>'+hit+'/'+n+'</b>，底层三只规避 <b>'+b3+'/'+n+'</b>；样本不足，只做记录。';
   }
-  function renderCrowd(){
+  function crowdPeriodList(){
+    return (S.crowdVal&&S.crowdVal.freezePeriods?S.crowdVal.freezePeriods.slice():[]).sort(function(a,b){return b-a;});
+  }
+  function buildCrowdPeriods(){
+    var sel=$('crowdPeriod'); if(!sel) return;
+    var list=crowdPeriodList();
+    if(!list.length){ sel.innerHTML='<option value="latest">最近冻结</option>'; sel.value='latest'; return; }
+    var cur=S.per.crowd;
+    if(!list.some(function(p){return String(p)===String(cur);})) cur=String(list[0]);
+    S.per.crowd=cur;
+    sel.innerHTML=list.map(function(p){return '<option value="'+p+'">'+esc(issueLabel(p))+'</option>';}).join('');
+    sel.value=String(cur);
+  }
+  function renderCrowd(period){
     var badge=$('crowdBadge');
     var base=(S.pend&&S.pend.period)?parseInt(S.pend.period,10):null;
-    function tryP(i){
-      if(i>4) return Promise.resolve(null);
-      var p=String(base-i);
-      return Promise.all([crowdFreezeGet(p),crowdScoreGet(p)]).then(function(x){
-        if(!x[0]) return tryP(i+1);
-        return {fz:x[0],sc:x[1],i:i};
-      });
+    var target=period||S.per.crowd||'latest';
+    function loadFor(p){ return Promise.all([crowdFreezeGet(p),crowdScoreGet(p)]).then(function(x){ return x[0]?{fz:x[0],sc:x[1],i:0}:null; }); }
+    function resolve(){
+      if(target!=='latest') return loadFor(String(target));
+      function tryI(i){ if(i>4) return Promise.resolve(null); var q=String(base-i); return loadFor(q).then(function(x){return x||tryI(i+1);}); }
+      return tryI(0);
     }
-    tryP(0).then(function(x){
+    resolve().then(function(x){
       if(!x){
         $('crowdTableBox').innerHTML='<div class="empty">还没有任何冻结数据。</div>';
         if(badge) badge.textContent='无冻结';
@@ -1891,6 +1906,7 @@
       }else{
         $('crowdHitbox').textContent='本期尚未开奖，冻结只做记录，不产生方向。';
       }
+      S.per.crowd=String(fz.period); buildCrowdPeriods();
       var ps=[]; for(var k=0;k<5;k++) ps.push(String(parseInt(fz.period,10)-k));
       Promise.all(ps.map(function(p){return Promise.all([crowdFreezeGet(p),crowdScoreGet(p)]);})).then(function(items){
         var list=[];
@@ -3227,6 +3243,8 @@
     $('tabbar').addEventListener('click',function(e){var b=e.target.closest('button[data-tab]');if(b)switchTab(b.dataset.tab);});
     var bsel=$('briefPeriod');
     if(bsel) bsel.addEventListener('change',function(){S.per.brief=bsel.value;renderBrief();});
+    var csel=$('crowdPeriod');
+    if(csel) csel.addEventListener('change',function(){S.per.crowd=csel.value;renderCrowd(csel.value);});
     var bbk=$('briefBack');
     if(bbk) bbk.addEventListener('click',function(){S.per.brief='pending';renderBrief();});
     var nsel=$('nowPeriod');
@@ -3328,6 +3346,7 @@
       renderNow();
       renderBrief();
       renderQC();
+      fetchJson('data/crowd-validation.json').catch(function(){return null;}).then(function(v){ S.crowdVal=v; buildCrowdPeriods(); });
       var h=(location.hash||'').replace('#',''); if(h==='overview'||h==='brief'||h==='now'||h==='nine'||h==='kill'||h==='mix'||h==='ss'||h==='ex'||h==='crowd'||h==='change') switchTab(h); else switchTab('overview');
     }).catch(function(e){setHero('—','异常','读取失败');$('nowCards').innerHTML='<div class="empty">'+esc(e.message||e)+'</div>';});
   }
