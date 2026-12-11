@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#f5f6f8">
+<title>授权控制台</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:#f5f6f8;color:#1b1b1f;
+    font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    padding:16px 14px 40px}
+  h1{font-size:19px;margin:6px 0 2px}
+  .sub{color:#8a8a92;font-size:12.5px;margin-bottom:14px}
+  .card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;
+    box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .lbl{font-size:12.5px;color:#8a8a92;margin-bottom:6px}
+  input,select{width:100%;height:42px;border:1px solid #e3e4e8;border-radius:10px;
+    padding:0 12px;font-size:15px;background:#fbfbfc;outline:none}
+  input:focus{border-color:#2f6bff;background:#fff}
+  button{border:0;border-radius:10px;font-size:15px;font-weight:600;height:44px;
+    width:100%;color:#fff;background:#2f6bff;margin-top:10px}
+  button:disabled{opacity:.5}
+  button.gray{background:#eef0f4;color:#333}
+  button.red{background:#e5484d}
+  .row{display:flex;gap:8px}
+  .row>*{flex:1}
+  .item{display:flex;align-items:center;justify-content:space-between;
+    padding:10px 0;border-bottom:1px solid #f0f1f4;font-size:14px}
+  .item:last-child{border-bottom:0}
+  .tag{font-size:11.5px;padding:2px 8px;border-radius:20px;background:#ffe9e9;color:#c62b30}
+  .tag.ok{background:#e8f6ec;color:#1e8e3e}
+  .tag.warn{background:#fff3e2;color:#a35b00}
+  .muted{color:#8a8a92;font-size:12.5px}
+  .msg{margin-top:10px;font-size:13px;padding:9px 11px;border-radius:9px;display:none}
+  .msg.ok{display:block;background:#e8f6ec;color:#1e8e3e}
+  .msg.err{display:block;background:#ffe9e9;color:#c62b30}
+  code{background:#f0f1f4;padding:1px 5px;border-radius:5px;font-size:12.5px}
+</style>
+</head>
+<body>
+
+<h1>授权控制台</h1>
+<div class="sub">改的是云端名单 <code>ai-stats/lic.json</code>，客户 App 下次联网就会按新名单执行。</div>
+
+<div class="card" id="tokenCard">
+  <div class="lbl">GitHub 访问令牌（只存这台设备的浏览器里，不上传）</div>
+  <input id="token" type="password" placeholder="github_pat_... 或 ghp_...">
+  <div class="row">
+    <button class="gray" onclick="saveToken()">保存令牌</button>
+    <button onclick="boot()">连接</button>
+  </div>
+  <div class="muted" style="margin-top:8px">
+    没有令牌？GitHub → 头像 → Settings → Developer settings → Personal access tokens →
+    Fine-grained tokens → 只勾选仓库 <code>chujian596/ai-stats</code>，权限给
+    <b>Contents: Read and write</b>。
+  </div>
+  <div class="msg" id="tmsg"></div>
+</div>
+
+<div class="card">
+  <div class="lbl">当前名单</div>
+  <div id="list"><span class="muted">还没连接</span></div>
+  <div class="row" style="margin-top:10px">
+    <button class="gray" onclick="boot()">刷新</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="lbl">设备码 或 码指纹（如 A0AF-E9B3-D696）</div>
+  <input id="key" placeholder="A0AF-E9B3-D696">
+  <div class="row">
+    <button class="red" onclick="revoke()">停用</button>
+    <button class="gray" onclick="unrevoke()">恢复</button>
+  </div>
+  <div class="lbl" style="margin-top:14px">把到期日提前到（当天结束生效）</div>
+  <div class="row">
+    <input id="day" type="date">
+  </div>
+  <div class="row">
+    <button onclick="setUntil()">设到期</button>
+    <button class="gray" onclick="clearUntil()">取消调整</button>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+
+<script>
+const REPO = 'chujian596/ai-stats';
+const PATH = 'lic.json';
+const BRANCH = 'main';
+let token = localStorage.getItem('gh_pat') || '';
+let sha = '';
+let doc = { revoked: [], until: {} };
+
+const $ = id => document.getElementById(id);
+function tip(el, text, ok) {
+  el.textContent = text;
+  el.className = 'msg ' + (ok ? 'ok' : 'err');
+}
+function saveToken() {
+  token = $('token').value.trim();
+  if (token) localStorage.setItem('gh_pat', token);
+  else localStorage.removeItem('gh_pat');
+  tip($('tmsg'), token ? '令牌已保存在本机' : '已清除令牌', true);
+}
+function headers() {
+  const h = { 'Accept': 'application/vnd.github+json' };
+  if (token) h['Authorization'] = 'Bearer ' + token;
+  return h;
+}
+async function boot() {
+  if (!$('token').value && token) $('token').value = token;
+  tip($('tmsg'), '连接中…', true);
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${PATH}?ref=${BRANCH}&t=${Date.now()}`, { headers: headers() });
+    if (!r.ok) throw new Error('读取失败 HTTP ' + r.status + (r.status === 401 ? '（令牌无效）' : ''));
+    const j = await r.json();
+    sha = j.sha;
+    const json = JSON.parse(decodeURIComponent(escape(atob((j.content || '').replace(/\n/g, '')))));
+    doc = Object.assign({ revoked: [], until: {} }, json);
+    doc.revoked = doc.revoked || [];
+    doc.until = doc.until || {};
+    render();
+    tip($('tmsg'), '已连接，名单是最新的', true);
+  } catch (e) {
+    tip($('tmsg'), e.message, false);
+  }
+}
+function render() {
+  const rev = doc.revoked || [], un = doc.until || {};
+  let h = '';
+  if (!rev.length && !Object.keys(un).length) {
+    h = '<span class="muted">名单是空的，所有授权按各自码里的到期日走</span>';
+  } else {
+    rev.forEach(k => {
+      h += `<div class="item"><span>${k}</span><span class="tag">已停用</span></div>`;
+    });
+    Object.keys(un).forEach(k => {
+      h += `<div class="item"><span>${k}</span><span class="tag warn">到期 ${un[k]}</span></div>`;
+    });
+  }
+  h += `<div class="muted" style="margin-top:8px">更新时间：${doc.updated || '未记录'}</div>`;
+  $('list').innerHTML = h;
+}
+async function save(msgEl) {
+  if (!token) { tip(msgEl, '先填 GitHub 令牌', false); return; }
+  doc.updated = new Date().toISOString().slice(0, 10);
+  const body = {
+    message: 'lic.json 更新 ' + doc.updated,
+    content: btoa(unescape(encodeURIComponent(JSON.stringify(doc, null, 2) + '\n'))),
+    sha: sha,
+    branch: BRANCH
+  };
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${PATH}`, {
+      method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) {
+      if (r.status === 409) { await boot(); throw new Error('云端刚被改过，已重新读取，请再点一次'); }
+      throw new Error('保存失败 HTTP ' + r.status);
+    }
+    const j = await r.json();
+    sha = j.content.sha;
+    render();
+    tip(msgEl, '已保存到云端，客户 App 联网后 2 小时内生效', true);
+  } catch (e) {
+    tip(msgEl, e.message, false);
+  }
+}
+function key() { return $('key').value.trim().toUpperCase(); }
+async function revoke() {
+  const k = key();
+  if (!k) { tip($('msg'), '先填设备码', false); return; }
+  if (!doc.revoked.includes(k)) doc.revoked.push(k);
+  render(); await save($('msg'));
+}
+async function unrevoke() {
+  const k = key();
+  doc.revoked = (doc.revoked || []).filter(x => x !== k);
+  render(); await save($('msg'));
+}
+async function setUntil() {
+  const k = key(), d = $('day').value;
+  if (!k || !d) { tip($('msg'), '设备码和日期都要填', false); return; }
+  doc.until[k] = d;
+  render(); await save($('msg'));
+}
+async function clearUntil() {
+  const k = key();
+  if (doc.until) delete doc.until[k];
+  render(); await save($('msg'));
+}
+if (token) { $('token').value = token; boot(); }
+</script>
+</body>
+</html>
