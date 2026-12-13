@@ -1,0 +1,1205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!--ver:2026.12.13.1-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>驾车路线</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#e9edf1;
+    font-family:-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  #map{position:absolute;inset:0;overflow:hidden;touch-action:none}
+  #layer{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
+  /* 吸附到新一级时给一帧短过渡，像手机地图那样"看着它变大"，不是瞬跳 */
+  #layer.snap{transition:transform .17s cubic-bezier(.22,.7,.28,1)}
+  /* 双指缩放过程中先把注记层藏起来：multiply 混色 + 大图缩放在手机 GPU 上很吃重，会闪 */
+  .tile{position:absolute;width:256px;height:256px;pointer-events:none}
+  #cv{position:absolute;inset:0;pointer-events:none;z-index:3;transform-origin:0 0;will-change:transform}
+  #zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;
+    background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 3px 12px rgba(0,0,0,.14);z-index:6}
+  #zoom div{width:44px;height:44px;display:flex;align-items:center;justify-content:center;
+    font-size:21px;color:#3c4043;font-weight:300}
+  #zoom div:first-child{border-bottom:1px solid #eff1f3}
+  #zoom div:active{background:#f1f3f5}
+  #back{bottom:68px!important;font-size:15px!important}
+  #lg{position:absolute;left:12px;bottom:14px;display:none;align-items:center;gap:6px;
+    background:rgba(255,255,255,.94);border-radius:10px;padding:5px 9px;font-size:11px;color:#5f6368;
+    box-shadow:0 2px 8px rgba(0,0,0,.12);z-index:6}
+  #lg i{display:inline-block;width:12px;height:4px;border-radius:2px;margin-right:2px;vertical-align:middle}
+  body.night{background:#0f141b}
+  body.night #map{background:#0f141b}
+  /* 夜间：白天瓦片整体反相（白底深字 -> 深底浅字），字自带轮廓，不会白字压白路 */
+  body.night #layer{filter:invert(1) hue-rotate(180deg) brightness(1.15) contrast(.95) saturate(.6)}
+  body.night #zoom{background:#1a202a;box-shadow:0 3px 12px rgba(0,0,0,.5)}
+  body.night #zoom div{color:#dfe6ef}
+  body.night #zoom div:first-child{border-bottom-color:rgba(255,255,255,.08)}
+  body.night #lg{background:rgba(26,32,42,.94);color:#c9d3e0}
+  #err{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;
+    background:rgba(255,255,255,.97);border-radius:14px;padding:14px 18px;text-align:center;
+    font-size:13px;color:#5f6368;line-height:1.7;box-shadow:0 6px 22px rgba(0,0,0,.14);max-width:78%}
+</style>
+</head>
+<body>
+<div id="map"><div id="layer"></div><canvas id="cv"></canvas></div>
+<div id="zoom"><div id="zin">+</div><div id="zout">−</div><div id="back">回</div></div>
+<div id="err">底图没加载出来<br>网络不通，路线和车的位置照样显示</div>
+<script>
+var TILE = 256, MINZ = 4, MAXZF = 17, MAXTZ = 17, ZOFF = 1;
+/* 白屏的真凶：高德 scl=2 在 17/18 级一律回纯色空白，scl=1 才有图有字。
+   所以只用 scl=1，并且显示级永远比瓦片级低一级（ZOFF=1）：一块 256 的瓦片铺在 128 屏幕上，
+   等于 2 倍超采样，比原来的 scl=2 再清一格，而且自带全部地名路名，不用再叠混合层。 */
+var z = 16, zf = 15, cx = 0, cy = 0;
+var tiles = {}, loaded = 0, failed = 0, lastZChange = 0;
+var NIGHT = false;
+
+/* 夜间：高德白天矢量瓦片没有暗色版，但 style=8 是透明路网，
+   铺到深底上就是"黑底白路"，注记再做 gamma 提亮；换源要整层重来。 */
+var NIGHT_FILTER = "invert(1) hue-rotate(180deg) brightness(1.15) contrast(.95) saturate(.6)";
+
+function setNight(on) {
+  on = !!on;
+  var changed = (on !== NIGHT);
+  NIGHT = on;
+  document.body.className = NIGHT ? "night" : "";
+  // 内联再写一遍：有的 WebView 对内联 style 才认，光靠 class 可能整层不变色
+  try {
+    if (layer) layer.style.filter = NIGHT ? NIGHT_FILTER : "";
+    document.body.style.background = NIGHT ? "#0f141b" : "#e9edf1";
+    var mp = document.getElementById("map");
+    if (mp) mp.style.background = NIGHT ? "#0f141b" : "";
+  } catch (e) {}
+  if (changed) render();
+}
+
+var HOSTS = ["https://wprd01.is.autonavi.com", "https://wprd02.is.autonavi.com",
+  "https://wprd03.is.autonavi.com", "https://wprd04.is.autonavi.com"];   // webrd 实测全 404
+function tileUrl(zz, x, y) {
+  var h = Math.abs(x + y) % 4 + 1;
+  return "https://wprd0" + h + ".is.autonavi.com/appmaptile?x=" + x + "&y=" + y
+      + "&z=" + zz + "&lang=zh_cn&size=1&scl=1&style=7";
+}
+/* 一张瓦片挂了就换个域名再试，别整屏空着 */
+function tileUrlAlt(zz, x, y, n) {
+  return HOSTS[n % HOSTS.length] + "/appmaptile?x=" + x + "&y=" + y + "&z=" + zz
+      + "&lang=zh_cn&size=1&scl=1&style=7&r=" + (n + 1);
+}
+
+
+function proj(lat, lng, zz) {
+  var s = TILE * Math.pow(2, zz);
+  var x = (lng + 180) / 360 * s;
+  var sy = Math.sin(lat * Math.PI / 180);
+  var y = (0.5 - Math.log((1 + sy) / (1 - sy)) / (4 * Math.PI)) * s;
+  return [x, y];
+}
+function unproj(x, y, zz) {
+  var s = TILE * Math.pow(2, zz);
+  var lng = x / s * 360 - 180;
+  var n = Math.PI - 2 * Math.PI * y / s;
+  var lat = 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+  return [lat, lng];
+}
+
+/* WGS-84 -> GCJ-02（高德瓦片要求） */
+var PI = 3.14159265358979324, AA = 6378245.0, EE = 0.00669342162296594323;
+function outOfChina(lat, lng) {
+  return !(lng > 73.66 && lng < 135.05 && lat > 3.86 && lat < 53.55);
+}
+function tLat(x, y) {
+  var r = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+  r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3;
+  r += (20 * Math.sin(y * PI) + 40 * Math.sin(y / 3 * PI)) * 2 / 3;
+  r += (160 * Math.sin(y / 12 * PI) + 320 * Math.sin(y * PI / 30)) * 2 / 3;
+  return r;
+}
+function tLng(x, y) {
+  var r = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+  r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3;
+  r += (20 * Math.sin(x * PI) + 40 * Math.sin(x / 3 * PI)) * 2 / 3;
+  r += (150 * Math.sin(x / 12 * PI) + 300 * Math.sin(x / 30 * PI)) * 2 / 3;
+  return r;
+}
+function wgs2gcj(lat, lng) {
+  if (outOfChina(lat, lng)) return [lat, lng];
+  var dLat = tLat(lng - 105, lat - 35), dLng = tLng(lng - 105, lat - 35);
+  var radLat = lat / 180 * PI, magic = Math.sin(radLat);
+  magic = 1 - EE * magic * magic;
+  var sq = Math.sqrt(magic);
+  dLat = (dLat * 180) / ((AA * (1 - EE)) / (magic * sq) * PI);
+  dLng = (dLng * 180) / (AA / sq * Math.cos(radLat) * PI);
+  return [lat + dLat, lng + dLng];
+}
+
+var layer = document.getElementById("layer");
+var mapEl = document.getElementById("map");
+var cv = document.getElementById("cv");
+
+var lastNeed = {};
+/* zf 走到哪，瓦片级就跟到最近的整数级。换级时世界坐标同步翻倍、scale 同步补偿，
+   两者相乘完全抵消 —— 所以换级这一下在屏幕上一点动静都没有，纯粹是换成更清的一张图。 */
+function syncZ() {
+  var zBefore = z;
+  var nz = Math.round(Math.max(MINZ, Math.min(MAXZF, zf))) + ZOFF;
+  if (nz > MAXTZ) nz = MAXTZ;
+  if (nz !== z) {
+    var k = Math.pow(2, nz - z);
+    cx *= k; cy *= k;
+    z = nz;
+    bInit = false;
+    lastZChange = Date.now();   // 换级时刻：旧图多留 3 秒撑场面，之后巡检清掉
+    if (typeof pxC !== "undefined") pxC.z = -1;
+  }
+}
+
+/* ===== 坐标基址 =====
+   18 级的世界像素坐标是几千万，直接当 CSS 值用 Chrome 会把整个合成层丢掉（整屏白）。
+   所以所有瓦片位置都对齐到一个跟着视野走的基址 bx/by 上，数值永远压在屏幕附近的正数范围。 */
+var bx = 0, by = 0, bInit = false;
+
+/* 只写 transform，不碰任何瓦片尺寸：缩放全程交给 GPU 合成一层图 */
+function paint() {
+  var s = Math.pow(2, zf - z), w = innerWidth, h = innerHeight;
+  var ox = cx - w / (2 * s), oy = cy - h / (2 * s);
+  layer.style.transform = "translate3d(" + (-(ox - bx) * s).toFixed(1) + "px,"
+    + (-(oy - by) * s).toFixed(1) + "px,0) scale(" + s.toFixed(4) + ")";
+}
+
+/* 视野走出一段就把基址重设一次（不会每帧都动），顺手把已有瓦片全挪到新基址 */
+function rebase(ox, oy) {
+  var nbx = Math.floor(ox / TILE) * TILE, nby = Math.floor(oy / TILE) * TILE;
+  if (bInit && nbx === bx && nby === by) return;
+  var first = !bInit;
+  bx = nbx; by = nby; bInit = true;
+  if (first) return;
+  for (var k in tiles) {
+    var e = tiles[k];
+    if (!e || !e.base) continue;
+    var sc = e.sc || 1;
+    e.base.style.left = (e.tx * TILE * sc - bx) + "px";
+    e.base.style.top = (e.ty * TILE * sc - by) + "px";
+    e._sc = sc;
+  }
+}
+
+function render() {
+  var w = innerWidth, h = innerHeight;
+  syncZ();
+  if (!w || !h || !isFinite(cx) || !isFinite(cy)) {
+    setTimeout(render, 120);
+    return;
+  }
+  var s = Math.pow(2, zf - z);
+  var ox = cx - w / (2 * s), oy = cy - h / (2 * s);
+  rebase(ox, oy);
+  var n = Math.pow(2, z);
+  var x0 = Math.floor(ox / TILE), x1 = Math.floor((ox + w / s) / TILE);
+  var y0 = Math.floor(oy / TILE), y1 = Math.floor((oy + h / s) / TILE);
+  var need = {};
+  for (var tx = x0; tx <= x1; tx++) {
+    if (tx < 0 || tx >= n) continue;
+    for (var ty = y0; ty <= y1; ty++) {
+      if (ty < 0 || ty >= n) continue;
+      var key = z + "/" + tx + "/" + ty;
+      need[key] = 1;
+      var el = tiles[key];
+      if (!el) {
+        var b = document.createElement("img");
+        b.className = "tile";
+        b.onload = function () { this.setAttribute("data-ok", "1"); loaded++; hideErr(); };
+        (function (im, zz, xx, yy) {
+          im.onerror = function () { tileFail(im, zz, xx, yy); };
+        })(b, z, tx, ty);
+        b.src = tileUrl(z, tx, ty);
+        armTile(b, z, tx, ty);
+        // 瓦片摆在世界坐标里，平移/缩放全交给 #layer 的 transform，一帧只写一次样式
+        b.style.left = (tx * TILE - bx) + "px";
+        b.style.top = (ty * TILE - by) + "px";
+        b.style.width = TILE + "px";
+        b.style.height = TILE + "px";
+        b.style.zIndex = 1;
+        b._sc = 1;
+        layer.appendChild(b);
+
+        tiles[key] = { base: b, note: null, tx: tx, ty: ty, sc: 1 };
+      } else {
+        var bb = el.base, n2 = el.note;
+        if (bb._sc !== 1) {          // 这个瓦片之前被当成上层缩着垫底，回到本层要还原
+          bb.style.left = (tx * TILE - bx) + "px";
+          bb.style.top = (ty * TILE - by) + "px";
+          bb.style.width = TILE + "px";
+          bb.style.height = TILE + "px";
+          bb.style.zIndex = 1;
+          bb._sc = 1;
+        }
+      }
+    }
+  }
+  // 上一层级的旧瓦片先缩放垫在下面，新瓦片没下来之前也有图，不会白屏干等
+  for (var oldK in tiles) {
+    var pp = oldK.split("/");
+    var zOld = parseInt(pp[0], 10);
+    if (zOld === z) continue;
+    var sc = Math.pow(2, z - zOld);
+    var it2 = tiles[oldK];
+    if (!it2) continue;
+    var pair = [it2.base, it2.note];
+    for (var pi = 0; pi < 2; pi++) {
+      var oe = pair[pi];
+      if (!oe) continue;
+      if (oe._sc !== sc) {                              // 同一层级只改一次，不逐帧写样式
+        oe.style.left = (parseInt(pp[1], 10) * TILE * sc - bx) + "px";
+        oe.style.top = (parseInt(pp[2], 10) * TILE * sc - by) + "px";
+        oe.style.width = (TILE * sc) + "px";
+        oe.style.height = (TILE * sc) + "px";
+        oe.style.zIndex = 0;
+        oe._sc = sc;
+        if (it2) it2.sc = sc;
+      }
+    }
+  }
+  paint();
+  lastNeed = need;
+  drawOverlay();
+}
+
+/* 瓦片巡检：视野外的瓦片一律丢；上一级只留换级后 3 秒做垫底，之后也丢。
+   不靠 render 时机（缩放时每帧都 render，逐帧清理互相打架会越攒越多），900ms 收敛一次。 */
+function tidyTiles() {
+  var zc = z, w = innerWidth, h = innerHeight;
+  var s = Math.pow(2, zf - zc);
+  var ox = cx - w / (2 * s), oy = cy - h / (2 * s);
+  var keepOld = (Date.now() - lastZChange) < 3000;   // 刚换级：旧图先撑一会儿
+  var drop = [];
+  for (var k in tiles) {
+    var pp = k.split("/");
+    var kz = parseInt(pp[0], 10), kx = parseInt(pp[1], 10), ky = parseInt(pp[2], 10);
+    if (kz !== zc && (!keepOld || Math.abs(zc - kz) > 1)) { drop.push(k); continue; }
+    var sh = Math.pow(2, zc - kz);
+    var fx0 = Math.floor(ox / sh / TILE) - 1, fx1 = Math.floor((ox + w / s) / sh / TILE) + 1;
+    var fy0 = Math.floor(oy / sh / TILE) - 1, fy1 = Math.floor((oy + h / s) / sh / TILE) + 1;
+    if (kx < fx0 || kx > fx1 || ky < fy0 || ky > fy1) drop.push(k);
+  }
+  for (var i = 0; i < drop.length; i++) {
+    var e = tiles[drop[i]];
+    if (!e) continue;
+    if (e.base) e.base.remove();
+    if (e.note) e.note.remove();
+    delete tiles[drop[i]];
+  }
+}
+setInterval(tidyTiles, 900);
+
+/* ================= 路线状态 ================= */
+var routeWgs = [], routeG = [], cum = [], totalM = 0;
+var hereG = null;      // 没有路线时只显示"当前在哪"：一个点
+var approx = false;   // true = 直线近似，画虚线提醒这不是真实道路
+var carM = 0, carLL = null, carG = null;
+var follow = true, lastUser = 0;
+var bottomInset = 0;   // 底部候选面板盖住的高度：fit 时按"看得见的那块"算，别把线塞到面板底下
+var carMode = false, carHead = 0;   // 开车视角：镜头压在车后，车头朝上
+var preview = false;   // true = 要的是整条路线全览，车在动也别把视野拽回车头
+var traffic = [];     // [[起米, 止米, 等级 1畅通 2缓行 3拥堵 4严重], ...]
+var alt16 = [];       // 其他候选路线（zoom 16 投影，画的时候按当前缩放线性放大，省算力）
+var diff16 = [];      // 选中线和推荐线不一样的那几段（橙色），可能有多段
+
+function trafficColor(lv) {
+  return lv >= 4 ? "#c5221f" : (lv == 3 ? "#e8710a" : (lv == 2 ? "#f0b400" : "#0f9d58"));
+}
+function levelAt(m) {
+  for (var i = 0; i < traffic.length; i++) {
+    if (m >= traffic[i][0] && m <= traffic[i][1]) return traffic[i][2] | 0;
+  }
+  return 1;
+}
+function strokeRun(g, pts, a, b, lv) {
+  if (b <= a) return;
+  g.beginPath();
+  g.moveTo(pts[a][0], pts[a][1]);
+  for (var k = a + 1; k <= b; k++) g.lineTo(pts[k][0], pts[k][1]);
+  g.strokeStyle = trafficColor(lv);
+  g.lineWidth = 8;
+  g.stroke();
+}
+/* 沿路线按"这一段畅不畅通"上色，同色的连续几段合成一条线，少画几笔 */
+function drawTraffic(g, pts) {
+  if (!traffic.length || cum.length < 2) return;
+  var runStart = 0, runLevel = levelAt(cum[0]);
+  for (var i = 1; i < pts.length; i++) {
+    var lv = levelAt((cum[i - 1] + cum[i]) / 2);
+    if (lv !== runLevel) {
+      strokeRun(g, pts, runStart, i - 1, runLevel);
+      runStart = i - 1;
+      runLevel = lv;
+    }
+  }
+  strokeRun(g, pts, runStart, pts.length - 1, runLevel);
+}
+
+function haversine(a, b) {
+  var R = 6371000, p = Math.PI / 180;
+  var dLat = (b[0] - a[0]) * p, dLng = (b[1] - a[1]) * p;
+  var s1 = Math.sin(dLat / 2), s2 = Math.sin(dLng / 2);
+  var q = s1 * s1 + Math.cos(a[0] * p) * Math.cos(b[0] * p) * s2 * s2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(q)));
+}
+
+function buildCum() {
+  cum = [0];
+  for (var i = 1; i < routeWgs.length; i++) {
+    cum.push(cum[i - 1] + haversine(routeWgs[i - 1], routeWgs[i]));
+  }
+  totalM = cum.length ? cum[cum.length - 1] : 0;
+}
+
+function pointAt(m) {
+  if (!routeWgs.length) return null;
+  if (m <= 0) return routeWgs[0];
+  if (m >= totalM) return routeWgs[routeWgs.length - 1];
+  for (var i = 1; i < routeWgs.length; i++) {
+    if (cum[i] >= m) {
+      var seg = cum[i] - cum[i - 1] || 1, t = (m - cum[i - 1]) / seg;
+      return [routeWgs[i - 1][0] + (routeWgs[i][0] - routeWgs[i - 1][0]) * t,
+              routeWgs[i - 1][1] + (routeWgs[i][1] - routeWgs[i - 1][1]) * t];
+    }
+  }
+  return routeWgs[routeWgs.length - 1];
+}
+
+function clearTiles() {
+  for (var k in tiles) { var t2 = tiles[k]; t2.base.remove(); if (t2.note) t2.note.remove(); }
+  tiles = {}; loaded = 0; failed = 0; bInit = false;
+}
+
+function showErr(t) {
+  var e = document.getElementById("err");
+  if (!e) return;
+  e.innerHTML = t;
+  e.style.display = "block";
+}
+function hideErr() {
+  var e = document.getElementById("err");
+  if (e) e.style.display = "none";
+}
+
+/* 瓦片兜底：移动网抽风时 img 会长期挂起，既不 load 也不 error，界面就永远白屏。
+   这里 4.5 秒没出图直接判失败，走换域名 -> 降级上一级 的重试链。 */
+function armTile(im, zz, xx, yy) {
+  clearTimeout(im._tm);
+  im._tm = setTimeout(function () {
+    if (im.getAttribute("data-ok")) return;
+    if (im.complete && im.naturalWidth > 0) { im.setAttribute("data-ok", "1"); return; }
+    tileFail(im, zz, xx, yy);
+  }, 4500);
+}
+function tileFail(im, zz, xx, yy) {
+  if (im.getAttribute("data-ok")) return;
+  var t = parseInt(im.getAttribute("data-t") || "0", 10);
+  if (t < 3) {
+    im.setAttribute("data-t", t + 1);
+    im.src = tileUrlAlt(zz, xx, yy, t);
+    armTile(im, zz, xx, yy);
+    return;
+  }
+  failed++;
+  // 这一级这一块高德没出图：拿上一级的同一块放大两倍顶上，宁可糊一点也不给白屏
+  if (zz > 14 && !im.getAttribute("data-fb")) {
+    var zz2 = zz - 1, x2 = xx >> 1, y2 = yy >> 1;
+    im.setAttribute("data-fb", "1");
+    im.setAttribute("data-t", 0);
+    im.style.left = (x2 * TILE * 2 - bx) + "px";
+    im.style.top = (y2 * TILE * 2 - by) + "px";
+    im.style.width = (TILE * 2) + "px";
+    im.style.height = (TILE * 2) + "px";
+    im.src = tileUrl(zz2, x2, y2);
+    armTile(im, zz2, x2, y2);
+    return;
+  }
+  im.style.visibility = "hidden";
+  if (loaded === 0 && failed >= 3) showErr("底图没加载出来（网络或瓦片限流），点地图任意处可重试");
+}
+
+/* 断网恢复后自愈：每 6 秒扫一遍，还没出图的瓦片补发一次，别让一次失败永久白屏 */
+setInterval(function () {
+  var retry = 0;
+  for (var k in tiles) {
+    var im = tiles[k] && tiles[k].base;
+    if (!im || im.getAttribute("data-ok")) continue;
+    if (im.complete && im.naturalWidth > 0) { im.setAttribute("data-ok", "1"); continue; }
+    var t = parseInt(im.getAttribute("data-t") || "0", 10);
+    if (t >= 3) continue;
+    try {
+      im.setAttribute("data-t", t + 1);
+      im.src = im.src.replace(/&_r=\d+/, "") + "&_r=" + (Date.now() % 1000000);
+      retry++;
+    } catch (e) { }
+  }
+  if (retry > 0 && loaded === 0) showErr("地图加载中…（网络慢，正在重试）");
+}, 6000);
+
+/* 首屏 2.2 秒还没一张图：给个"在下"的提示，别让用户对着空白以为卡死 */
+setTimeout(function () { if (loaded === 0) showErr("地图加载中…"); }, 2200);
+
+/* 挂着错误提示时点一下地图 = 重来一遍（清瓦片缓存重拉） */
+try {
+  document.getElementById("map").addEventListener("click", function () {
+    var e = document.getElementById("err");
+    if (e && e.style.display === "block") { clearTiles(); render(); }
+  });
+} catch (e) { }
+
+function centerOn(lat, lng) {
+  var g = wgs2gcj(lat, lng), p = proj(g[0], g[1], z);
+  cx = p[0]; cy = p[1];
+  render();
+}
+
+function fitRoute() {
+  if (routeG.length < 2) return;
+  var minX = 1e18, maxX = -1e18, minY = 1e18, maxY = -1e18, i, q;
+  for (i = 0; i < routeG.length; i++) {
+    q = proj(routeG[i][0], routeG[i][1], 16);
+    minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]);
+    minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]);
+  }
+  var w = innerWidth || (document.documentElement && document.documentElement.clientWidth) || 360;
+  var h = innerHeight || (document.documentElement && document.documentElement.clientHeight) || 640;
+  if (!w || !h) { w = 360; h = 640; }
+  var ins = Math.max(0, Math.min(bottomInset, h * 0.62));   // 面板再高也得留出上面 38%
+  var vh = Math.max(160, h - ins);
+  var best = 15;
+  for (var zz = MAXZF; zz >= 6; zz--) {
+    var k = Math.pow(2, zz - 16);
+    if ((maxX - minX) * k <= w * 0.84 && (maxY - minY) * k <= vh * 0.84) { best = zz; break; }
+  }
+  zf = Math.max(MINZ, Math.min(MAXZF, best));
+  syncZ();
+  var s = Math.pow(2, z - 16);
+  cx = (minX + maxX) / 2 * s;
+  // 可见区中心比整屏中心高 ins/2，路线整体上移，不会被候选面板压住
+  cy = (minY + maxY) / 2 * s + ins / 2;
+  render();
+}
+
+function setRoute(json, m) {
+  // Java 那边有时传字符串、有时直接把数组塞进来，两种都认
+  if (typeof json === "string") {
+    try { routeWgs = JSON.parse(json) || []; } catch (e) { routeWgs = []; }
+  } else if (json && json.length) {
+    routeWgs = json;
+  } else {
+    routeWgs = [];
+  }
+  if (!routeWgs.length || !routeWgs[0] || routeWgs[0].length < 2) routeWgs = [];
+  if (routeWgs.length < 2) {
+    routeG = []; cum = []; totalM = 0; carLL = null; carG = null;
+    render();
+    return;
+  }
+  document.getElementById("err").style.display = "none";
+  hereG = null;
+  routeG = [];
+  for (var i = 0; i < routeWgs.length; i++) routeG.push(wgs2gcj(routeWgs[i][0], routeWgs[i][1]));
+  buildCum();
+  follow = true; lastUser = 0;
+  fitRoute();
+  carSnap = true;
+  setProgress(m || 0);
+}
+
+function headAt(m) {
+  // 车头方向：拿前方 18 米那个点跟自己比，转角大也不会乱跳
+  var a = pointAt(Math.max(0, m)), b = pointAt(Math.min(totalM, m + 18));
+  if (!a || !b) return carHead;
+  var g1 = wgs2gcj(a[0], a[1]), g2 = wgs2gcj(b[0], b[1]);
+  var dy = (g2[1] - g1[1]) * 111320 * Math.cos(g1[0] * Math.PI / 180);
+  var dx = (g2[0] - g1[0]) * 110540;
+  if (Math.abs(dx) < 0.4 && Math.abs(dy) < 0.4) return carHead;
+  var deg = Math.atan2(dx, dy) * 180 / Math.PI;
+  // 做个短平滑，别一秒一个样
+  var d = ((deg - carHead + 540) % 360) - 180;
+  carHead = (carHead + d * 0.45 + 360) % 360;
+  return carHead;
+}
+
+/* ===== 车的平滑跟随 =====
+   服务端半秒到一秒才推一次里程，直接落位就是"一秒一跳"，主界面也跟着抖。
+   这里只记目标里程，用 rAF 每帧向它逼近：视觉连续，主线程每帧只多做一次投影。 */
+var carMT = 0, carAnimOn = false, carLastT = 0, carSnap = false, carPaintT = 0;
+
+function placeCar(m) {
+  carM = Math.max(0, Math.min(totalM, m));
+  carLL = pointAt(carM);
+  carG = carLL ? wgs2gcj(carLL[0], carLL[1]) : null;
+  headAt(carM);
+}
+
+function followCam() {
+  if (!(carG && follow && !preview && Date.now() - lastUser > 4000)) return;
+  if (carMode) {
+    if (zf < 16.6) { zf = 17; z = 17; }
+    var s = Math.pow(2, zf - z);
+    var q = proj(carG[0], carG[1], z);
+    cx = q[0];
+    cy = q[1] - (innerHeight * 0.08) / s;   // 车压在屏幕下半截，前面留出要开的路
+  } else {
+    var p = proj(carG[0], carG[1], z);
+    cx = p[0]; cy = p[1];
+  }
+}
+
+function carStep(ts) {
+  if (!carLastT) carLastT = ts;
+  var dt = Math.min(0.12, Math.max(0.008, (ts - carLastT) / 1000));
+  carLastT = ts;
+  var d = carMT - carM;
+  if (Math.abs(d) <= 0.4) {
+    placeCar(carMT);
+    followCam();
+    render();
+    carAnimOn = false;
+    carLastT = 0;
+    return;
+  }
+  var stepM = d * Math.min(1, dt * 11);   // 时间常数约 90ms，半秒内追平
+  var cap = 90 * dt;                      // 大跳时限速 90m/s，不"飞车"
+  if (stepM > cap) stepM = cap;
+  if (stepM < -cap) stepM = -cap;
+  placeCar(carM + stepM);
+  // 计算每帧做，重绘限到 30fps：60fps 全量重画路线+车在中端机上会把这层 CPU 吃满
+  if (ts - carPaintT >= 33) {
+    carPaintT = ts;
+    followCam();
+    render();
+  }
+  requestAnimationFrame(carStep);
+}
+
+function setProgress(m) {
+  if (!routeWgs.length) return;
+  carMT = Math.max(0, Math.min(totalM, m || 0));
+  // 刚算完路线/第一次落位：直接到位，别从起点滑过去
+  if (carSnap || Math.abs(carMT - carM) > 3000) {
+    carSnap = false;
+    placeCar(carMT);
+    followCam();
+    render();
+    return;
+  }
+  if (!carAnimOn) {
+    carAnimOn = true;
+    carLastT = 0;
+    requestAnimationFrame(carStep);
+  }
+}
+
+/* 路线点投影缓存：同一层级只算一次，别每帧对几百个点做三角运算 */
+var pxC = { z: -1, n: -1, pts: [] };
+function routePts() {
+  if (pxC.z !== z || pxC.n !== routeG.length) {
+    pxC.z = z; pxC.n = routeG.length; pxC.pts = [];
+    for (var i = 0; i < routeG.length; i++) pxC.pts.push(proj(routeG[i][0], routeG[i][1], z));
+  }
+  return pxC.pts;
+}
+
+var bubbleText = "";      // 终点旗子上那句"剩 X 公里 · Y 分钟"
+
+function roundRectPath(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.lineTo(x + w - r, y);
+  g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r);
+  g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r);
+  g.quadraticCurveTo(x, y, x + r, y);
+  g.closePath();
+}
+
+/* 车上路：一辆俯视的白色小车 + 车头方向光锥，跟着路线走
+   高德那种 3D 车道级要真地形/三维楼，网页底图给不了；这里做"俯视跟车"，
+   能一眼看出车在动、朝哪开、压在哪条线上。 */
+function drawCar(g, x, y, head) {
+  var rad = head * Math.PI / 180;
+  g.save();
+  g.translate(x, y);
+
+  // 车头方向光锥
+  g.save();
+  g.rotate(rad);
+  var lg = g.createLinearGradient(0, -6, 0, -112);
+  lg.addColorStop(0, "rgba(40,130,255,.42)");
+  lg.addColorStop(1, "rgba(40,130,255,0)");
+  g.fillStyle = lg;
+  g.beginPath();
+  g.moveTo(-16, -6); g.lineTo(16, -6); g.lineTo(0, -112);
+  g.closePath(); g.fill();
+  g.restore();
+
+  // 落地影
+  g.beginPath();
+  g.ellipse(0, 10, 22, 13, 0, 0, Math.PI * 2);
+  g.fillStyle = "rgba(0,0,0,.26)"; g.fill();
+
+  g.rotate(rad);
+
+  // ===== 车身：低趴跑车（宽 24，长 54）=====
+  var W = 27, L = 50;
+  function bodyPath() {
+    g.beginPath();
+    g.moveTo(0, -L / 2);                       // 车头尖
+    g.bezierCurveTo(W * 0.30, -L / 2 + 2, W * 0.46, -L / 2 + 9, W * 0.50, -L / 2 + 16);
+    g.bezierCurveTo(W * 0.53, -L / 2 + 26, W * 0.52, L / 2 - 14, W * 0.47, L / 2 - 6);
+    g.bezierCurveTo(W * 0.42, L / 2, W * 0.18, L / 2 + 1, 0, L / 2 + 1);
+    g.bezierCurveTo(-W * 0.18, L / 2 + 1, -W * 0.42, L / 2, -W * 0.47, L / 2 - 6);
+    g.bezierCurveTo(-W * 0.52, L / 2 - 14, -W * 0.53, -L / 2 + 26, -W * 0.50, -L / 2 + 16);
+    g.bezierCurveTo(-W * 0.46, -L / 2 + 9, -W * 0.30, -L / 2 + 2, 0, -L / 2);
+    g.closePath();
+  }
+
+  // 车身底色：银白偏冷，带高光渐变
+  var bg = g.createLinearGradient(-W / 2, 0, W / 2, 0);
+  bg.addColorStop(0, "#cfd8e4");
+  bg.addColorStop(0.22, "#ffffff");
+  bg.addColorStop(0.52, "#f4f8ff");
+  bg.addColorStop(0.80, "#ffffff");
+  bg.addColorStop(1, "#c3cedb");
+  bodyPath();
+  g.fillStyle = bg;
+  g.shadowColor = "rgba(0,0,0,.38)"; g.shadowBlur = 8; g.shadowOffsetY = 3;
+  g.fill();
+  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetY = 0;
+
+  // 前脸进气 / 后扩散器
+  g.beginPath();
+  g.moveTo(-W * 0.26, -L / 2 + 6);
+  g.quadraticCurveTo(0, -L / 2 + 2.6, W * 0.26, -L / 2 + 6);
+  g.quadraticCurveTo(0, -L / 2 + 9.6, -W * 0.26, -L / 2 + 6);
+  g.closePath();
+  g.fillStyle = "#2b3442"; g.fill();
+
+  g.beginPath();
+  g.moveTo(-W * 0.40, L / 2 - 5);
+  g.lineTo(W * 0.40, L / 2 - 5);
+  g.lineTo(W * 0.34, L / 2 - 0.5);
+  g.lineTo(-W * 0.34, L / 2 - 0.5);
+  g.closePath();
+  g.fillStyle = "#222b38"; g.fill();
+
+  // 前风挡（大角度斜切）+ 侧窗 + 后窗
+  g.beginPath();
+  g.moveTo(-W * 0.40, -L / 2 + 15);
+  g.quadraticCurveTo(0, -L / 2 + 11, W * 0.40, -L / 2 + 15);
+  g.lineTo(W * 0.34, -L / 2 + 22);
+  g.quadraticCurveTo(0, -L / 2 + 19.5, -W * 0.34, -L / 2 + 22);
+  g.closePath();
+  var wg = g.createLinearGradient(0, -L / 2 + 12, 0, -L / 2 + 25);
+  wg.addColorStop(0, "#0d1826");
+  wg.addColorStop(1, "#33506f");
+  g.fillStyle = wg; g.fill();
+
+  g.beginPath();
+  g.moveTo(-W * 0.34, -L / 2 + 23);
+  g.quadraticCurveTo(0, -L / 2 + 20.5, W * 0.34, -L / 2 + 23);
+  g.lineTo(W * 0.32, L / 2 - 14);
+  g.quadraticCurveTo(0, L / 2 - 11.5, -W * 0.32, L / 2 - 14);
+  g.closePath();
+  g.fillStyle = "#0f1d2d"; g.fill();
+
+  // 车顶（浅色高光条）
+  g.beginPath();
+  g.ellipse(0, -L / 2 + 24, W * 0.22, 3.2, 0, 0, Math.PI * 2);
+  g.fillStyle = "rgba(255,255,255,.55)"; g.fill();
+
+  // 后窗
+  g.beginPath();
+  g.moveTo(-W * 0.32, L / 2 - 16);
+  g.quadraticCurveTo(0, L / 2 - 18.5, W * 0.32, L / 2 - 16);
+  g.lineTo(W * 0.29, L / 2 - 8.5);
+  g.quadraticCurveTo(0, L / 2 - 10, -W * 0.29, L / 2 - 8.5);
+  g.closePath();
+  g.fillStyle = "#26405c"; g.fill();
+
+  // 侧裙暗线，让车身显低
+  g.beginPath();
+  g.moveTo(-W * 0.47, -L / 2 + 30);
+  g.quadraticCurveTo(-W * 0.50, 6, -W * 0.44, L / 2 - 12);
+  g.strokeStyle = "rgba(40,60,90,.28)"; g.lineWidth = 1.6; g.stroke();
+  g.beginPath();
+  g.moveTo(W * 0.47, -L / 2 + 30);
+  g.quadraticCurveTo(W * 0.50, 6, W * 0.44, L / 2 - 12);
+  g.stroke();
+
+  // 前大灯：细长斜眼
+  function headlight(sx) {
+    g.beginPath();
+    g.moveTo(sx * W * 0.16, -L / 2 + 5.5);
+    g.lineTo(sx * W * 0.42, -L / 2 + 12.5);
+    g.lineTo(sx * W * 0.38, -L / 2 + 15.6);
+    g.lineTo(sx * W * 0.15, -L / 2 + 8.6);
+    g.closePath();
+    var hg = g.createLinearGradient(sx * W * 0.16, -L / 2 + 6, sx * W * 0.42, -L / 2 + 14);
+    hg.addColorStop(0, "#ffffff");
+    hg.addColorStop(1, "#ffe9a8");
+    g.fillStyle = hg; g.fill();
+  }
+  headlight(-1); headlight(1);
+
+  // 尾灯：贯穿式细条
+  g.beginPath();
+  g.moveTo(-W * 0.42, L / 2 - 7.5);
+  g.quadraticCurveTo(0, L / 2 - 9.4, W * 0.42, L / 2 - 7.5);
+  g.lineTo(W * 0.41, L / 2 - 4.6);
+  g.quadraticCurveTo(0, L / 2 - 6.2, -W * 0.41, L / 2 - 4.6);
+  g.closePath();
+  g.fillStyle = "#ff3b30"; g.fill();
+
+  // 尾翼
+  g.beginPath();
+  g.moveTo(-W * 0.50, L / 2 - 12.4);
+  g.lineTo(W * 0.50, L / 2 - 12.4);
+  g.lineTo(W * 0.50, L / 2 - 9.8);
+  g.lineTo(-W * 0.50, L / 2 - 9.8);
+  g.closePath();
+  g.fillStyle = "#1b2431"; g.fill();
+
+  // 后视镜
+  g.beginPath(); g.ellipse(-W * 0.53, -L / 2 + 21, 2.6, 1.8, 0.3, 0, Math.PI * 2);
+  g.fillStyle = "#dde5ef"; g.fill();
+  g.beginPath(); g.ellipse(W * 0.53, -L / 2 + 21, 2.6, 1.8, -0.3, 0, Math.PI * 2);
+  g.fill();
+
+  // 轮廓描边
+  bodyPath();
+  g.strokeStyle = "rgba(30,60,110,.22)"; g.lineWidth = 1.2; g.stroke();
+
+  g.restore();
+}
+
+function drawOverlay() {
+  // 3 倍屏的 canvas 面积是 2 倍的 2.25 倍，描线成本全压在这里；封顶 2 倍，肉眼看不出差别
+  var w = innerWidth, h = innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    cv.style.width = w + "px"; cv.style.height = h + "px";
+  }
+  var g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  if (routeG.length < 2) {
+    // 0.95.1：没规划路线时不再是空白，先落在当前位置画个蓝点
+    if (hereG) {
+      var s0 = Math.pow(2, zf - z);
+      var q0 = proj(hereG[0], hereG[1], z);
+      var x0 = (q0[0] - cx) * s0 + w / 2, y0 = (q0[1] - cy) * s0 + h / 2;
+      g.beginPath(); g.arc(x0, y0, 18, 0, Math.PI * 2);
+      g.fillStyle = "rgba(26,115,232,.16)"; g.fill();
+      g.beginPath(); g.arc(x0, y0, 9, 0, Math.PI * 2);
+      g.fillStyle = "#fff"; g.fill();
+      g.beginPath(); g.arc(x0, y0, 6.4, 0, Math.PI * 2);
+      g.fillStyle = "#1a73e8"; g.fill();
+    }
+    return;
+  }
+
+  var s = Math.pow(2, zf - z);
+  var ox = cx - w / (2 * s), oy = cy - h / (2 * s), i, q, pts = [];
+  var wp = routePts();
+  for (i = 0; i < wp.length; i++) pts.push([(wp[i][0] - ox) * s, (wp[i][1] - oy) * s]);
+  g.lineCap = "round"; g.lineJoin = "round";
+
+  // 其他候选：细灰线垫在下面，选中的那条盖在上面，一眼看出几条线差在哪
+  if (alt16.length) {
+    var ka = Math.pow(2, z - 16);
+    g.strokeStyle = "rgba(96,116,146,.50)";
+    g.lineWidth = 3;
+    for (var ai = 0; ai < alt16.length; ai++) {
+      var ap = alt16[ai];
+      if (!ap || ap.length < 2) continue;
+      g.beginPath();
+      g.moveTo((ap[0][0] * ka - ox) * s, (ap[0][1] * ka - oy) * s);
+      for (var aj = 1; aj < ap.length; aj++) g.lineTo((ap[aj][0] * ka - ox) * s, (ap[aj][1] * ka - oy) * s);
+      g.stroke();
+    }
+  }
+
+  g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+  for (i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+  g.strokeStyle = "rgba(0,0,0,.12)"; g.lineWidth = 13; g.stroke();
+  if (approx) {
+    g.setLineDash([10, 8]);
+    g.strokeStyle = "#9aa3ad"; g.lineWidth = 7; g.stroke();
+    g.setLineDash([]);
+  } else if (traffic.length) {
+    drawTraffic(g, pts);              // 红黄绿：畅通/缓行/拥堵/严重
+  } else {
+    g.strokeStyle = "#b6bdc7"; g.lineWidth = 8; g.stroke();
+  }
+
+  // 差异段：跟推荐线不同的那几截用橙色压上去，绕行/备选差在哪直接看得到
+  if (diff16.length) {
+    var kd = Math.pow(2, z - 16);
+    g.strokeStyle = "#ff8f1f";
+    g.lineWidth = 7;
+    for (var di = 0; di < diff16.length; di++) {
+      var dp = diff16[di];
+      if (!dp || dp.length < 2) continue;
+      g.beginPath();
+      g.moveTo((dp[0][0] * kd - ox) * s, (dp[0][1] * kd - oy) * s);
+      for (var dj = 1; dj < dp.length; dj++) g.lineTo((dp[dj][0] * kd - ox) * s, (dp[dj][1] * kd - oy) * s);
+      g.stroke();
+    }
+  }
+
+  var ci = pts.length - 1;
+  for (i = 0; i < cum.length; i++) { if (cum[i] >= carM) { ci = i; break; } }
+
+  if (carG) {
+    q = proj(carG[0], carG[1], z);
+    var cxp = (q[0] - ox) * s, cyp = (q[1] - oy) * s;
+    g.beginPath(); g.moveTo(cxp, cyp);
+    for (i = ci; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+    g.strokeStyle = "#1a73e8"; g.lineWidth = carMode ? 9 : 8; g.stroke();
+
+    if (carMode) {
+      drawCar(g, cxp, cyp, carHead);
+    } else {
+      g.beginPath(); g.arc(cxp, cyp, 17, 0, Math.PI * 2);
+      g.fillStyle = "rgba(26,115,232,.16)"; g.fill();
+      g.beginPath(); g.arc(cxp, cyp, 9, 0, Math.PI * 2);
+      g.fillStyle = "#fff"; g.fill();
+      g.beginPath(); g.arc(cxp, cyp, 6.4, 0, Math.PI * 2);
+      g.fillStyle = "#1a73e8"; g.fill();
+    }
+  }
+
+  var e = pts[pts.length - 1];
+  g.beginPath(); g.moveTo(e[0], e[1] - 2);
+  g.bezierCurveTo(e[0] + 8, e[1] - 14, e[0] + 8, e[1] - 20, e[0], e[1] - 20);
+  g.bezierCurveTo(e[0] - 8, e[1] - 20, e[0] - 8, e[1] - 14, e[0], e[1] - 2);
+  g.fillStyle = "#e5484d"; g.fill();
+  g.beginPath(); g.arc(e[0], e[1] - 14, 3.4, 0, Math.PI * 2);
+  g.fillStyle = "#fff"; g.fill();
+
+  if (bubbleText && carG) {
+    g.font = "600 11px -apple-system,'PingFang SC',sans-serif";
+    var tw = g.measureText(bubbleText).width;
+    var bw = tw + 16, bh = 22;
+    var bx = Math.max(4, Math.min(e[0] - bw / 2, w - bw - 4));
+    var by = e[1] - 24 - bh;
+    if (by < 4) by = e[1] + 8;
+    g.fillStyle = "rgba(255,255,255,.96)";
+    roundRectPath(g, bx, by, bw, bh, 8);
+    g.fill();
+    g.strokeStyle = "rgba(0,0,0,.12)";
+    g.lineWidth = 1;
+    g.stroke();
+    g.fillStyle = "#202124";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(bubbleText, bx + bw / 2, by + bh / 2 + 0.5);
+    g.textAlign = "start";
+    g.textBaseline = "alphabetic";
+  }
+
+  if (!carG || carM < 30) {
+    g.beginPath(); g.arc(pts[0][0], pts[0][1], 7, 0, Math.PI * 2);
+    g.fillStyle = "#fff"; g.fill();
+    g.beginPath(); g.arc(pts[0][0], pts[0][1], 4.6, 0, Math.PI * 2);
+    g.fillStyle = "#1e8e3e"; g.fill();
+  }
+}
+
+/* ================= 手势 ================= */
+/* 缩放手感跟手机高德一致的原则：
+   一、双指过程中只动 zf（浮点级别），整张图靠一层 transform 缩小放大，GPU 合成，一帧一次样式；
+   二、换瓦片级只发生在 zf 跨过半级时，且换级前后屏幕画面数学上完全一样，所以看不出换过；
+   三、旧级瓦片绝不再铺字上去，避免放大两倍的一片字糊在屏幕上到处闪。 */
+var mode = "none", lastX = 0, lastY = 0, pending = false;
+var lastTap = 0, pinchD0 = 1, pinchZf0 = 15, pinchLL = null;
+
+function touchDist(t) {
+  var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+  return Math.sqrt(dx * dx + dy * dy) || 1;
+}
+function midOf(t) {
+  return [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+}
+/* 把某个地理点钉在屏幕某点上，同时把级别设成 nzf */
+function anchorTo(lat, lng, px, py, nzf) {
+  zf = Math.max(MINZ, Math.min(MAXZF, nzf));
+  syncZ();
+  var s = Math.pow(2, zf - z), w = innerWidth, h = innerHeight;
+  var q = proj(lat, lng, z);
+  cx = q[0] - px / s + w / (2 * s);
+  cy = q[1] - py / s + h / (2 * s);
+}
+/* 以屏幕某点为锚跳到 nzf（按钮/双击用），带缓动，看着它变大变小 */
+function zoomToLevel(nzf, px, py, ms) {
+  nzf = Math.max(MINZ, Math.min(MAXZF, nzf));
+  var s0 = Math.pow(2, zf - z), w = innerWidth, h = innerHeight;
+  var c = unproj(cx - w / (2 * s0) + px / s0, cy - h / (2 * s0) + py / s0, z);
+  var from = zf;
+  if (Math.abs(nzf - from) < 0.0005) return;
+  if (!ms) { anchorTo(c[0], c[1], px, py, nzf); render(); return; }
+  var t0 = performance.now();
+  (function step(now) {
+    var t = Math.min(1, (now - t0) / ms);
+    var e = 1 - Math.pow(1 - t, 3);
+    anchorTo(c[0], c[1], px, py, from + (nzf - from) * e);
+    render();
+    if (t < 1) requestAnimationFrame(step);
+  })(t0);
+}
+
+mapEl.addEventListener("touchstart", function (e) {
+  lastUser = Date.now();
+  if (e.touches.length === 1) {
+    mode = "pan";
+    lastX = e.touches[0].clientX;
+    lastY = e.touches[0].clientY;
+    var now = Date.now();
+    if (now - lastTap < 280) {          // 双击放大，以手指处为中心
+      lastTap = 0;
+      zoomToLevel(zf + 1, lastX, lastY, 200);
+    } else {
+      lastTap = now;
+    }
+  } else if (e.touches.length === 2) {
+    mode = "pinch";
+    pinchD0 = touchDist(e.touches);
+    pinchZf0 = zf;
+    var m = midOf(e.touches);
+    // 记住手指中点下面是哪个地理点，之后一直把它钉在手指中点
+    var s0 = Math.pow(2, zf - z);
+    var ll = unproj(cx - innerWidth / (2 * s0) + m[0] / s0,
+                    cy - innerHeight / (2 * s0) + m[1] / s0, z);
+    pinchLL = ll;
+  }
+}, { passive: false });
+
+mapEl.addEventListener("touchmove", function (e) {
+  e.preventDefault();
+  lastUser = Date.now();
+  if (mode === "pan" && e.touches.length === 1) {
+    var s = Math.pow(2, zf - z);
+    cx -= (e.touches[0].clientX - lastX) / s;
+    cy -= (e.touches[0].clientY - lastY) / s;
+    lastX = e.touches[0].clientX;
+    lastY = e.touches[0].clientY;
+    if (!pending) {
+      pending = true;
+      requestAnimationFrame(function () { pending = false; render(); });
+    }
+  } else if (mode === "pinch" && e.touches.length === 2 && pinchLL) {
+    // 两指距离 → 级别：拉一倍就放大一级，全程连续，松手不再"被拉回去"
+    var nzf = pinchZf0 + Math.log(touchDist(e.touches) / pinchD0) / Math.LN2;
+    var m2 = midOf(e.touches);
+    anchorTo(pinchLL[0], pinchLL[1], m2[0], m2[1], nzf);
+    if (!pending) {
+      pending = true;
+      requestAnimationFrame(function () { pending = false; render(); });
+    }
+  }
+}, { passive: false });
+
+function endTouch(e) {
+  pinchLL = null;
+  if (e.touches.length === 0) mode = "none";
+  else if (e.touches.length === 1) {
+    mode = "pan";
+    lastX = e.touches[0].clientX;
+    lastY = e.touches[0].clientY;
+  } else if (e.touches.length === 2) {
+    mode = "pinch";                      // 三指落回两指：接着捏，别断
+    pinchD0 = touchDist(e.touches);
+    pinchZf0 = zf;
+    var s0 = Math.pow(2, zf - z), m = midOf(e.touches);
+    pinchLL = unproj(cx - innerWidth / (2 * s0) + m[0] / s0,
+                     cy - innerHeight / (2 * s0) + m[1] / s0, z);
+  }
+  render();
+}
+mapEl.addEventListener("touchend", endTouch);
+mapEl.addEventListener("touchcancel", endTouch);
+
+document.getElementById("zin").onclick = function () {
+  lastUser = Date.now();
+  zoomToLevel(zf + 1, innerWidth / 2, innerHeight / 2, 200);
+};
+document.getElementById("zout").onclick = function () {
+  lastUser = Date.now();
+  zoomToLevel(zf - 1, innerWidth / 2, innerHeight / 2, 200);
+};
+document.getElementById("back").onclick = function () {
+  follow = true; preview = false; lastUser = 0;
+  if (carLL) centerOn(carLL[0], carLL[1]);
+};
+
+window.LP = {
+  /** 底部面板高度（px）：选路线时告诉地图"下面这块被盖住了" */
+  setInset: function (px) { bottomInset = px || 0; },
+  retry: function () { try { clearTiles(); render(); } catch (e) { } },
+  setRoute: setRoute,
+  /** 回到车的位置：Java 那边点「◎」调这个（原来没导出，点了就 Script error） */
+  centerOn: function (lat, lng, zz) {
+    if (lat == null || lng == null) return;
+    if (zz) { zf = Math.max(4, Math.min(MAXZF, zz)); }
+    z = Math.round(zf);
+    var g = wgs2gcj(lat, lng), p = proj(g[0], g[1], z);
+    cx = p[0]; cy = p[1];
+    follow = false; lastUser = Date.now();
+    render();
+  },
+  /** 没路线时只显示当前位置（模拟点）。传的是 WGS 坐标，下面统一转 GCJ 上瓦片 */
+  setHere: function (lat, lng) {
+    if (lat == null || lng == null) return;
+    if (lat === 0 && lng === 0) return;
+    routeWgs = []; routeG = []; cum = []; totalM = 0;
+    carG = null; carLL = null; alt16 = []; diff16 = []; traffic = [];
+    bubbleText = "";
+    hereG = wgs2gcj(lat, lng);
+    preview = false; follow = false; lastUser = Date.now();
+    zf = Math.min(MAXZF, 16); syncZ();
+    var p = proj(hereG[0], hereG[1], z);
+    cx = p[0]; cy = p[1];
+    render();
+  },
+  setProgress: setProgress,
+  setNight: setNight,
+  setTraffic: function (json) {
+    try {
+      traffic = typeof json === "string" ? (JSON.parse(json) || []) : (json || []);
+    } catch (e) {
+      traffic = [];
+    }
+    if (!traffic || !traffic.length || !(traffic[0] instanceof Array)) traffic = [];
+    var lg = document.getElementById("lg");
+    if (lg) lg.style.display = traffic.length ? "flex" : "none";
+    render();
+  },
+  setFollow: function (on) { follow = !!on; },
+  /** 开车视角开关：开了就压到 17 级、镜头跟车、画小车 */
+  drive: function (on) {
+    carMode = !!on;
+    if (carMode) {
+      // 车还没摆过就先落在线头：carG 为空时跟车会把镜头带到 NaN，整张图空白
+      if (!carG && routeG && routeG.length) carG = routeG[0];
+      follow = true; lastUser = 0;
+      if (zf < 16.6) { zf = 17; z = 17; }
+      // 换级后必须按新 z 重算中心，否则 cx/cy 还停在旧级的世界像素上，
+      // 画面直接被甩到几千公里外——表现就是"开始导航后地图一片空白、路线没了"
+      if (carG) {
+        var q0 = proj(carG[0], carG[1], z);
+        cx = q0[0]; cy = q0[1];
+      }
+    }
+    render();
+  },
+  /** 没走 setProgress 的场合（比如刚算出路线）直接摆车 */
+  setCar: function (lat, lng, head) {
+    if (lat == null || lng == null) return;
+    carG = wgs2gcj(lat, lng);
+    if (head != null) carHead = head;
+    render();
+  },
+  /** 其他候选路线：[[ [lat,lng], ... ], ...] */
+  setAlts: function (json) {
+    var arr = json;
+    if (typeof json === "string") { try { arr = JSON.parse(json); } catch (e) { arr = null; } }
+    alt16 = [];
+    if (arr && arr.length) {
+      for (var i = 0; i < arr.length; i++) {
+        var src = arr[i], out = [];
+        if (!src || src.length < 2) continue;
+        for (var k = 0; k < src.length; k++) {
+          if (!src[k] || src[k].length < 2) continue;
+          var gg = wgs2gcj(src[k][0], src[k][1]);
+          out.push(proj(gg[0], gg[1], 16));
+        }
+        if (out.length > 1) alt16.push(out);
+      }
+    }
+    render();
+  },
+  /** 差异段（可多段）：[[ [lat,lng], ... ], ...] */
+  setDiff: function (json) {
+    var arr = json;
+    if (typeof json === "string") { try { arr = JSON.parse(json); } catch (e) { arr = null; } }
+    diff16 = [];
+    if (arr && arr.length) {
+      for (var i = 0; i < arr.length; i++) {
+        var src = arr[i], out = [];
+        if (!src || src.length < 2) continue;
+        for (var k = 0; k < src.length; k++) {
+          if (!src[k] || src[k].length < 2) continue;
+          var gg = wgs2gcj(src[k][0], src[k][1]);
+          out.push(proj(gg[0], gg[1], 16));
+        }
+        if (out.length > 1) diff16.push(out);
+      }
+    }
+    render();
+  },
+  setBubble: function (t) {
+    t = t == null ? "" : ("" + t);
+    if (t === bubbleText) return;
+    bubbleText = t;
+    render();
+  },
+  setApprox: function (on) { approx = !!on; render(); },
+  zoom: function (nz) { zf = Math.max(MINZ, Math.min(MAXZF, nz)); syncZ(); render(); },
+  resize: function () {
+    var w = innerWidth, h = innerHeight;
+    if (w && h) {
+      cv.width = 0;
+      // 全览状态才按新尺寸重框整条路线；开车跟随时把车重新摆回正中，别把镜头甩回起点
+      if (routeG.length > 1 && !lastUser && preview) { fitRoute(); return; }
+      if (follow && !preview && carG) {
+        var p = proj(carG[0], carG[1], z);
+        cx = p[0]; cy = p[1];
+      }
+      render();
+    }
+  },
+  fit: function () { preview = true; fitRoute(); },
+  /** 调试用：当前镜头中心与层级（自检/冒烟脚本读它判断有没有跳镜头） */
+  cam: function () { return [cx, cy, z]; },
+  /** 全览模式：true 时进度更新不再把视野拉回车头 */
+  setPreview: function (on) {
+    preview = !!on;
+    if (preview) { fitRoute(); return; }
+    if (follow && carG) {              // 切回跟车：立刻把车摆正中
+      var p = proj(carG[0], carG[1], z);
+      cx = p[0]; cy = p[1];
+    }
+    render();
+  },
+  chrome: function (on) {
+    var e = document.getElementById("zoom");
+    if (e) e.style.display = on ? "flex" : "none";
+  }
+};
+
+window.addEventListener("resize", function () {
+  if (preview) fitRoute(); else render();   // 全览状态下尺寸一变就重框一遍，别留半截在框外
+});
+/* 卡片高度会随路线列表变，resize 事件不一定来：直接盯 canvas 尺寸 */
+try {
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(function () { if (preview) fitRoute(); }).observe(cv);
+  }
+} catch (e) {}
+window.addEventListener("orientationchange", function () { setTimeout(render, 200); });
+// 任何 JS 报错都显示出来，别让屏幕就这么白着
+window.onerror = function (msg) { showErr("地图脚本出错：" + msg); return false; };
+// 页面刚起来量到的尺寸可能是 0，多补几次
+setTimeout(render, 50); setTimeout(render, 300); setTimeout(render, 900);
+// 没有路线时也先落在一个有瓦片的地方，别让屏幕空着
+centerOn(23.0215, 113.1214);
+</script>
+</body>
+</html>
