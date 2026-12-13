@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.15</title>
+<title>录单 · v61.16</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1190,7 +1190,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.15';
+var APP_VER = 'v61.16';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9158,6 +9158,10 @@ function parseLine(text){
     codeText = em[1].split('').map(c => '平特' + c).join('');
   }
   // 5. 连肖识别：2-4个生肖（顺序：平连 → X连YZ → 连X）
+  // 阿拉伯数字连数先转中文：「3连肖虎蛇马」的 3 不能留成号码 03（会多出一个假号码把金额摊成一半）
+  codeText = codeText.replace(/(^|[^\d])([2-4])\s*连肖/g, function(m, pre, n){
+    return pre + ({'2':'二','3':'三','4':'四'})[n] + '连肖';
+  });
   codeText = codeText.replace(/平连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/g, '连肖$1');
   // "马连龙兔"→"连肖马龙兔"（生肖+连+生肖串，必须先于下面的"连XX"规则）
   codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,4})/g, (m, a, b) => '连肖' + a + b);
@@ -12043,11 +12047,16 @@ function emHitOf(code, hasFn){
   if(code.indexOf('三中二:') === 0) return hit >= 2;
   return hit >= nums.length;
 }
-// 连肖赔率：二连4、三连10、四连30；含马各减0.5（与飞单、对账、客单明细共用同一把尺）
+// 连肖赔率：二连4（含马3.5）、三连10（含马8.5，门店口径）、四连30（含马29.5）
+// （与飞单、对账、客单明细共用同一把尺）
 function lxOddsOf(zs){
   var n = (zs||'').length;
-  var base = n===2 ? 4 : (n===3 ? 10 : (n===4 ? 30 : 4));
-  return zs && zs.indexOf('马') >= 0 ? base - 0.5 : base;
+  var hasMa = !!(zs && zs.indexOf('马') >= 0);
+  // 门店定稿口径：二连 4/3.5，三连 10/8，四连 30/27（含马档；客户版无五连档）
+  if(n === 4) return hasMa ? 27 : 30;
+  if(n === 3) return hasMa ? 8 : 10;
+  if(n === 2) return hasMa ? 3.5 : 4;
+  return 4;
 }
 function _drawZodiacSet(draw){
   var set = {};

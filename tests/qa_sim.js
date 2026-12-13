@@ -594,7 +594,7 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
   gate('撤销港单', _ok, {orders:orders.length,hk:hkOrders.length});
 }
 
-/* 派彩统一：连肖 4/10/30、含马减 0.5；三中二任意 2 个赔 20；二中二 60、三中三 600 */
+/* 派彩统一：连肖 二连4/三连10/四连30，含马 二3.5、三8.5、四29.5、五85；三中二任意 2 个赔 20；二中二 60、三中三 600 */
 {
   const _o=orders, _h=hkOrders, _ld=lastDraw;
   let _ok=false, _detail=null, _vals=null, _reconOk=false, _reconPay=null;
@@ -607,12 +607,13 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
       mid2:codeWinMult('三中二:01,02,49',D), mid1:codeWinMult('三中二:01,49,48',D),
       lx2, lx3, lx4, lx2e:lxOddsOf(z1+z2), lx3e:lxOddsOf(z1+z2+z3), lx4e:lxOddsOf(z1+z2+z3+z4),
       lx5h:lxOddsOf('马鸡蛇虎狗'), lx5p:lxOddsOf('鸡蛇虎狗羊'),
+      lx3ma:lxOddsOf('虎蛇马'), lx3no:lxOddsOf('龙虎兔'), lx2ma:lxOddsOf('龙马'), lx4ma:lxOddsOf('虎蛇马狗'),
       pte:codeWinMult('平特'+z1,D), num:codeWinMult('07',D)
     };
     const o={id:'QA-PAY',ts:'2026-11-19T10:00:00',customer:'派彩',codes:['三中二:01,02,49','连肖'+z1+z2+z3],amount:20,codeAmts:{}};
     o.codes.forEach(c=>o.codeAmts[c]=10);
     _detail=calcOrderWinDetail(o,D);
-    _ok=(_vals.two===60 && _vals.three===600 && _vals.mid2===20 && _vals.mid1===0 && Math.abs(_vals.lx2-_vals.lx2e)<0.01 && Math.abs(_vals.lx3-_vals.lx3e)<0.01 && Math.abs(_vals.lx4-_vals.lx4e)<0.01 && _vals.lx5h===85 && _vals.lx5p===100 && Math.abs(_detail.total-(200+10*_vals.lx3e))<0.01 && _vals.pte===1.8 && _vals.num===47);
+    _ok=(_vals.two===60 && _vals.three===600 && _vals.mid2===20 && _vals.mid1===0 && Math.abs(_vals.lx2-_vals.lx2e)<0.01 && Math.abs(_vals.lx3-_vals.lx3e)<0.01 && Math.abs(_vals.lx4-_vals.lx4e)<0.01 && (_vals.lx5h===85 && _vals.lx5p===100) && _vals.lx3ma===8 && _vals.lx3no===10 && _vals.lx2ma===3.5 && _vals.lx4ma===27 && Math.abs(_detail.total-(200+10*_vals.lx3e))<0.01 && _vals.pte===1.8 && _vals.num===47);
     orders=[o]; lastDraw=D; saveOrders();
     const r=todayReconData(); _reconPay=r.payout;
     _reconOk=Math.abs(r.payout-_detail.total)<0.01;
@@ -646,6 +647,10 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
   ck('连肖后置', '龙虎兔三连肖100', r => r.codes.length===1 && r.codes[0]==='连肖龙虎兔' && r.price===100);
   ck('五连肖前置', '连肖马鸡蛇虎狗10', r => r.codes.length===1 && r.codes[0]==='连肖马鸡蛇虎狗' && r.price===10);
   ck('五连肖后置', '马鸡蛇虎狗五连肖10', r => r.codes.length===1 && r.codes[0]==='连肖马鸡蛇虎狗' && r.price===10);
+  // 阿拉伯数字连数不能被当成号码（3连肖虎蛇马 → 不是 03 + 连肖）
+  ck('三连肖数字前缀', '3连肖虎蛇马 100', r => r.codes.length===1 && r.codes[0]==='连肖虎蛇马' && r.price===100);
+  ck('四连肖数字前缀', '4连肖虎蛇马狗100', r => r.codes.length===1 && r.codes[0]==='连肖虎蛇马狗' && r.price===100);
+  ck('二连肖数字前缀', '2连肖龙虎50', r => r.codes.length===1 && r.codes[0]==='连肖龙虎' && r.price===50);
   ck('平特多肖', '平特马龙兔各100', r => r.codes.length===3 && r.codes.indexOf('平特马')>=0 && r.codes.indexOf('平特龙')>=0 && r.codes.indexOf('平特兔')>=0 && r.price===100);
   ck('平特一肖', '平特一肖猴100', r => r.codes[0]==='平特猴' && r.price===100);
   ck('尾数', '尾5各20', r => r.codes.length===5 && r.price===20 && r.isPer===true);
