@@ -72,7 +72,7 @@ if git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1; then
       data/zhengpiao-*.json|data/*-ledger.json|data/current-recommend.json|data/site-directory.json|data/site-registry.json|data/sites-current.json|data/closure-report-*.json|data/rank-position-stats.json|data/zodiac-position-stats.json|data/kill-rank-stats.json|data/crowd-*.json|data/engine*.json|data/independence*.json|data/weight-*.json|data/site-performance.json|data/source-registry.json|data/quality-report.json|data/removed-sites.json|data/rank-position-report.md|data/zodiac-rank-validation.json) ;;
       official-history.json|draw-latest.json) ;;
       versions/*|functions/*) ;;
-      .wrangler/*|node_modules/*|__pycache__/*|*/__pycache__/*|tests/__pycache__/*|tools/__pycache__/*|*.pyc|*.pyo) ;;
+      .wrangler/*|node_modules/*|__pycache__/*|*/__pycache__/*|tests/__pycache__/*|tools/__pycache__/*|tests/*.js|*.pyc|*.pyo) ;;
       # APK 壳工程 / 设计稿草稿：本地并发会话产物，不进站点部署包，出现改动不阻断部署
       android-start/*|mockups/*|android-webview/*|browser-app/*) ;;
       # 运行时产物：抓板缓存/故障登记/日志，从不进部署包，出现改动不阻断部署
@@ -102,7 +102,7 @@ fi
 # 只推 Cloudflare 的话，安卓端一直看到旧代码。这里补上同步。
 if git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1; then
   cd "$SRC" || exit 1
-  SYNC_PATHS=(app-pro.html app-pro-backup.html app-pro-preview.html app.html app-client-backup.html app-client-v59.03-test.html stats.html ziliao-center.html max-zodiac-current.html max-zodiac.html compare.html apps.html dashboard.html portal.html extra-ledger.html nine-zodiac.html kill3-ledger.html members.json whitelist.json version.txt version-client.txt version-client-test.txt sw.js manifest.json versions functions)
+  SYNC_PATHS=(app-pro.html app-pro-backup.html app-pro-preview.html app.html app-client-backup.html app-client-v59.03-test.html stats.html ziliao-center.html max-zodiac-current.html max-zodiac.html compare.html apps.html dashboard.html portal.html extra-ledger.html nine-zodiac.html kill3-ledger.html members.json whitelist.json version.txt version-client.txt version-client-test.txt sw.js manifest.json tests/qa_sim.js versions functions)
   git add -- "${SYNC_PATHS[@]}" >/dev/null 2>&1
   # 只提交白名单路径：即使别的进程往暂存区放了无关改动（含删除），也不会被本脚本带走。
   if ! git diff --cached --quiet -- "${SYNC_PATHS[@]}"; then
