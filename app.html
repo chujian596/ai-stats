@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.16</title>
+<title>录单 · v61.17</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1190,7 +1190,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.16';
+var APP_VER = 'v61.17';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -11031,83 +11031,88 @@ function doSave(overrideText){
     }
   }
   // 波色单双大小归一化：不管顺序怎么写都转成标准产品名
-  // 提取波色/单双/大小组件，重排为 波色+单双+大小
+  // 逐行独立提取本行的波色/单双/大小并重排为本行标准名；不同行之间互不串色（F-311）
   (function(){
-    const waveM = text.match(/红波|蓝波|绿波/);
-    let wave = waveM ? waveM[0] : null;
-    // 裸红绿蓝也算波色
-    if(!wave){
-      const bare = text.match(/(红|蓝|绿)波?/);
-      if(bare && (bare[1]==='红'||bare[1]==='蓝'||bare[1]==='绿')) wave = bare[1]+'波';
-    }
-    const sdM = text.match(/单数|双数|单|双/);
-    let sd = null;
-    if(sdM){ sd = sdM[0].replace('数',''); }
-    const dxM = text.match(/大数|小数|大|小/);
-    let dx = null;
-    if(dxM){ dx = dxM[0].replace('数',''); }
-    // 合数单/合数双 特殊处理
-    if(text.includes('合数单')){ wave=null; sd='合数单'; dx=null; }
-    else if(text.includes('合数双')){ wave=null; sd='合数双'; dx=null; }
-    // 大小+单双连写（小双/大双/小单/大单）按交集产品处理，不能拆成「小」+「双」
-    const _bareSD = (sd==='单'||sd==='双') ? sd : null;
-    let _composite = (!wave && dx && _bareSD) ? (dx + _bareSD) : null;
-    // 单数/双数单独（无波色）：系统里产品名是"单数""双数"，裸"单/双"要补成"数"
-    if(!wave && sd && (sd==='单'||sd==='双')){ sd = sd+'数'; }
-    if(wave || sd || dx){
+    const _waveLines = String(text).split('\n');
+    for(let _wi = 0; _wi < _waveLines.length; _wi++){
+      const line = _waveLines[_wi];
+      if(!/红|蓝|绿|单数|双数|单|双|大数|小数|大|小|合数/.test(line)) continue;
+
+      const waveM = line.match(/红波|蓝波|绿波/);
+      let wave = waveM ? waveM[0] : null;
+      // 裸红绿蓝也算波色
+      if(!wave){
+        const bare = line.match(/(红|蓝|绿)波?/);
+        if(bare && (bare[1]==='红'||bare[1]==='蓝'||bare[1]==='绿')) wave = bare[1]+'波';
+      }
+      const sdM = line.match(/单数|双数|单|双/);
+      let sd = null;
+      if(sdM){ sd = sdM[0].replace('数',''); }
+      const dxM = line.match(/大数|小数|大|小/);
+      let dx = null;
+      if(dxM){ dx = dxM[0].replace('数',''); }
+      // 合数单/合数双 特殊处理
+      if(line.includes('合数单')){ wave=null; sd='合数单'; dx=null; }
+      else if(line.includes('合数双')){ wave=null; sd='合数双'; dx=null; }
+      // 大小+单双连写（小双/大双/小单/大单）按交集产品处理，不能拆成「小」+「双」
+      const _bareSD = (sd==='单'||sd==='双') ? sd : null;
+      let _composite = (!wave && dx && _bareSD) ? (dx + _bareSD) : null;
+      // 单数/双数单独（无波色）：系统里产品名是"单数""双数"，裸"单/双"要补成"数"
+      if(!wave && sd && (sd==='单'||sd==='双')){ sd = sd+'数'; }
+      if(!(wave || sd || dx)) continue;
+
       let canonical = _composite || '';
       if(!_composite){
-      if(wave) canonical += wave;
-      if(sd && !sd.startsWith('合数')) canonical += sd;
-      else if(sd) canonical = sd;
-      if(dx && !(sd && sd.startsWith('合数'))) canonical += dx;
+        if(wave) canonical += wave;
+        if(sd && !sd.startsWith('合数')) canonical += sd;
+        else if(sd) canonical = sd;
+        if(dx && !(sd && sd.startsWith('合数'))) canonical += dx;
       }
       // 查产品是否存在
       const prodDef = products.find(p => p.code === canonical);
-      if(prodDef && prodDef.links && prodDef.links.length > 1){
-        // 替换原文中的产品名为标准名
-        // 找到价格（阿拉伯数字 + 中文数字）
-        const priceM = text.match(/([0-9]+(?:\.[0-9]+)?)/);
-        let price = priceM ? parseFloat(priceM[1]) : 0;
-        if(!price){
-          // 中文数字转阿拉伯（含口语省略：一百五=150, 一千二=1200）
-          const cnMap = {零:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
-          const cnM = text.match(/(十|[一二两三四五六七八九][千百十]?[一二两三四五六七八九]?十?[一二两三四五六七八九]?)/);
-          if(cnM){
-            const s = cnM[1];
-            let v = 0, i = 0;
-            const digits = [];
-            while(i < s.length){
-              const ch = s[i];
-              if(cnMap[ch] !== undefined){ digits.push({d: cnMap[ch], pos: i}); i++; }
-              else if(ch === '千'){
-                v += (digits.length ? digits.pop().d : 1) * 1000;
-                if(i+1 < s.length && cnMap[s[i+1]] !== undefined && s[i+2] !== '百' && s[i+2] !== '十'){ v += cnMap[s[i+1]] * 100; i += 2; }
-                else i++;
-              } else if(ch === '百'){
-                v += (digits.length ? digits.pop().d : 1) * 100;
-                if(i+1 < s.length && cnMap[s[i+1]] !== undefined && s[i+2] !== '十' && s[i+2] !== '百' && s[i+2] !== '千'){ v += cnMap[s[i+1]] * 10; i += 2; }
-                else i++;
-              } else if(ch === '十'){
-                v += (digits.length ? digits.pop().d : 1) * 10; i++;
-              } else i++;
-            }
-            digits.forEach(x => v += x.d);
-            price = v;
+      if(!(prodDef && prodDef.links && prodDef.links.length > 1)) continue;
+
+      // 找到价格（阿拉伯数字 + 中文数字）
+      const priceM = line.match(/([0-9]+(?:\.[0-9]+)?)/);
+      let price = priceM ? parseFloat(priceM[1]) : 0;
+      if(!price){
+        // 中文数字转阿拉伯（含口语省略：一百五=150, 一千二=1200）
+        const cnMap = {零:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
+        const cnM = line.match(/(十|[一二两三四五六七八九][千百十]?[一二两三四五六七八九]?十?[一二两三四五六七八九]?)/);
+        if(cnM){
+          const s = cnM[1];
+          let v = 0, i = 0;
+          const digits = [];
+          while(i < s.length){
+            const ch = s[i];
+            if(cnMap[ch] !== undefined){ digits.push({d: cnMap[ch], pos: i}); i++; }
+            else if(ch === '千'){
+              v += (digits.length ? digits.pop().d : 1) * 1000;
+              if(i+1 < s.length && cnMap[s[i+1]] !== undefined && s[i+2] !== '百' && s[i+2] !== '十'){ v += cnMap[s[i+1]] * 100; i += 2; }
+              else i++;
+            } else if(ch === '百'){
+              v += (digits.length ? digits.pop().d : 1) * 100;
+              if(i+1 < s.length && cnMap[s[i+1]] !== undefined && s[i+2] !== '十' && s[i+2] !== '百' && s[i+2] !== '千'){ v += cnMap[s[i+1]] * 10; i += 2; }
+              else i++;
+            } else if(ch === '十'){
+              v += (digits.length ? digits.pop().d : 1) * 10; i++;
+            } else i++;
           }
+          digits.forEach(x => v += x.d);
+          price = v;
         }
-        if(!window._waveChoice){
-          // 只有明确写了"各号"或"各数"才不弹窗
-          // 只看含波色的那一行，避免别行的「各」把这一行的问询吞掉
-          const _waveLine = String(text).split('\n').filter(l => /红波|蓝波|绿波|红|蓝|绿/.test(l))[0] || '';
-          const hasExplicit = /各\s*(号|数|码|\d)|每\s*(号|个号|码)/.test(_waveLine);
-          if(hasExplicit){
-            text = text.replace(/(?:红波|蓝波|绿波|红|蓝|绿|单数|双数|单|双|大数|小数|大|小|合数单|合数双)+/g, canonical);
-          } else if(PARSE_DEFAULTS.waveAmount){
-            window._waveChoice = PARSE_DEFAULTS.waveAmount;
-            window._waveCanonical = canonical;
-            if(PARSE_DEFAULTS.waveAmount === 'perNum') window._waveLastPerNum = true;
-          } else {
+      }
+
+      if(!window._waveChoice){
+        // 只有明确写了"各号"或"各数"才不弹窗；按本行判断，避免别行的「各」把本行问询吞掉
+        const hasExplicit = /各\s*(号|数|码|\d)|每\s*(号|个号|码)/.test(line);
+        if(hasExplicit){
+          _waveLines[_wi] = line.replace(/(?:红波|蓝波|绿波|红|蓝|绿|单数|双数|单|双|大数|小数|大|小|合数单|合数双)+/g, canonical);
+        } else if(PARSE_DEFAULTS.waveAmount){
+          window._waveChoice = PARSE_DEFAULTS.waveAmount;
+          window._waveCanonical = canonical;
+          if(PARSE_DEFAULTS.waveAmount === 'perNum') window._waveLastPerNum = true;
+        } else {
           const numCount = prodDef.links.length;
           window.__ambigAbort = true;
           warnBatchNotSaved();
@@ -11126,33 +11131,30 @@ function doSave(overrideText){
           ov.querySelector('#wvB').onclick = () => { ov.remove(); window._waveChoice='perNum'; window._waveCanonical=canonical; window._waveLastPerNum=true; window.__ambigAbort=false; handleSave(); };
           ov.querySelector('#wvC').onclick = () => { ov.remove(); window._waveChoice=null; window.__ambigAbort=false; };
           return;
-          }
         }
-        // 已经选了，替换文本中的产品名
-        if(window._waveChoice && window._waveCanonical){
-          // 把识别到的组件替换成标准名
-          text = text.replace(/(?:红波|蓝波|绿波|红|蓝|绿|单数|双数|单|双|大数|小数|大|小|合数单|合数双)+/g, function(m){
-            return window._waveCanonical;
-          });
-          const _wcChoice = window._waveChoice;
-          window._waveChoice = null;
-          const wc = window._waveCanonical;
-          window._waveCanonical = null;
-          if(_wcChoice === 'total'){
-            const _wp = products.find(function(x){ return x.code === wc; });
-            const _wn = _wp && _wp.links ? _wp.links.length : 0;
-            const _wre = new RegExp(wc + '\\s*(?:各|数|号|个)?\\s*([0-9]+(?:\\.[0-9]+)?)');
-            if(_wn > 0){
-              text = text.replace(_wre, function(m, amt){ return wc + '各' + (parseFloat(amt)/_wn).toFixed(4); });
-            }
-          } else if(window._waveLastPerNum){
-            // 已经写了「各10」就不要再补一个「各」，否则会变成「红波各各10」解析失败
-            if(!new RegExp(wc + '\\s*各').test(text)) text = text.replace(wc, wc+'各');
-            window._waveLastPerNum = false;
+      } else {
+        // 上一次弹窗已选：只在本行内把组件换成标准名
+        const wc = window._waveCanonical;
+        const _wcChoice = window._waveChoice;
+        window._waveChoice = null;
+        window._waveCanonical = null;
+        let _newLine = line.replace(/(?:红波|蓝波|绿波|红|蓝|绿|单数|双数|单|双|大数|小数|大|小|合数单|合数双)+/g, function(){ return wc; });
+        if(_wcChoice === 'total'){
+          const _wp = products.find(function(x){ return x.code === wc; });
+          const _wn = _wp && _wp.links ? _wp.links.length : 0;
+          const _wre = new RegExp(wc + '\\s*(?:各|数|号|个)?\\s*([0-9]+(?:\\.[0-9]+)?)');
+          if(_wn > 0){
+            _newLine = _newLine.replace(_wre, function(m, amt){ return wc + '各' + (parseFloat(amt)/_wn).toFixed(4); });
           }
+        } else if(window._waveLastPerNum){
+          // 已经写了「各10」就不要再补一个「各」，否则会变成「红波各各10」解析失败
+          if(!new RegExp(wc + '\\s*各').test(_newLine)) _newLine = _newLine.replace(wc, wc+'各');
+          window._waveLastPerNum = false;
         }
+        _waveLines[_wi] = _newLine;
       }
     }
+    text = _waveLines.join('\n');
   })();
   // 先把常见中文金额转成阿拉伯数字（必须在过滤之前做）
   text = text.replace(/一百/g,'100').replace(/两百/g,'200').replace(/三百/g,'300');

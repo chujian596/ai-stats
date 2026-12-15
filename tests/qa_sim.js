@@ -662,6 +662,27 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
   ck('复式歧义', '三中三复式01.02.03.04 100', r => r.codes.length===4 && r.price===100 && r.ambiguousCombo===true);
   ck('组金额', '三中三 04-07-18组100', r => r.codes.length===1 && r.codes[0]==='三中三:04,07,18' && r.isPer===true);
   gate('旧词回归·新词不抢老词', fails.length===0, {fails});
+
+/* F-311 跨行波色/单双不串色：第二行不能被并成第一行玩法，号码集合须按各自色展开 */
+{
+  const waveFails=[];
+  async function waveRow(txt, expectNums, amt){
+    reset();
+    document.getElementById('input').value=txt;
+    window.__previewConfirmed=true;
+    try{ doSave(); }catch(e){ waveFails.push('ERR '+e.message); return; }
+    await WAIT(160);
+    const allCodes=orders.flatMap(o=>o.codes||[]);
+    const miss=expectNums.filter(x=>allCodes.indexOf(x)<0);
+    if(miss.length) waveFails.push(txt+' 缺号:'+miss.join(','));
+    const gotAmt=Math.round((sum(orders)+sum(hkOrders))*100)/100;
+    if(gotAmt!==amt) waveFails.push(txt+' 金额'+gotAmt+'≠'+amt);
+  }
+  await waveRow('绿波各数40\n蓝波各数20', ['05','21','03','47'], 960);
+  await waveRow('蓝波各数20\n红波各数30', ['03','47','01','18'], 830);
+  await waveRow('单数各10\n双数各10', ['01','03','02','04'], 490);
+  gate('波色跨行不串色(F-311)', waveFails.length===0, {fails:waveFails});
+}
 }
 
 /* 批次注头回挂：裸肖组 + 末尾「三连各20 / 5连各10」→ 每组各下一注，注头行剔除 */
