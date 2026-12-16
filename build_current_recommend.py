@@ -12,7 +12,9 @@
 
 产出: data/current-recommend.json（供 nine-zodiac.html 待开期推荐视图读取）
 """
-import json, os, re, glob, copy
+import json, os, re, glob, copy, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from json_safe import load_json_safe, atomic_write_json
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PARENT = os.path.dirname(ROOT)
@@ -165,8 +167,7 @@ def pick_column(columns):
 
 
 def load_json(p):
-    with open(p, encoding="utf-8") as f:
-        return json.load(f)
+    return load_json_safe(p, default={})
 
 
 def load_known_site_keys():
@@ -300,7 +301,7 @@ def _snapshot_score(snap):
 
 
 def main():
-    ledger = load_json(LEDGER_PUB) if os.path.exists(LEDGER_PUB) else {"periods": {}}
+    ledger = load_json(LEDGER_PUB) or {"periods": {}}
     issues = [int(i) for i in ledger.get("periods", {}).keys() if str(i).isdigit()]
     max_issue = max(issues) if issues else 0
 
@@ -607,14 +608,13 @@ def main():
             "changeBaseline": prev_sp,
         }
 
-    with open(OUT, "w", encoding="utf-8") as f:
-        try:
-            from enrich_site_names import attach
-            for s in out.get("sites", []):
-                attach(s)
-        except Exception:
-            pass
-        json.dump(out, f, ensure_ascii=False, indent=2)
+    try:
+        from enrich_site_names import attach
+        for s in out.get("sites", []):
+            attach(s)
+    except Exception:
+        pass
+    atomic_write_json(OUT, out)
     n = sum(1 for s in out["sites"] if s["status"] == "有九肖")
     es = out.get("extraSites", {})
     print(f"current-recommend.json: status={out['status']} period={out['period']} "

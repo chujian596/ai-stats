@@ -16,8 +16,10 @@
 产出：data/pingte-ledger.json / wave-ledger.json / tail-ledger.json / head-ledger.json
 样本不足只记录不定论；质检只做一致性核对，不改成绩。
 """
-import json, glob, os, re, datetime
+import json, glob, os, re, datetime, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from json_safe import load_json_safe, atomic_write_json
 
 ROOT = Path(__file__).resolve().parent
 PARENT = ROOT.parent
@@ -69,7 +71,7 @@ def deadline_for(issue):
 
 
 def load(p):
-    return json.loads(Path(p).read_text(encoding='utf-8'))
+    return load_json_safe(p, default={})
 
 
 # ---- 开奖源 ----
@@ -347,8 +349,8 @@ for f in glob.glob(os.path.join(SNAP, 'snapshot-*.json')):
 for dim, fn in out_files.items():
     ledgers[dim]['updated_at'] = latest_at
     ledgers[dim]['rule'] = rules[dim]
-    (ROOT / 'data' / fn).write_text(
-        json.dumps(ledgers[dim], ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    atomic_write_json(str(ROOT / 'data' / fn), ledgers[dim],
+                      indent=2, separators=(',', ':'))
     ps = ledgers[dim]['periods']
     line = []
     for i in sorted(ps, key=int)[-4:]:

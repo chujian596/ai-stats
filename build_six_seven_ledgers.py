@@ -17,6 +17,8 @@
 """
 import json, os, sys, glob, re, datetime
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from json_safe import load_json_safe, atomic_write_json
 
 ROOT = Path(__file__).resolve().parent
 PARENT = ROOT.parent
@@ -129,7 +131,7 @@ def pick_column(columns, n):
 
 
 def load_snapshot(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return load_json_safe(path, default={})
 
 
 def snapshot_pick(snap, n):
@@ -274,8 +276,7 @@ def main():
 
     for dim, fn in FILES.items():
         ledgers[dim]["updated_at"] = latest_at
-        (ROOT / "data" / fn).write_text(
-            json.dumps(ledgers[dim], ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(str(ROOT / "data" / fn), ledgers[dim], indent=2)
         ps = ledgers[dim]["periods"]
         def _cnt(i):
             st = ps[i].get('stations')

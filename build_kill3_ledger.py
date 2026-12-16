@@ -8,8 +8,10 @@
 口径：命中＝当期特肖不在该站所杀 3 肖内。
 质检留底：每站留存网站原始文本 raw；早/晚两份快照肖组不一致标 changed 并存 lateZodiacs。
 """
-import json, glob, os, datetime
+import json, glob, os, datetime, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from json_safe import load_json_safe, atomic_write_json
 
 ROOT = Path(__file__).resolve().parent
 PARENT = ROOT.parent
@@ -56,7 +58,7 @@ def zchars(v):
 
 
 def load(p):
-    return json.loads(Path(p).read_text(encoding='utf-8'))
+    return load_json_safe(p, default={})
 
 
 # ---- 开奖：期号 -> (特码, 特肖) ----
@@ -318,8 +320,8 @@ out = {
     'profiles': _profiles(out_periods),
     'profile_rule': '档位仅为观察标记，不参与中/错判定。取最近20个有记录的期：S=准确率≥90%且最长连错≤1；A=≥80%且连错≤2；B=≥65%；C=≥55%；D=<55%；样本<8期记OBS(观察)，<15期标样本偏小。个性错(同期≥75%的站都对而它错)累计≥3次自动降一档。',
 }
-(ROOT / 'data' / 'kill3-ledger.json').write_text(
-    json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+atomic_write_json(str(ROOT / 'data' / 'kill3-ledger.json'), out,
+                  indent=2, separators=(',', ':'))
 
 for iss in sorted(out_periods, key=int)[-4:]:
     p = out_periods[iss]

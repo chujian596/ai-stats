@@ -18,6 +18,8 @@
 """
 import json, os, sys, glob, datetime, re
 from collections import Counter
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from json_safe import load_json_safe, atomic_write_json
 
 BASE = "/home/user/Doubao/chats/36344898080638210"
 LEDGER = os.path.join(BASE, "max-zodiac-ledger.json")
@@ -223,19 +225,15 @@ def build_period(issue, hist):
 
 
 def load_ledger():
-    if os.path.exists(LEDGER):
-        with open(LEDGER, encoding="utf-8") as f:
-            return json.load(f)
-    return {"updated_at": None, "rule": "每站只取本站九肖栏目(恰好9肖,排除杀/平特/图片/非九肖栏),保留原排序;多九肖栏优先纯9肖中特", "periods": {}}
+    default = {"updated_at": None, "rule": "每站只取本站九肖栏目(恰好9肖,排除杀/平特/图片/非九肖栏),保留原排序;多九肖栏优先纯9肖中特", "periods": {}}
+    return load_json_safe(LEDGER, default=default)
 
 
 def save_ledger(lg):
     lg["updated_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    with open(LEDGER, "w", encoding="utf-8") as f:
-        json.dump(lg, f, ensure_ascii=False, indent=2)
+    atomic_write_json(LEDGER, lg)
     os.makedirs(os.path.dirname(LEDGER_PUB), exist_ok=True)
-    with open(LEDGER_PUB, "w", encoding="utf-8") as f:
-        json.dump(lg, f, ensure_ascii=False, indent=2)
+    atomic_write_json(LEDGER_PUB, lg)
 
 
 def derive_streaks(lg):
