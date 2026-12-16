@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.20</title>
+<title>录单 · v61.21</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1190,7 +1190,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.20';
+var APP_VER = 'v61.21';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -8772,6 +8772,9 @@ function mergeComboStandaloneLines(text){
     l = l.replace(/3\s*中\s*3/g, '三中三').replace(/2\s*中\s*2/g, '二中二').replace(/3\s*中\s*2/g, '三中二');
     // 马特数字各20（马的号码各20）→ 马各20
     l = l.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])\s*特\s*(?:数字|号码|号|码)\s*(?=各|每)/g, '$1');
+    // F-315 A：口语"数字/号码/码"=号码。虎数字各20 / 虎号码各20 / 虎码各20 / 虎各数字20 → 虎各20
+    l = l.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])\s*(?:数字|号码|码)\s*各/g, '$1各');
+    l = l.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])\s*各\s*(?:数字|号码|码)(?=\s*[0-9零〇一二两三四五六七八九十百千万])/g, '$1各');
     return l;
   });
   var isPlayOnly = function(s){
@@ -8815,8 +8818,8 @@ function inheritZodTitleLines(text){
   for(var i=0;i<lines.length;i++){
     var s = lines[i];
     if(!s){ out.push(''); continue; }
-    var tm = s.match(/^(连肖|平特)\s*[:：]?\s*$/);
-    if(tm){ pending = tm[1]; continue; }
+    var tm = s.match(/^((?:[二三四2-4]?)连肖|平特)\s*[:：]?\s*$/);
+    if(tm){ pending = tm[1].indexOf('连肖') >= 0 ? '连肖' : '平特'; continue; }
     if(pending){
       var hasProd = new RegExp(PROD).test(s);
       if(!hasProd && new RegExp(Z).test(s)){
@@ -8843,29 +8846,50 @@ function moveTrailingPlayToFront(text){
 // F-314 P5：同一行逗号并列，次注没写玩法词时承前一注的连肖/平特。
 function carryPlayAcrossClauses(text){
   var Z = '[马蛇龙兔虎牛鼠猪狗鸡猴羊]';
-  var PROD = '红波|蓝波|绿波|单数|双数|大数|小数|二中二|三中二|三中三|合数|特肖';
+  var STOP = '红波|蓝波|绿波|单数|双数|大数|小数|二中二|三中二|三中三|合数|特肖';
   var lines = String(text||'').split('\n');
+  // F-315 F/L：lastPlay 跨行走，次行裸肖也承前一注连肖/平特；遇到波色/组合/特肖等明确玩法则清空承前
+  var lastPlay = '';
   var out = lines.map(function(line){
     var prot = [];
     var l = line.replace(/(二中二|三中三|三中二):(\d{2}(?:,\d{2})+)/g, function(m){
       prot.push(m); return '『C'+(prot.length-1)+'』';
     });
     var parts = l.split(/[，、]/).map(function(s){ return s.trim(); }).filter(Boolean);
-    if(parts.length < 2) return line;
-    var lastPlay = '';
-    var rebuilt = parts.map(function(p){
+    // F-315：承前连肖时，同组生肖先累积成一串（龙，狗，兔各20 → 连肖龙狗兔20），金额在末一注统一挂出
+    var rebuilt = [], bufZod = '';
+    var flushBuf = function(){ if(bufZod){ rebuilt.push(lastPlay + bufZod); bufZod=''; } };
+    parts.forEach(function(p){
       var pm = p.match(/(平特|连肖)/);
-      if(pm){ lastPlay = pm[1]; return p; }
-      if(lastPlay && new RegExp(Z).test(p) && !new RegExp(PROD).test(p)){
-        return lastPlay + p;
-      }
-      return p;
+      if(pm){ flushBuf(); lastPlay = pm[1]; rebuilt.push(p); return; }
+      if(new RegExp(STOP).test(p)){ flushBuf(); lastPlay = ''; rebuilt.push(p); return; }
+      if(lastPlay && new RegExp(Z).test(p)){
+        if(lastPlay === '连肖'){
+          var zod = p.replace(/[^马蛇龙兔虎牛鼠猪狗鸡猴羊]/g, '');
+          var amt = p.match(/[0-9]+(?:\.[0-9]+)?/);
+          bufZod += zod;
+          if(amt){ rebuilt.push(lastPlay + bufZod + amt[0]); bufZod=''; }
+        } else {
+          rebuilt.push(lastPlay + p);
+        }
+      } else { flushBuf(); rebuilt.push(p); }
     });
+    flushBuf();
     var res = rebuilt.join('，');
     res = res.replace(/『C(\d+)』/g, function(m, i){ return prot[+i]; });
     return res;
   });
   return out.join('\n');
+}
+// F-315：连肖文本归一（预处理前置 + parseLine 兜底共用）：清连数后噪声、连数省"肖"、生肖间逗号连成一串、去行尾残留分隔符
+function normalizeLianxiaoText(text){
+  var Z = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
+  text = String(text||'').replace(/([二三四2-4]连)\s*[＇'`，,、]+\s*/g, '$1');
+  text = text.replace(new RegExp('([二三四2-4])\\s*连(?!肖)(?=\\s*['+Z+'])','g'), '$1连肖');
+  text = text.replace(new RegExp('((?:[二三四2-4]连肖|连肖))\\s*(['+Z+'](?:[ \\t　，,、＇\'`」]+['+Z+'])+)','g'),
+    function(m,h,zs){ return h + zs.replace(/[，,、＇\'`」 \t　]/g,''); });
+  text = text.replace(/[，,、＇'`」\s]+$/gm,'');
+  return text;
 }
 function normalizeComboLine(line){
   line = String(line || '');
@@ -8969,7 +8993,15 @@ function parseLine(text){
   // 生肖/连肖/特肖/平特中间的空格先合并，避免「连肖龙 虎 兔」被当成「连肖龙」
   const _zchars = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
   text = text.replace(new RegExp('(['+_zchars+'])\\s+(?=['+_zchars+'])', 'g'), '$1');
+  // F-315 A：口语"数字/号码/码"=号码。虎数字各20 / 虎号码各20 / 虎码各20 / 虎各数字20 → 虎各20
+  text = text.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])\s*(?:数字|号码|码)\s*各/g, '$1各');
+  text = text.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])\s*各\s*(?:数字|号码|码)(?=\s*[0-9零〇一二两三四五六七八九十百千万])/g, '$1各');
   text = text.replace(/连\s*肖\s*/g, '连肖');
+  // F-315 H/G/行尾：连数省肖、生肖逗号合并、去行尾残留分隔符
+  text = normalizeLianxiaoText(text);
+  // F-315 B：波色金额语序理顺：绿波40各数 / 40绿波各数 → 绿波各数40
+  text = text.replace(/(红波|蓝波|绿波)\s*([0-9]+(?:\.[0-9]+)?|[零〇一二两三四五六七八九十百千万]+)\s*各?(?:数|号|码)?/g, '$1各数$2');
+  text = text.replace(/([0-9]+(?:\.[0-9]+)?|[零〇一二两三四五六七八九十百千万]+)\s*(红波|蓝波|绿波)\s*各?(?:数|号|码)?/g, '$2各数$1');
   // F-314 P7：玩法词后的冒号清理（连肖:马龙兔100 / 平特:马100），避免冒号把玩法和生肖断开进裸肖歧义
   text = text.replace(/(连肖|平特)\s*[:：]\s*/g, '$1');
   text = text.replace(new RegExp('平\\s*特\\s*(?=['+_zchars+'])', 'g'), '平特');
@@ -9064,14 +9096,22 @@ function parseLine(text){
       return { codes: [String(_pa).padStart(2,'0')], price: _pb, isPer: true };
     }
   }
+  // F-315 C：点号号-金额一位数：45.5 → 45 号 5 元
+  var pairDot = text.match(/^(\d{1,2})\.(\d+(?:\.\d+)?)\s*(?:元|米|块|钱|圆)?\s*$/);
+  if(pairDot){
+    var _da = parseInt(pairDot[1],10), _db = parseFloat(pairDot[2]);
+    if(_da >= 1 && _da <= 49 && _db > 0){
+      return { codes: [String(_da).padStart(2,'0')], price: _db, isPer: true };
+    }
+  }
   // 快速通道：整行就是"一串号码 + 各/个 + 金额"，直接认，不走后面容易出错的转换
   // 例：24-48-31-14-38各200 → [24,48,31,14,38] 各200
   // 分隔符：兼容英文减号 -、中文长横 – — ―、全横 － 等各种输入法横杠
-  var SEP = '[\\s\\-\\u2010-\\u2015\\uFF0D、.。+·]+';
-  var fast = text.match(new RegExp('^((?:\\d{1,2}' + SEP + ')+\\d{1,2})\\s*(?:各(?:数|号|个|件|样|款|肖|组|注|码|只)?|每(?:组|个|号|肖|注|码|只)?|个)\\s*([0-9]+(?:\\.[0-9]+)?)\\s*$'));
+  var SEP = '[\\s\\-\\u2010-\\u2015\\uFF0D、.。+·:：]+';
+  var SEP0 = '[\\s\\-\\u2010-\\u2015\\uFF0D、.。+·:：]*';
+  var fast = text.match(new RegExp('^((?:\\d{1,2}' + SEP + ')+\\d{1,2})' + SEP0 + '\\s*(?:各(?:数|号|个|件|样|款|肖|组|注|码|只)?|每(?:组|个|号|肖|注|码|只)?|个)\\s*([0-9]+(?:\\.[0-9]+)?)\\s*$'));
   if(fast){
-    var fnums = fast[1].split(new RegExp(SEP)).filter(Boolean).map(function(n){ return n.padStart(2,'0'); });
-    if(fnums.length >= 1) return { codes: fnums, price: parseFloat(fast[2]), isPer: true };
+    var fnums = Array.from(new Set(fast[1].split(new RegExp(SEP)).filter(Boolean).map(function(n){ return n.padStart(2,'0'); })));    if(fnums.length >= 1) return { codes: fnums, price: parseFloat(fast[2]), isPer: true };
   }
   // 先把常见中文金额转成阿拉伯数字
   text = text.replace(/一百/g,'100').replace(/两百/g,'200').replace(/三百/g,'300');
@@ -9202,6 +9242,8 @@ function parseLine(text){
   codeText = codeText.replace(/特肖?([马蛇龙兔虎牛鼠猪狗鸡猴羊]+)/g, (m, zs) => {
     return zs.split('').map(c => c + '数').join('');
   });
+  // F-315 D：特肖后缀：鼠特200 → 鼠数200（同前缀"特鼠"，展开该肖全部号码）；平特已在上文保护，不撞
+  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])特(?!肖)(?=\s*[0-9]|\s*$)/g, '$1数');
   // 1.5 "虎平"→"平特虎"（生肖+平，如虎平1000）
   // 多肖写法「牛虎平各100」= 平特牛、平特虎 各100：先把「生肖们+平」并成「平特牛虎」，
   // 否则只有最后一个生肖被认成平特，前面的生肖会被展开成号码（500 元变 5 项）。
@@ -9341,8 +9383,8 @@ function parseLine(text){
   // 纯号码之间的横杠改空格（特号连写：09-19-29-39-49 → 09 19 29 39 49，链式横杠也要全转）
   codeText = codeText.replace(/(\d)\s*-\s*(?=\d)/g, '$1 ');
   // 号码组后面写"各<金额>"：09 19 29 39 49 各40 → 09 40 19 40 ...（生肖"马龙兔各50"前无数字，不受影响）
-  codeText = codeText.replace(/((?:\d{1,2}[\s、.。;；-]+)+\d{1,2})\s*各(\d+(?:\.\d+)?)/g, function(_, group, amt){
-    var nums = group.split(/[\s、.。;；-]+/).filter(Boolean);
+  codeText = codeText.replace(/((?:\d{1,2}[\s、.。;；\-:：]+)+\d{1,2})[\s、.。;；\-:：]?\s*各(\d+(?:\.\d+)?)/g, function(_, group, amt){
+    var nums = Array.from(new Set(group.split(/[\s、.。;；\-:：]+/).filter(Boolean)));
     return nums.map(function(n){ return n.padStart(2,'0') + ' ' + amt; }).join(' ');
   });
   // 整行都是生肖（如"兔、龙、鸡"）→ 视为买这些肖的全部号码（特号全肖）
@@ -10943,6 +10985,8 @@ function doSave(overrideText){
   let text = _isOverride ? String(overrideText) : document.getElementById('input').value;
   // 混搭/多类：分号先拆行；同一行不同玩法前缀前也拆行，避免组合词互相吞并
   text = text.replace(/[；;]/g, '\n');
+  // F-315 K：括号加注（8：44各200）拆成独立行解析，避免括号导致整行/整批阻断
+  text = text.replace(/[（(]([^（）()]*)[）)]/g, '\n$1\n');
   // F-314 P6：英文逗号当注分隔（100,连肖… / 100,马龙…）；组合码「产品:号码,号码」先保护，号码逗号不动。
   (function(){
     var _cp = [];
@@ -10973,12 +11017,15 @@ function doSave(overrideText){
   // 「每肖」明确是每生肖；「每」单写等同于「各」，走歧义确认
   text = text.replace(/每肖/g, '各肖').replace(/每位/g, '每个').replace(/每(?=\s*[0-9])/g, '各');
   // 中文金额先转，避免「各一百」在歧义检测前漏掉
-  text = text.replace(/一百/g,'100').replace(/两百/g,'200').replace(/三百/g,'300').replace(/壹佰/g,'100').replace(/贰佰/g,'200');
+  text = text.replace(/一百二十/g,'120').replace(/一百/g,'100').replace(/两百/g,'200').replace(/三百/g,'300').replace(/壹佰/g,'100').replace(/贰佰/g,'200');
+  text = text.replace(/二十/g,'20').replace(/三十/g,'30').replace(/四十/g,'40').replace(/五十/g,'50').replace(/六十/g,'60').replace(/七十/g,'70').replace(/八十/g,'80').replace(/九十/g,'90');
   // 尾数/头数语序统一：头0 100 / 尾0 100 → 0头100 / 0尾100（必须在分行前做）
   text = text.replace(/^(?:特)?\s*(头|尾)\s*(\d)\s+([0-9]+(?:\.[0-9]+)?)\s*$/gm, function(m, k, d, amt){
     var max = k === '尾' ? 9 : 4;
     return parseFloat(amt) > max ? d + k + amt : m;
   });
+  // F-315：连肖生肖逗号/撇号先连成一串，避免后面分句把同一注的生肖拆成多注
+  try { text = normalizeLianxiaoText(text); } catch(e){}
   // 组合玩法先统一成标准冒号格式，避免号码里的逗号在后面对被当成分行/分号
   text = text.split('\n').map(normalizeComboLine).join('\n');
   // 玩法单写一行 / 「X各组10」单写一行：并到号码行，避免整行被丢掉
@@ -11440,7 +11487,10 @@ function doSave(overrideText){
   // 预扫描：从所有行里找一个默认价格（各组XX格式）
   let defaultPrice = null;
   for(const ln of mergedLines){
-    const mDef = ln.match(/各(?:组|数|号|个|肖)?\s*([0-9]+(?:\.[0-9]+)?)/);
+    let mDef = ln.match(/各(?:组|数|号|个|肖)?\s*([0-9]+(?:\.[0-9]+)?)/);
+    if(!mDef && /(连肖|平特|特肖|红波|蓝波|绿波|单数|双数|大数|小数)/.test(ln)){
+      mDef = ln.match(/([0-9]+(?:\.[0-9]+)?)\s*$/);
+    }
     if(mDef){ defaultPrice = parseFloat(mDef[1]); break; }
   }
   // 多行组合：前面几行纯号码组合，最后一行"三中三各组20"给类型和每组金额
