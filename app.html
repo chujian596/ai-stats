@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.22</title>
+<title>录单 · v61.23</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.22';
+var APP_VER = 'v61.23';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -10194,6 +10194,48 @@ function _dupNorm(s){
     .toLowerCase();
 }
 
+function _numV(v){ return Number(v)||0; }
+/* 存量只读复核：金额闭合 / 逐注金额 / 码金额覆盖翻倍 / 号码越界 / 组合号个数。不改订单。 */
+function _auditOrderLines(list){
+  var issues=[];
+  (list||[]).forEach(function(o, idx){
+    if(!o) return;
+    var tag='#'+(idx+1)+' '+(o.customer||'散客');
+    var amt=_numV(o.amount), lines=o.lines||[], ca=o.codeAmts||{};
+    if(!(amt>0)) issues.push({o:tag,type:'金额非正',got:amt});
+    var lineSum=0; lines.forEach(function(l){ lineSum+=_numV(l.a); });
+    var caSum=0; Object.keys(ca).forEach(function(k){ caSum+=_numV(ca[k]); });
+    if(Math.abs(lineSum-amt)>0.02) issues.push({o:tag,type:'明细合计≠订单金额',lineSum:Math.round(lineSum*100)/100,amt:amt});
+    if(Math.abs(caSum-amt)>0.02) issues.push({o:tag,type:'码金额合计≠订单金额',caSum:Math.round(caSum*100)/100,amt:amt});
+    var expCA={};
+    lines.forEach(function(l, li){
+      if(!l||!l.r) return;
+      var pr=null, err='';
+      try{ pr=parseLine(l.r); }catch(e){ err=e.message||String(e); }
+      if(err){ issues.push({o:tag,line:li+1,type:'落账行无法重解析',raw:l.r,err:err}); return; }
+      var codes=pr.codes||[], qty=codes.length;
+      var unit=pr.isPer?pr.price:(pr.price/(qty||1));
+      var expA=qty*unit;
+      if(Math.abs(_numV(l.a)-expA)>0.02) issues.push({o:tag,line:li+1,type:'逐注金额不符',got:_numV(l.a),exp:Math.round(expA*100)/100,raw:l.r});
+      codes.forEach(function(c){
+        if(/^\d{2}$/.test(c)){ var n=+c; if(n<1||n>49) issues.push({o:tag,line:li+1,type:'号码越界',code:c}); }
+        var parts=String(c).split(':');
+        if(parts.length>1){
+          var prod=parts[0], nums=parts.slice(1);
+          if(prod==='三中三'&&nums.length!==3) issues.push({o:tag,line:li+1,type:'三中三组号个数错',code:c});
+          if(prod==='二中二'&&nums.length!==2) issues.push({o:tag,line:li+1,type:'二中二组号个数错',code:c});
+          nums.forEach(function(n){ var v=+n; if(v<1||v>49) issues.push({o:tag,line:li+1,type:'组合号越界',code:c}); });
+        }
+        expCA[c]=(expCA[c]||0)+unit;
+      });
+    });
+    Object.keys(expCA).forEach(function(c){
+      var got=_numV(ca[c]);
+      if(Math.abs(got-expCA[c])>0.02) issues.push({o:tag,type:'码金额不符(覆盖/翻倍)',code:c,got:got,exp:Math.round(expCA[c]*100)/100});
+    });
+  });
+  return issues;
+}
 function auditOrderPools(){
   var raw = [];
   try { raw = (orders || []).concat(typeof hkOrders !== 'undefined' ? (hkOrders || []) : []); } catch(e){}
@@ -10206,7 +10248,9 @@ function auditOrderPools(){
   });
   try { (hkOrders || []).forEach(function(o){ if(o && !o.hk) nonHkInHK++; }); } catch(e){}
   var dupIds = Object.keys(dups);
-  return { raw: raw.length, active: activeOrders().length, duplicateIds: dupIds.slice(0, 20), duplicateCount: dupIds.length, noId: noId, emptyCodes: emptyCodes, hkInMain: hkInMain, nonHkInHK: nonHkInHK };
+  var lineIssues=[];
+  try{ lineIssues=_auditOrderLines(raw); }catch(e){ lineIssues=[{type:'复核异常',err:e.message||String(e)}]; }
+  return { raw: raw.length, active: activeOrders().length, duplicateIds: dupIds.slice(0, 20), duplicateCount: dupIds.length, noId: noId, emptyCodes: emptyCodes, hkInMain: hkInMain, nonHkInHK: nonHkInHK, lineIssueCount: lineIssues.length, lineIssues: lineIssues.slice(0, 50) };
 }
 
 function _orderTs(o){

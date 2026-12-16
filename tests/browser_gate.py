@@ -173,6 +173,28 @@ def main():
             if not at or at.get("err") or at["pass"] != at["tested"] or at["fail"] != 0:
                 errors.append("attribution: %s" % json.dumps(at, ensure_ascii=False))
 
+            fresh()
+            page.evaluate(
+                """() => {
+                window.__auditRecheckQA=null;
+                fetch('/tests/audit_recheck.js?t='+Date.now()).then(r=>r.text()).then(t=>{
+                    try{eval(t)}catch(e){window.__auditRecheckQA={err:String(e)}}
+                });
+                return true;
+            }"""
+            )
+            page.wait_for_function("window.__auditRecheckQA !== null", timeout=120000)
+            ar2 = page.evaluate(
+                """() => window.__auditRecheckQA ? {
+                tested:window.__auditRecheckQA.tested,pass:window.__auditRecheckQA.pass,
+                fail:window.__auditRecheckQA.fail,fails:window.__auditRecheckQA.fails,
+                err:window.__auditRecheckQA.err||''
+            } : null"""
+            )
+            checks["audit_recheck"] = ar2
+            if not ar2 or ar2.get("err") or ar2["pass"] != ar2["tested"] or ar2["fail"] != 0:
+                errors.append("audit_recheck: %s" % json.dumps(ar2, ensure_ascii=False))
+
             # 开奖按钮不能卡死：本期已结算 / 服务器给旧期，都必须把按钮解锁
             fresh()
             drawbtn = page.evaluate(
@@ -223,15 +245,17 @@ def main():
         checks["settle_mixed"]["total"] + checks["choice_settle"]["tested"] +
         checks["order_amount"]["tested"] +
         a["total"] + checks["attribution"]["tested"] +
+        checks["audit_recheck"]["tested"] +
         checks["draw_button"]["tested"]
     )
-    print("\n浏览器门禁通过：QA %d/%d、词库 %d/%d、混搭 %d/%d、选择对账 %d/%d、录入金额 %d/%d、归属/号码表 %d/%d、归档/日志/诊断 %d/%d、开奖按钮 %d/%d，共 %d/%d" % (
+    print("\n浏览器门禁通过：QA %d/%d、词库 %d/%d、混搭 %d/%d、选择对账 %d/%d、录入金额 %d/%d、归属/号码表 %d/%d、存量复核器 %d/%d、归档/日志/诊断 %d/%d、开奖按钮 %d/%d，共 %d/%d" % (
         checks["qa_sim"]["pass"], checks["qa_sim"]["total"],
         checks["lexicon"]["pass"], checks["lexicon"]["total"],
         checks["settle_mixed"]["pass"], checks["settle_mixed"]["total"],
         checks["choice_settle"]["pass"], checks["choice_settle"]["tested"],
         checks["order_amount"]["pass"], checks["order_amount"]["tested"],
         checks["attribution"]["pass"], checks["attribution"]["tested"],
+        checks["audit_recheck"]["pass"], checks["audit_recheck"]["tested"],
         a["pass"], a["total"],
         checks["draw_button"]["pass"], checks["draw_button"]["tested"],
         total, total
