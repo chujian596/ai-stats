@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.25';
+var APP_VER = 'v61.26';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -1957,6 +1957,13 @@ function autoPayout(){
         if(hitZodiacSet[z]){
           mult = code === '平特马' ? 1.8 : payMultSingle;
         }
+      }
+      else if(code.indexOf('平尾') === 0){
+        // 平尾：7 号（6 平码+特码）任一尾号命中即中；0 尾 1 倍，其余 0.8 倍（含本金）
+        var _tail = parseInt(code.replace('平尾',''), 10);
+        var _tailHit = Number(specialNum) % 10 === _tail;
+        if(!_tailHit){ _tailHit = regularNums.some(function(n){ return Number(n) % 10 === _tail; }); }
+        if(_tailHit) mult = _tail === 0 ? 1 : 0.8;
       }
       else if(code.indexOf('二中二:') === 0 || code.indexOf('三中三:') === 0 || code.indexOf('三中二:') === 0){
         var all7 = new Set(regularNums);
@@ -9029,6 +9036,7 @@ function _isMixedAggregate(line){
   return nums.length > 0;
 }
 function parseLine(text){
+  var _ptTail = null;
   text = String(text).trim().replace(/[\s,，、;；.。]+$/,'');
   // 只写「号码.金额」：48.100 → 48 100（小数点当分隔符，金额需 ≥10 才认，避免 0.5 之类）
   (function(){
@@ -9054,6 +9062,19 @@ function parseLine(text){
   text = text.replace(new RegExp('特[ \\t　]+(?=['+_zchars+'])', 'g'), '特');
   // 每数各100 / 每号各100 / 每组各100 → 各100；口语「每数100」也按每号处理
   text = text.replace(/每\s*(?:数|号|个|码|注|组|只)\s*各?/g, '各');
+  // 平尾（平特尾）：买平特号码尾号，7 号（6 平码+特码）任一尾即中，不展开号码、不按码数算
+  // 写法：平尾1尾100 / 平特1尾100 / 平尾1/100 / 平特尾1.2.3各100 / 平尾1.2.3各100
+  (function(){
+    var pt = text.match(/^(平特尾|平尾|平特)\s*([0-9](?:\s*[.、,，·\-~～至到]\s*[0-9])*)\s*\/?\s*尾?\s*(?:各|每)?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:元|米|块|钱|圆)?$/);
+    if(!pt) return;
+    var tails = pt[2].split(/[.、,，/·\-~～至到\s]+/).filter(Boolean)
+      .map(function(x){ return parseInt(x,10); }).filter(function(x){ return x>=0 && x<=9; });
+    if(!tails.length) return;
+    var price = toPriceNum(pt[3]);
+    if(!(price > 0)) throw new Error('金额必须大于 0');
+    _ptTail = { codes: tails.map(function(t){ return '平尾'+t; }), price: price, isPer: true };
+  })();
+  if(_ptTail) return _ptTail;
   // 多尾/多头写法：尾1.2.3.4.5.6.7.8.9 / 头1.2.3.4、尾1-9 / 头1-4、空格分隔，可带各100
   // 统一先解析完整列表，再算金额；不完整/非法直接报错，绝不落半截
   function _htParse(kind, body){
@@ -9567,6 +9588,7 @@ function codeSalesForOrder(o, prod){
 function playTagOf(line){
   var t = String(line || '');
   var Z = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
+  if(/平尾|平特尾|平特\s*\d\s*尾/.test(t)) return '平尾';
   if(/二中二/.test(t)) return '二中二';
   if(/三中二/.test(t)) return '三中二';
   if(/三中三/.test(t)) return '三中三';
@@ -9601,6 +9623,10 @@ function stripPlayWord(tag, text){
   } else if(tag === '连肖'){
     x = x.replace(/^(二连|三连|四连|五连|[2-5]连)\s*/, '');
     x = x.replace(/连肖\s*/, '');
+    x = x.replace(/([\u4e00-\u9fa5])(\d)/, '$1 $2');
+  } else if(tag === '平尾'){
+    x = x.replace(/^(平特尾|平尾|平特)\s*/, '');
+    x = x.replace(/尾\s*/, ' ');
     x = x.replace(/([\u4e00-\u9fa5])(\d)/, '$1 $2');
   } else if(tag === '红波' || tag === '绿波' || tag === '蓝波'){
     x = x.replace(/^(红波|绿波|蓝波)\s*/, '');
@@ -12342,6 +12368,7 @@ try {
 
 // 命中明细行用的短称呼：平特→平、连肖→连、三中三:→二/三、22号→特22
 function _hitLabel(c){
+  if(c.indexOf('平尾') === 0) return '尾' + c.replace('平尾','');
   if(c.indexOf('平特') === 0) return '平' + c.replace('平特','');
   if(c.indexOf('连肖') === 0) return '连' + c.replace('连肖','');
   if(/^(二中二|三中二|三中三):/.test(c)) return '二/三 ' + c.split(':')[1];
@@ -12392,6 +12419,13 @@ function codeWinMult(code, draw){
     var pz = code.replace('平特','');
     var pset = _drawZodiacSet(draw);
     return pset[pz] ? (code === '平特马' ? 1.8 : payMultSingle) : 0;
+  }
+  if(code.indexOf('平尾') === 0){
+    // 平尾：7 号（6 平码+特码）任一尾号命中即中；0 尾 1 倍，其余 0.8 倍（含本金）
+    var _pt = parseInt(code.replace('平尾',''), 10);
+    var _pHit = Number(draw.specialNum) % 10 === _pt;
+    if(!_pHit){ _pHit = (draw.regularNums||[]).some(function(n){ return Number(n) % 10 === _pt; }); }
+    return _pHit ? (_pt === 0 ? 1 : 0.8) : 0;
   }
   if(code.indexOf('二中二:') === 0 || code.indexOf('三中三:') === 0 || code.indexOf('三中二:') === 0){
     var allNums = new Set(draw.regularNums || []);

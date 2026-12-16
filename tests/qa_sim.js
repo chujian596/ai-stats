@@ -608,12 +608,15 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
       lx2, lx3, lx4, lx2e:lxOddsOf(z1+z2), lx3e:lxOddsOf(z1+z2+z3), lx4e:lxOddsOf(z1+z2+z3+z4),
       lx5h:lxOddsOf('马鸡蛇虎狗'), lx5p:lxOddsOf('鸡蛇虎狗羊'),
       lx3ma:lxOddsOf('虎蛇马'), lx3no:lxOddsOf('龙虎兔'), lx2ma:lxOddsOf('龙马'), lx4ma:lxOddsOf('虎蛇马狗'),
-      pte:codeWinMult('平特'+z1,D), num:codeWinMult('07',D)
+      pte:codeWinMult('平特'+z1,D), num:codeWinMult('07',D),
+      pt7:codeWinMult('平尾7',D), pt2:codeWinMult('平尾2',D), pt0:codeWinMult('平尾0',D)
     };
+    const D2={regularNums:[11,22],specialNum:10};
+    _vals.ptZero=codeWinMult('平尾0',D2);
     const o={id:'QA-PAY',ts:'2026-11-19T10:00:00',customer:'派彩',codes:['三中二:01,02,49','连肖'+z1+z2+z3],amount:20,codeAmts:{}};
     o.codes.forEach(c=>o.codeAmts[c]=10);
     _detail=calcOrderWinDetail(o,D);
-    _ok=(_vals.two===60 && _vals.three===600 && _vals.mid2===20 && _vals.mid1===0 && Math.abs(_vals.lx2-_vals.lx2e)<0.01 && Math.abs(_vals.lx3-_vals.lx3e)<0.01 && Math.abs(_vals.lx4-_vals.lx4e)<0.01 && (_vals.lx5h===85 && _vals.lx5p===100) && _vals.lx3ma===8 && _vals.lx3no===10 && _vals.lx2ma===3.5 && _vals.lx4ma===27 && Math.abs(_detail.total-(200+10*_vals.lx3e))<0.01 && _vals.pte===1.8 && _vals.num===47);
+    _ok=(_vals.two===60 && _vals.three===600 && _vals.mid2===20 && _vals.mid1===0 && Math.abs(_vals.lx2-_vals.lx2e)<0.01 && Math.abs(_vals.lx3-_vals.lx3e)<0.01 && Math.abs(_vals.lx4-_vals.lx4e)<0.01 && (_vals.lx5h===85 && _vals.lx5p===100) && _vals.lx3ma===8 && _vals.lx3no===10 && _vals.lx2ma===3.5 && _vals.lx4ma===27 && Math.abs(_detail.total-(200+10*_vals.lx3e))<0.01 && _vals.pte===1.8 && _vals.num===47 && _vals.pt7===0.8 && _vals.pt2===0.8 && _vals.pt0===0 && _vals.ptZero===1);
     orders=[o]; lastDraw=D; saveOrders();
     const r=todayReconData(); _reconPay=r.payout;
     _reconOk=Math.abs(r.payout-_detail.total)<0.01;
