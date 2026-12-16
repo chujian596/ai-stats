@@ -1150,7 +1150,7 @@
     </div>
   </section>
 
-  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.34</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
+  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.35</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
 </div>
 
 <div class="modal hidden" id="rulesModal" aria-hidden="true">
@@ -1285,10 +1285,36 @@
       });
     });
   }
+  // 尾部碎片回收：文件合法 JSON 之后被追加了单站记录等额外数据时，
+  // 按字符串/转义感知配平，截出首个合法顶层对象再解析，避免整份台账被判空。
+  function recoverJson(text){
+    var t=(text||'').trim();
+    if(!t) throw new Error('空内容');
+    var p=t.search(/[\[{]/);
+    if(p<0) throw new Error('无 JSON 对象');
+    var depth=0, inStr=false, esc=false, i;
+    for(i=p;i<t.length;i++){
+      var c=t[i];
+      if(inStr){
+        if(esc){ esc=false; continue; }
+        if(c==='\\'){ esc=true; continue; }
+        if(c==='"') inStr=false;
+        continue;
+      }
+      if(c==='"'){ inStr=true; continue; }
+      if(c==='{'||c==='[') depth++;
+      else if(c==='}'||c===']'){ depth--; if(depth===0) break; }
+    }
+    var sub=t.slice(p,i+1);
+    return JSON.parse(sub);
+  }
   function fetchJson(u){
     return fetch(u+(u.indexOf('?')>=0?'&':'?')+'t='+Date.now(),{cache:'no-cache'}).then(function(r){
       if(!r.ok) throw new Error(u+' 读取失败 ('+r.status+')');
-      return r.json();
+      return r.text().then(function(t){
+        try { return JSON.parse(t); }
+        catch(e){ return recoverJson(t); }
+      });
     });
   }
   function keyOf(s){return s.siteId || ((s.system||'')+':'+(s.siteKey||''));}
@@ -1916,7 +1942,9 @@
     });
   }
   function entriesFor(kind,mode,light){
-    var L=kind==='nine'?S.nine:S.kill; if(!L) return [];
+    var L=kind==='nine'?S.nine:S.kill;
+    // 待开模式直接读 pend.sites，不被某份历史台账为空连带拦空；仅历史复盘才要求台账存在。
+    if(mode!=='pending' && !L) return [];
     var arr=[];
     if(mode==='pending'){
       (S.pend&&S.pend.sites||[]).forEach(function(s){

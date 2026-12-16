@@ -242,7 +242,18 @@
 
 <script>
 var LG=null, ALIAS={}, PEND=null, POS=null, KILL=null, curDim='nine';
-function fetchJson(u){return fetch(u,{cache:'no-cache'}).then(function(r){return r.json();});}
+function recoverJson(text){
+  var t=(text||'').trim(); if(!t) throw new Error('空内容');
+  var p=t.search(/[\[{]/); if(p<0) throw new Error('无 JSON 对象');
+  var depth=0,inStr=false,esc=false,i;
+  for(i=p;i<t.length;i++){ var c=t[i];
+    if(inStr){ if(esc){esc=false;continue;} if(c==='\\'){esc=true;continue;} if(c==='"')inStr=false; continue; }
+    if(c==='"'){inStr=true;continue;}
+    if(c==='{'||c==='[')depth++; else if(c==='}'||c===']'){depth--; if(depth===0)break;}
+  }
+  return JSON.parse(t.slice(p,i+1));
+}
+function fetchJson(u){return fetch(u,{cache:'no-cache'}).then(function(r){return r.text().then(function(t){try{return JSON.parse(t);}catch(e){return recoverJson(t);}});});}
 
 // ===== 站池档位：基线=core 100 站，全量=全部 194 站；作用于站点列表收窄 =====
 var TIERS=[

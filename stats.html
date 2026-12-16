@@ -470,13 +470,24 @@ function fmtTime(s){ return String(s||'').replace('T',' ').slice(0,16); }
 function seqTag(s){return (s && s.seq)?'<span class="seq-no">#'+esc(s.seq)+'</span>':'';}
 function num(n){ return Number(n||0); }
 
+function recoverJson(text){
+  var t=(text||'').trim(); if(!t) throw new Error('空内容');
+  var p=t.search(/[\[{]/); if(p<0) throw new Error('无 JSON 对象');
+  var depth=0,inStr=false,esc=false,i;
+  for(i=p;i<t.length;i++){ var c=t[i];
+    if(inStr){ if(esc){esc=false;continue;} if(c==='\\'){esc=true;continue;} if(c==='"')inStr=false; continue; }
+    if(c==='"'){inStr=true;continue;}
+    if(c==='{'||c==='[')depth++; else if(c==='}'||c===']'){depth--; if(depth===0)break;}
+  }
+  return JSON.parse(t.slice(p,i+1));
+}
 function fetchJson(path, timeout){
   var ms=timeout||9000;
   var ctl=(typeof AbortController!=='undefined')?new AbortController():null;
   var url=path+(path.indexOf('?')>=0?'&':'?')+'v='+Date.now();
   var p=fetch(url,{cache:'no-cache',signal:ctl?ctl.signal:undefined}).then(function(r){
     if(!r.ok) throw new Error('HTTP '+r.status);
-    return r.json();
+    return r.text().then(function(t){ try{return JSON.parse(t);}catch(e){return recoverJson(t);} });
   });
   var t=new Promise(function(_,rej){
     setTimeout(function(){ try{ if(ctl) ctl.abort(); }catch(e){}; rej(new Error('timeout')); }, ms);
