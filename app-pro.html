@@ -11056,6 +11056,8 @@ function doSave(overrideText){
   let text = _isOverride ? String(overrideText) : document.getElementById('input').value;
   // 混搭/多类：分号先拆行；同一行不同玩法前缀前也拆行，避免组合词互相吞并
   text = text.replace(/[；;]/g, '\n');
+  // F-315 K：括号加注（8：44各200）拆成独立行解析，避免括号导致整行/整批阻断
+  text = text.replace(/[（(]([^（）()]*)[）)]/g, '\n$1\n');
   // F-314 P6：英文逗号当注分隔（100,连肖… / 100,马龙…）；组合码「产品:号码,号码」先保护，号码逗号不动。
   (function(){
     var _cp = [];
@@ -11562,7 +11564,6 @@ function doSave(overrideText){
     }
     if(mDef){ defaultPrice = parseFloat(mDef[1]); break; }
   }
-  window.__defaultPrice = defaultPrice; window.__mergedLines = mergedLines.slice();
   // 多行组合：前面几行纯号码组合，最后一行"三中三各组20"给类型和每组金额
   let workLines = normalizeLianxiaoBlocks(normalizeComboBlocks(mergedLines));
   let comboProduct = null, comboPrice = null;
@@ -11730,11 +11731,10 @@ function doSave(overrideText){
       }
       // 优先用预扫描的默认价格
       if(defaultPrice !== null && /没找到价格/.test(e.message)){
-        window.__probe={line:line,msg:e.message,def:defaultPrice};
         try {
           const r = parseLine(line + ' 各' + defaultPrice);
           if(r){ parsed.push({ raw: line, codes: r.codes, price: defaultPrice, isPer: true }); return; }
-        } catch(e2){ window.__probe.e2=String(e2); }
+        } catch(e2){}
       }
       // 其次用上一行价格
       if(lastPrice !== null && /没找到价格/.test(e.message)){
