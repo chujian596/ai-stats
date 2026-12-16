@@ -8,7 +8,7 @@ function add(name, ok, detail){ results.push({name,status:ok?'PASS':'FAIL',detai
 function num(v){ return Number(v)||0; }
 
 function reset(){
-  try{ orders=[]; hkOrders=[]; shop='A'; window.__al=[]; window.__failedLines=[];
+  try{ orders=[]; hkOrders=[]; shop='A'; window.__al=[]; window.__failedLines=[]; window.__ambigAbort=false;
     document.querySelectorAll('.ai-ov').forEach(x=>x.remove()); }catch(e){}
   const cn=document.getElementById('customerName'); if(cn)cn.value='质检甲';
 }
@@ -44,12 +44,25 @@ await caseSave('单特号', '09各5', true, 5, 1);
 await caseSave('平特单肖', '平特猴500', true, 500, 1);
 await caseSave('连肖三肖', '鼠马兔连肖50', true, 50, 1);
 
-// 硬拦：缺号/多号组合、越界号、金额非正，必须整批不落账
+// 硬拦：缺号组合、越界号、金额非正，必须整批不落账
 await caseSave('三中三缺号(2号)', '三中三 10,22 各组5', false);
-await caseSave('二中二多号(3号)', '二中二 10,22,33 各10', false);
 await caseSave('越界号50', '50各5', false);
 await caseSave('越界号00', '00各5', false);
 await caseSave('金额为0', '09各0', false);
+
+// 复式：②a 别字复试归一 / ②b 末尾语序横杠 / ②c 裸金额按每组口径
+await caseSave('复式-别字复试', '复试三中三 10,22,19 各组5', true, 5, 1);
+await caseSave('复式-末尾语序横杠', '04-07-18-22-30三中三各组1', true, 10, 10);
+await caseSave('复式-裸金额每组', '三中三复式04 07 18 22 30 100', true, 1000, 10);
+await caseSave('二中二3号复式', '二中二 10,22,33 各10', true, 30, 3);
+
+// 混号拦截：非生肖聚合 + 独立特号写同一行必须整批拦下
+await caseSave('混号-单+特号', '单 09各20', false);
+await caseSave('混号-红波+特号', '红波 05各10', false);
+// 混号不误伤：纯聚合、单号、头尾、生肖混写（生肖混写降级复核，不硬退）
+await caseSave('不误伤-单数各20', '单数各20', true, 500, 25);
+await caseSave('不误伤-尾5各100', '尾5各100', true, 500, 5);
+await caseSave('不误伤-马09混写', '马 09各10', true, 60, 6);
 
 window.__preventQA={tested:results.length,pass:results.filter(r=>r.status==='PASS').length,fail:fails.length,fails:fails.slice(0,15),results};
 })();

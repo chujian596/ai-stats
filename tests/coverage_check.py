@@ -35,6 +35,7 @@ playTag=grab(r'function playTagOf\(', optional=True) or ''
 pretty=grab(r'function prettyRawLine\(', optional=True) or ''
 stripWord=grab(r'function stripPlayWord\(', optional=True) or ''
 tagDisp=grab(r'function tagDisplayText\(', optional=True) or ''
+mixedAgg=grab(r'function _isMixedAggregate\(', optional=True) or 'function _isMixedAggregate(){return false;}'
 escFn=grab(r'function esc\(', optional=True) or 'function esc(x){return String(x==null?"":x);}'
 lxZodVar = "var LX_ZOD = '[马蛇龙兔虎牛鼠猪狗鸡猴羊]';" if lxBlocks else ''
 hkLine=grab(r'function isHKLine\('); hkStrip=grab(r'function stripHKMark\(')
@@ -66,6 +67,8 @@ const NUM2ZODIAC_REV={'马':[1,13,25,37,49],'蛇':[2,14,26,38],'龙':[3,15,27,39
 const products = """ + prods + """;
 """ + norm + "\n" + comboInfo + "\n" + comboBlocks + "\n" + lxZodVar + "\n" + lxSuffix + "\n" + lxBare + "\n" + lxBlocks + "\n" + lxText + "\n" + mergeStandalone + "\n" + moveTrail + "\n" + carry + "\n" + inherit + """
 function logErr(){}
+function billBookDate(){return '';} function billToday(){return '';} function billSetBookDate(){} function billSaveArchive(){}
+function showParseFailDialog(){} function _copyText(t,ok,bad){ if(ok) ok(); } function diagEnabled(){ return false; }
 function toPriceNum(x){const n=parseFloat(x);if(!isNaN(n))return n;const cn={零:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};const m=String(x).match(/(十|[一二两三四五六七八九][千百十]?[一二两三四五六七八九]?十?[一二两三四五六七八九]?)/);if(!m)return 0;const t=m[1];let v=0,p=0;while(p<t.length){const c=t[p];if(cn[c]!==undefined){v+=cn[c];p++;}else if(c==='十'){v=(v||1)*10;p++;}else if(c==='百'){v*=100;p++;}else if(c==='千'){v*=1000;p++;}else p++;}return v||0;}
 """
 
@@ -191,7 +194,7 @@ CASES = [
 
 ]
 
-runner = pre + cnToNum + "\n" + parseLine + "\n" + attr + "\n" + hkLine + "\n" + hkStrip + "\n" + fix + "\n" + escFn + "\n" + playTag + "\n" + pretty + "\n" + stripWord + "\n" + "var tagWordMode='raw';\n" + tagDisp + "\n" + doSave + "\n" + """
+runner = pre + cnToNum + "\n" + parseLine + "\n" + attr + "\n" + hkLine + "\n" + hkStrip + "\n" + fix + "\n" + escFn + "\n" + playTag + "\n" + pretty + "\n" + stripWord + "\n" + "var tagWordMode='raw';\n" + tagDisp + "\n" + mixedAgg + "\n" + doSave + "\n" + """
 const CASES = """ + json.dumps(CASES, ensure_ascii=False) + """;
 let ok=0, needConfirm=0, fail=0;
 for(const [name, text, expAmt] of CASES){

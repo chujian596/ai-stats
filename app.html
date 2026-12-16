@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.24</title>
+<title>录单 · v61.25</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.24';
+var APP_VER = 'v61.25';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -8902,12 +8902,35 @@ function normalizeLianxiaoText(text){
 }
 function normalizeComboLine(line){
   line = String(line || '');
+  // ②a 别字「复试」＝「复式」，归一阶段先统一，避免单独调用归一时漏认
+  line = line.replace(/复\s*试/g, '复式');
   // 括号/等号写法：三中三[21-28-39]=各组20 → 三中三21-28-39各组20
   if(/(三中三|三中二|二中二)/.test(line) && /[\[\]【】=＝]/.test(line)){
     line = line.replace(/[\[\]【】]/g, ' ').replace(/[=＝]/g, ' ').replace(/\s+/g, ' ').trim();
   }
   var defs = [['二中二', 2], ['三中二', 3], ['三中三', 3]];
   var SEP = '[\\s,，、\\-\\u2010-\\u2015\\/]+';
+  // ②c 玩法在前 + 多号 + 裸金额（无各/组后缀）：先剥末尾金额再提号，号数 ≥ 基数+1 按复式每组口径归一；单组裸金额保留现有总额口径。
+  // 必须在下面「复式+号串」规则之前跑，否则裸金额 100 会被当号码拆成 10、0。
+  (function(){
+    var m = line.match(/^((?:香港|澳门|澳|港)\s*)?(二中二|三中二|三中三)\s*(?:复式?)?\s*(.+?)\s*([0-9]+(?:\.\d+)?)\s*$/);
+    if(!m) return;
+    var hk=m[1]||'', prod=m[2], body=m[3], amt=m[4];
+    var nums=(body.match(/\d{1,2}/g)||[]).filter(x=>{var n=+x;return n>=1&&n<=49;});
+    var need=prod==='二中二'?2:3;
+    if(nums.length < need+1) return;
+    line=hk+prod+'复式'+nums.join(' ')+' 各组'+amt;
+  })();
+  // ②b 号串在前、玩法在末尾 + 各组/各X：号数 ≥ 基数+1 挪成「玩法复式 + 号串 + 各组X」；号数刚好=基数按普通组合单
+  (function(){
+    var m = line.match(/^((?:香港|澳门|澳|港)\s*)?(\d{1,2}(?:[\s,，、.\-]+\d{1,2})+)\s*(二中二|三中二|三中三)\s*((?:各|每)?(?:组)?\s*[0-9]+(?:\.\d+)?)\s*$/);
+    if(!m) return;
+    var hk=m[1]||'', nums=(m[2].match(/\d{1,2}/g)||[]), prod=m[3];
+    var amt=m[4].replace(/^(各|每)?(组)?/, '');
+    var need=prod==='二中二'?2:3;
+    if(nums.length < need+1) return;
+    line=hk+prod+'复式'+nums.join(' ')+' 各组'+amt;
+  })();
   // 复式冒号写法：三中三复式:09,45,... / 复式三中三:09,45,...
   // 先把“复式”挪到产品名后面，并把冒号后的整串号码用空格分开，
   // 交给下面的复式展开逻辑；否则只会匹配前 3 个号码、把“复式:”留给 parseLine 报无法识别。
@@ -8991,6 +9014,19 @@ function normalizeComboBlocks(lines){
     i = members[members.length - 1];
   }
   return out;
+}
+// 混号检测：一行同时含非生肖聚合玩法（单双/大小/波色/合数）和独立特号 01–49。
+// 生肖、头尾、连肖、平特、组合/复式等合法复合玩法不算混号；金额先剥掉再提号，避免把金额误判成特号。
+// 注：生肖与独立特号混写（如「马 09各10」）本轮不硬退，留复核层标记，避免误杀客户混写习惯。
+function _isMixedAggregate(line){
+  var t = String(line || '').trim();
+  if(!t) return false;
+  if(/连肖|平特|平肖|特肖|二中二|三中三|三中二|复式/.test(t)) return false;
+  var agg = /单数|双数|单|双|大数|小数|大|小|红波|蓝波|绿波|合数/.test(t);
+  if(!agg) return false;
+  var t2 = t.replace(/(各|每)(?:数|号|码|组|个|注|只)?\s*[0-9]+(?:\.\d+)?/g, '');
+  var nums = (t2.match(/\d{1,2}/g) || []).map(Number).filter(function(n){ return n >= 1 && n <= 49; });
+  return nums.length > 0;
 }
 function parseLine(text){
   text = String(text).trim().replace(/[\s,，、;；.。]+$/,'');
@@ -11679,6 +11715,10 @@ function doSave(overrideText){
       }
       const r = parseLine(_isHK ? stripHKMark(line) : line);
       if(r){
+        // 混号：聚合玩法（生肖/单双/大小/波色/合数/头尾）与独立特号写在同一行，归属和金额不清，整批拦下，提示拆两行
+        if(_isMixedAggregate(line)){
+          throw new Error('这行混了两类玩法（聚合玩法 + 独立特号），请拆成两行录入，例如「单各20」「09各20」');
+        }
         // 裸复式没写「各」：金额是每组还是总共，必须先问清
         if(r.ambiguousCombo){
           const _ck = line + '|' + r.price + '|' + r.codes.length;

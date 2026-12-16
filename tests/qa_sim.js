@@ -718,8 +718,9 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
     return {seen, amt:o.amount, qty:o.qty, n:(o.codes||[]).length};
   }
   const per = runCombo(0), total = runCombo(1);
-  gate('裸复式·每组落单', per.amt===400 && per.qty===4 && per.n===4 && /4 组/.test(per.seen), per);
-  gate('裸复式·总共落单', total.amt===100 && total.qty===4 && total.n===4 && /4 组/.test(total.seen), total);
+  // 口径（甲·每组下注）：多号裸金额复式按每组落账，不再按总额摊；选择不再影响金额
+  gate('裸复式·每组落单', per.amt===400 && per.qty===4 && per.n===4, per);
+  gate('裸复式·不按总额摊', total.amt===400 && total.qty===4 && total.n===4, total);
 }
 
 /* 大额建议：收号清单不能超过阈值上限，收满金额要等于缺口 */
