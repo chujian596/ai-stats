@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.26</title>
+<title>录单 · v61.27</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.26';
+var APP_VER = 'v61.27';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9264,9 +9264,9 @@ function parseLine(text){
   if(mGe){
     isPer = true;
     price = toPriceNum(mGe[1]);
-    codeText = text.slice(0, mGe.index).trim();
+    codeText = text.slice(0, mGe.index).replace(/[\s:：/／]+$/, '').trim();
   } else {
-    const mTotal = text.match(new RegExp(numRe + unitRe + '\\s*$'));
+    const mTotal = text.match(new RegExp('[\\s:：/／]?' + numRe + unitRe + '\\s*$'));
     if(!mTotal) throw new Error('没找到价格');
     isPer = false;
     price = toPriceNum(mTotal[1]);
@@ -11847,11 +11847,15 @@ function doSave(overrideText){
         window.__ambigAbort = true;
           warnBatchNotSaved();
         myChoice('「'+zs+'」怎么录？', '没写平/特/连，这'+zs.length+'个生肖按哪种产品？点一下就存好。', ['特肖：买该肖全部特号','平特：买该肖平特','连肖：买这几个肖连肖','重新编辑'], function(pick){
-          if(pick===3){ window.__ambigAbort=false; return; }
+          window.__ambigAbort = false;
+          if(pick===3){ return; }
           var prefix = pick===0 ? '特' : (pick===1 ? '平特' : '连肖');
           var inp = document.getElementById('input');
-          inp.value = inp.value.replace(new RegExp('(^|[^特平连])('+zs+')'), '$1'+prefix+'$2');
-          window.__ambigAbort=false;
+          if(!inp){ return; }
+          var raw = inp.value;
+          var next = raw.replace(new RegExp('(^|[^特平连])('+zs+')'), '$1'+prefix+'$2');
+          if(next === raw){ next = prefix + raw; }  // 生肖被空格/顿号分隔、连写正则未命中时，整行补前缀兜底，避免改不动反复弹窗
+          inp.value = next;
           handleSave();
         });
         return;
@@ -16176,14 +16180,18 @@ function myChoice(title, msg, opts, cb){
   const ov = document.createElement('div');
   ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
   let btns = '';
-  opts.forEach((o,i)=>{ btns += '<button data-i="'+i+'" style="width:100%;padding:14px;border:none;border-top:1px solid #eee;background:#fff;font-size:16px;color:#333;font-weight:600">'+o+'</button>'; });
+  opts.forEach((o,i)=>{ btns += '<button type="button" data-i="'+i+'" style="width:100%;padding:14px;border:none;border-top:1px solid #eee;background:#fff;font-size:16px;color:#333;font-weight:600">'+o+'</button>'; });
   ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:320px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
     + '<div style="padding:20px 20px 8px;font-size:16px;font-weight:700;text-align:center;color:#333">'+title+'</div>'
     + '<div style="padding:0 20px 16px;font-size:14px;text-align:center;color:#666;line-height:1.6">'+msg+'</div>'
     + btns + '</div>';
   document.body.appendChild(ov);
-  ov.querySelectorAll('button').forEach(b=>{
-    b.onclick = () => { ov.remove(); cb(parseInt(b.dataset.i)); };
+  // 索引用闭包捕获，不依赖 dataset（部分旧 WebView 不支持，会导致点击抛错、弹框不复位）
+  ov.querySelectorAll('button').forEach(function(b, i){
+    b.onclick = function(){
+      ov.remove();
+      try{ cb(i); }catch(e){ try{ window.__ambigAbort = false; }catch(_){} }
+    };
   });
 }
 
