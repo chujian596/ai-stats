@@ -195,6 +195,28 @@ def main():
             if not ar2 or ar2.get("err") or ar2["pass"] != ar2["tested"] or ar2["fail"] != 0:
                 errors.append("audit_recheck: %s" % json.dumps(ar2, ensure_ascii=False))
 
+            fresh()
+            page.evaluate(
+                """() => {
+                window.__preventQA=null;
+                fetch('/tests/prevent_qa.js?t='+Date.now()).then(r=>r.text()).then(t=>{
+                    try{eval(t)}catch(e){window.__preventQA={err:String(e)}}
+                });
+                return true;
+            }"""
+            )
+            page.wait_for_function("window.__preventQA !== null", timeout=120000)
+            pv = page.evaluate(
+                """() => window.__preventQA ? {
+                tested:window.__preventQA.tested,pass:window.__preventQA.pass,
+                fail:window.__preventQA.fail,fails:window.__preventQA.fails,
+                err:window.__preventQA.err||''
+            } : null"""
+            )
+            checks["prevent"] = pv
+            if not pv or pv.get("err") or pv["pass"] != pv["tested"] or pv["fail"] != 0:
+                errors.append("prevent: %s" % json.dumps(pv, ensure_ascii=False))
+
             # 开奖按钮不能卡死：本期已结算 / 服务器给旧期，都必须把按钮解锁
             fresh()
             drawbtn = page.evaluate(
@@ -246,9 +268,10 @@ def main():
         checks["order_amount"]["tested"] +
         a["total"] + checks["attribution"]["tested"] +
         checks["audit_recheck"]["tested"] +
+        checks["prevent"]["tested"] +
         checks["draw_button"]["tested"]
     )
-    print("\n浏览器门禁通过：QA %d/%d、词库 %d/%d、混搭 %d/%d、选择对账 %d/%d、录入金额 %d/%d、归属/号码表 %d/%d、存量复核器 %d/%d、归档/日志/诊断 %d/%d、开奖按钮 %d/%d，共 %d/%d" % (
+    print("\n浏览器门禁通过：QA %d/%d、词库 %d/%d、混搭 %d/%d、选择对账 %d/%d、录入金额 %d/%d、归属/号码表 %d/%d、存量复核器 %d/%d、预防校验 %d/%d、归档/日志/诊断 %d/%d、开奖按钮 %d/%d，共 %d/%d" % (
         checks["qa_sim"]["pass"], checks["qa_sim"]["total"],
         checks["lexicon"]["pass"], checks["lexicon"]["total"],
         checks["settle_mixed"]["pass"], checks["settle_mixed"]["total"],
@@ -256,6 +279,7 @@ def main():
         checks["order_amount"]["pass"], checks["order_amount"]["tested"],
         checks["attribution"]["pass"], checks["attribution"]["tested"],
         checks["audit_recheck"]["pass"], checks["audit_recheck"]["tested"],
+        checks["prevent"]["pass"], checks["prevent"]["tested"],
         a["pass"], a["total"],
         checks["draw_button"]["pass"], checks["draw_button"]["tested"],
         total, total
