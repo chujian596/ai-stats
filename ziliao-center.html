@@ -1153,7 +1153,7 @@
     </div>
   </section>
 
-  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.37</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
+  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.38</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
 </div>
 
 <div class="modal hidden" id="rulesModal" aria-hidden="true">
@@ -1382,7 +1382,7 @@
   function rankPosPct(bk, i){
     var rp=S.rankPos;
     if(!rp||!rp.boards||!rp.boards[bk]) return null;
-    var s=rp.boards[bk].tiers[S.rankTier].summary;
+    var s=rp.boards[bk].tiers[curTierKey()].summary;
     if(!s||!s.periods) return null;
     var cnt=(s.rankDist[i-1]||0);
     return Math.round(cnt/s.periods*1000)/10;
@@ -2891,6 +2891,7 @@
     var st={dim:cfg.dims[0].key, LG:null, mode:'pending', period:'',
       pend:{q:'',sort:'name',filter:'all'}, rev:{q:'',sort:'name',filter:'all'}, cache:{}};
     function dimCfg(){ return cfg.dims.find(function(d){return d.key===st.dim;})||cfg.dims[0]; }
+    function bkOf(d){ return d.split?d.left.ext:d.key; }
     function isSplit(){ var d=dimCfg(); return !!(d&&d.split); }
     function lgMain(){ return isSplit()?st.LG.left:st.LG; }
     function lgOf(side){ if(!isSplit()) return st.LG; return side==='right'?st.LG.right:st.LG.left; }
@@ -2932,13 +2933,21 @@
     function setStats(items){
       el('Stats').innerHTML=items.map(function(x){return statCard(x.label,x.value,x.unit,x.hint);}).join('');
     }
-    function renderRank(rows,hot,target){
+    function renderRank(rows,hot,target,bk){
       if(!target) return;
       var max=rows.length?Math.max.apply(null,rows.map(function(r){return Number(r.n)||0;})):1;
       var hotArr=(hot===null||hot===undefined)?[]:(Array.isArray(hot)?hot:[hot]);
       target.innerHTML=rows.map(function(r,i){
         var p=String(r.p);
         var isHot=hotArr.some(function(h){ h=String(h); return p===h||p===h.padStart(2,'0'); });
+        if(bk){
+          var pct=rankPosPct(bk,i+1);
+          var hitCell=pct==null?'<span class="rank-hit zero">—</span>':'<span class="rank-hit"><b>'+pct+'%</b></span>';
+          return '<div class="rank-row"><div class="rank-no'+(i<3?' top':'')+'">'+(i+1)+'</div>'+
+            '<div class="rank-name">'+esc(p)+(isHot?'<span class="hot-note">开出</span>':'')+'</div>'+
+            hitCell+
+            '<div class="rank-count">'+esc(r.n)+' 票</div></div>';
+        }
         var bar=max?Math.round((Number(r.n)||0)/max*100):0;
         return '<div class="rank-row"><div class="rank-no'+(i<3?' top':'')+'">'+(i+1)+'</div>'+
           '<div class="rank-name">'+esc(p)+(isHot?'<span class="hot-note">开出</span>':'')+'</div>'+
@@ -3068,16 +3077,16 @@
       if(cfg.dual){
         el('PendZodHint').innerHTML=hintHtml('按站次排序 · 共 '+zodRows.length+' 肖 · 基于 '+visible.length+' 站',prevBadgeHtml(st.LG,'pending','actual'));
         el('PendCodeHint').innerHTML=hintHtml('按站次排序 · 共 '+codeRows.length+' 码 · 基于 '+visible.length+' 站',prevBadgeHtml(st.LG,'pending','specialNum'));
-        renderRank(zodRows,null,el('PendZodRank')); renderRank(codeRows,null,el('PendCodeRank'));
+        renderRank(zodRows,null,el('PendZodRank'),bkOf(d)); renderRank(codeRows,null,el('PendCodeRank'));
       } else if(isSplit()){
         toggleRankWrap(true,true);
         el('PendZodHint').innerHTML=hintHtml('按站次排序 · 共 '+zodRows.length+' 头 · 基于 '+visible.length+' 站',prevBadgeHtml(st.LG.left,'pending',d.left.hot));
         el('PendCodeHint').innerHTML=hintHtml('按站次排序 · 共 '+codeRows.length+' 尾 · 基于 '+visible.length+' 站',prevBadgeHtml(st.LG.right,'pending',d.right.hot));
-        renderRank(zodRows,null,el('PendZodRank')); renderRank(codeRows,null,el('PendCodeRank'));
+        renderRank(zodRows,null,el('PendZodRank'),bkOf(d)); renderRank(codeRows,null,el('PendCodeRank'));
       } else {
         toggleRankWrap(false,true);
         el('PendHint').innerHTML=hintHtml('按站次排序 · 共 '+zodRows.length+' 项 · 基于 '+visible.length+' 站',prevBadgeHtml(st.LG,'pending',d.hot));
-        renderRank(zodRows,null,el('PendRank'));
+        renderRank(zodRows,null,el('PendRank'),bkOf(d));
       }
       if(cfg.mixPair) cfg.mixPair((S.pend.sites||[]).filter(tierAllowed));
       el('PendSearch').value=st.pend.q; el('PendSort').value=st.pend.sort;
@@ -3160,16 +3169,16 @@
       });
       var zodRows=rankRows(zodCnt,false), codeRows=rankRows(codeCnt,true);
       if(cfg.dual){
-        renderRank(zodRows,perL.actual,el('ZodRank')); renderRank(codeRows,perL.specialNum,el('CodeRank'));
+        renderRank(zodRows,perL.actual,el('ZodRank'),bkOf(d)); renderRank(codeRows,perL.specialNum,el('CodeRank'));
         if(el('ZodHint')) el('ZodHint').innerHTML=hintHtml('标红为当期特肖',prevBadgeHtml(st.LG,st.period,'actual'));
         if(el('CodeHint')) el('CodeHint').innerHTML=hintHtml('标红为当期特码',prevBadgeHtml(st.LG,st.period,'specialNum'));
       }
       else if(split){
-        toggleRankWrap(true); renderRank(zodRows,perL[d.left.hot],el('ZodRank')); renderRank(codeRows,perR[d.right.hot],el('CodeRank'));
+        toggleRankWrap(true); renderRank(zodRows,perL[d.left.hot],el('ZodRank'),bkOf(d)); renderRank(codeRows,perR[d.right.hot],el('CodeRank'));
         if(el('ZodHint')) el('ZodHint').innerHTML=hintHtml('标红为当期开头',prevBadgeHtml(st.LG.left,st.period,d.left.hot));
         if(el('CodeHint')) el('CodeHint').innerHTML=hintHtml('标红为当期开尾',prevBadgeHtml(st.LG.right,st.period,d.right.hot));
       }
-      else { toggleRankWrap(false); var hotV=(d.key==='pingte'&&perL.actualSet)?perL.actualSet:perL[d.hot]; renderRank(zodRows,hotV,el('Rank'));
+      else { toggleRankWrap(false); var hotV=(d.key==='pingte'&&perL.actualSet)?perL.actualSet:perL[d.hot]; renderRank(zodRows,hotV,el('Rank'),bkOf(d));
         if(el('RankHint')) el('RankHint').innerHTML=hintHtml('标红为当期开出项',prevBadgeHtml(st.LG,st.period,d.hot)); }
       if(cfg.mixPair){
         [['six','RevSixZod','RevSixHint'],['seven','RevSevenZod','RevSevenHint']].forEach(function(pair){
@@ -3177,7 +3186,7 @@
           var hint=el(pair[2]);
           var mb=prevBadgeHtml(st.cache[pair[0]],st.period,'actual');
           if(hint) hint.innerHTML=hintHtml(a.sites+' 站 · 12 肖全列 · 特肖 '+(a.actual||'—'),mb);
-          renderRank(rankRows(a.agg,false),a.actual,el(pair[1]));
+          renderRank(rankRows(a.agg,false),a.actual,el(pair[1]),pair[0]);
         });
       }
       el('ReviewSearch').value=st.rev.q; el('ReviewSort').value=st.rev.sort;
