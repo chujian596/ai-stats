@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.23</title>
+<title>录单 · v61.24</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.23';
+var APP_VER = 'v61.24';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -11760,6 +11760,17 @@ function doSave(overrideText){
           return /^\d{1,2}$/.test(String(c)) && (Number(c) < 1 || Number(c) > 49);
         })[0];
         if(_badCode){ throw new Error('号码 ' + _badCode + ' 不存在（只有 01–49）'); }
+        // 组合玩法号数必须对：三中三 3 个、三中二/二中二 2 个；缺号/多号整批拦下
+        var _comboNeed = { '三中三':3, '三中二':3, '二中二':2 };
+        for(var _ci=0; _ci<(r.codes||[]).length; _ci++){
+          var _cp = String(r.codes[_ci]).split(':');
+          if(_cp.length < 2) continue;
+          var _prod = _cp[0], _nums = _cp.slice(1).join(',').split(/[,，、]/).filter(function(x){ return x!==''; });
+          if(_comboNeed[_prod] && _nums.length !== _comboNeed[_prod]){
+            throw new Error(_prod + ' 应为 ' + _comboNeed[_prod] + ' 个号，当前 ' + _nums.length + ' 个：' + r.codes[_ci]);
+          }
+          for(var _ni=0; _ni<_nums.length; _ni++){ var _nv=Number(_nums[_ni]); if(!(_nv>=1 && _nv<=49)) throw new Error('号码 ' + _nums[_ni] + ' 不存在（只有 01–49）'); }
+        }
         parsed.push({ raw: line, codes: r.codes, price: r.price, isPer: r.isPer, hk: _isHK });
         lastPrice = r.price; lastIsPer = r.isPer;
       }
