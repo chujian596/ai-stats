@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.28</title>
+<title>录单 · v61.29</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.28';
+var APP_VER = 'v61.29';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -2088,6 +2088,12 @@ function autoPayout(){
           if(c.startsWith('平特')){
             const z = c.replace('平特','');
             pteAgg0[z] = (pteAgg0[z]||0) + amt;
+          } else if(c.startsWith('平尾')){
+            var _tw0 = parseInt(c.replace('平尾',''), 10);
+            var _twHit0 = Number(specialNum) % 10 === _tw0 || regularNums.some(function(n){ return Number(n) % 10 === _tw0; });
+            var _ex0 = pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt;
+            flyOut0 += _ex0;
+            if(_twHit0 && _ex0 > 0){ var _m0 = _tw0 === 0 ? 1 : 0.8; flyBack0 += _ex0 * _m0; }
           }
         }); });
         const drawZ0 = new Set();
@@ -2543,7 +2549,7 @@ function updateOrderSummary(){
       if(seen[c]) return; seen[c]=true;
       if(c.indexOf('二中二:')===0||c.indexOf('三中三:')===0||c.indexOf('三中二:')===0){
         emAmt += codeSalesForOrder(o,c);
-      } else if(c.indexOf('平特')===0){
+      } else if(c.indexOf('平特')===0 || c.indexOf('平尾')===0){
         pteAmt += codeSalesForOrder(o,c);
       } else if(c.indexOf('连肖')===0){
         lxAmt += codeSalesForOrder(o,c);
@@ -2938,6 +2944,9 @@ function showAutoPay(){
         if(c.startsWith('平特')){
           const z = c.replace('平特','');
           if(drawZ.has(z)) win = amt * (z==='马'?1.8:payMultSingle);
+        } else if(c.startsWith('平尾')){
+          var _tw = parseInt(c.replace('平尾',''), 10);
+          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) win = amt * (_tw === 0 ? 1 : 0.8);
         } else if(c.startsWith('连肖')){
           const z = c.replace('连肖','');
           if(z.split('').every(zz => drawZ.has(zz))) win = amt * lxOddsOf(z);
@@ -3008,6 +3017,9 @@ function autoPay(){
         if(c.startsWith('平特')){
           const z = c.replace('平特','');
           if(drawZ.has(z)) win = amt * (z==='马'?1.8:payMultSingle);
+        } else if(c.startsWith('平尾')){
+          var _tw = parseInt(c.replace('平尾',''), 10);
+          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) win = amt * (_tw === 0 ? 1 : 0.8);
         } else if(c.startsWith('连肖')){
           const z = c.replace('连肖','');
           const _m = codeWinMult(c, _draw); if(_m > 0) win = amt * _m;
@@ -3075,6 +3087,9 @@ function renderPays(){
         } else if(c.startsWith('平特')){
           const z = c.replace('平特','');
           if(drawZ.has(z)) realTotal += amt * (z==='马'?1.8:payMultSingle);
+        } else if(c.startsWith('平尾')){
+          var _tw = parseInt(c.replace('平尾',''), 10);
+          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) realTotal += amt * (_tw === 0 ? 1 : 0.8);
         } else if(c.startsWith('连肖')){
           const z = c.replace('连肖','');
           const _m = codeWinMult(c, _draw); if(_m > 0) realTotal += amt * _m;
@@ -3133,6 +3148,9 @@ function renderPaySide(){
         } else if(c.startsWith('平特')){
           const z = c.replace('平特','');
           if(drawZ.has(z)) realPayout += amt * (z==='马'?1.8:payMultSingle);
+        } else if(c.startsWith('平尾')){
+          var _tw = parseInt(c.replace('平尾',''), 10);
+          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) realPayout += amt * (_tw === 0 ? 1 : 0.8);
         } else if(c.startsWith('连肖')){
           const z = c.replace('连肖','');
           const _m = codeWinMult(c, _draw); if(_m > 0) realPayout += amt * _m;
@@ -3341,7 +3359,7 @@ function renderSplitSide(){
 var _catOpen = '';
 function catOfCode(c){
   if(/^\d{1,2}$/.test(c)) return 'spec';
-  if(c.indexOf('平特') === 0) return 'pte';
+  if(c.indexOf('平特') === 0 || c.indexOf('平尾') === 0) return 'pte';
   if(c.indexOf('连肖') === 0) return 'lx';
   if(/^(二中二|三中二|三中三):/.test(c)) return 'em';
   return '';
@@ -3365,7 +3383,7 @@ function catLedgerData(){
         var cat = catOfCode(c);
         if(!cat) return;
         if(cat === 'spec') add('spec', c, amt);
-        else if(cat === 'pte') add('pte', c.replace('平特',''), amt);
+        else if(cat === 'pte') add('pte', c, amt);
         else if(cat === 'lx') add('lx', c.replace('连肖',''), amt);
         else add('em', c, amt);
       });
@@ -3373,7 +3391,7 @@ function catLedgerData(){
   }catch(e){}
   // 已飞：特/平/连逐条取实际；二三目前只有合计，按注额分摊到组合（仅展示用）
   Object.keys(L.spec.rows).forEach(function(k){ var v = flownRealOf(k)||0; L.spec.rows[k].flown = v; L.spec.flown += v; });
-  Object.keys(L.pte.rows).forEach(function(k){ var v = flownRealOf('平特'+k)||0; L.pte.rows[k].flown = v; L.pte.flown += v; });
+  Object.keys(L.pte.rows).forEach(function(k){ var v = flownRealOf(k)||0; L.pte.rows[k].flown = v; L.pte.flown += v; });
   Object.keys(L.lx.rows).forEach(function(k){ var v = flownRealOf('连肖'+k)||0; L.lx.rows[k].flown = v; L.lx.flown += v; });
   var emFly = 0;
   try{ emFly = flownRealOf('_em_total')||0; }catch(e){}
@@ -3393,7 +3411,7 @@ function catLedgerData(){
   try{
     var _seen = {};
     Object.keys(L.spec.rows).forEach(function(k){ _seen[k]=1; });
-    Object.keys(L.pte.rows).forEach(function(k){ _seen['平特'+k]=1; });
+    Object.keys(L.pte.rows).forEach(function(k){ _seen[k]=1; });
     Object.keys(L.lx.rows).forEach(function(k){ _seen['连肖'+k]=1; });
     _seen['_em_total']=1;
     Object.keys(flownPerPos || {}).forEach(function(k){
@@ -3404,8 +3422,8 @@ function catLedgerData(){
       if(!cat) return;
       var key = k;
       if(cat === 'spec') key = String(parseInt(k,10)).padStart(2,'0');
-      else if(cat === 'pte') key = k.replace('平特','');
       else if(cat === 'lx') key = k.replace('连肖','');
+      else if(cat === 'pte') key = k;
       else return; // _em_total 已由上面统一处理，不重复
       var r = L[cat].rows[key] || (L[cat].rows[key] = {key:key, bet:0, flown:0, pending:0});
       r.flown += paid;
@@ -3419,7 +3437,7 @@ function catLedgerData(){
       if(c === '_em_total'){ L.em.pending += amt; return; }
       var cat = catOfCode(c);
       if(cat === 'spec'){ var k=String(parseInt(c,10)).padStart(2,'0'); if(L.spec.rows[k]) L.spec.rows[k].pending += amt; L.spec.pending += amt; }
-      else if(cat === 'pte'){ var z=c.replace('平特',''); if(L.pte.rows[z]) L.pte.rows[z].pending += amt; L.pte.pending += amt; }
+      else if(cat === 'pte'){ if(L.pte.rows[c]) L.pte.rows[c].pending += amt; L.pte.pending += amt; }
       else if(cat === 'lx'){ var zz=c.replace('连肖',''); if(L.lx.rows[zz]) L.lx.rows[zz].pending += amt; L.lx.pending += amt; }
     });
   }catch(e){}
@@ -3467,7 +3485,7 @@ function renderCatLedger(){
       rows.forEach(function(r){
         var keep = r.bet - r.flown;
         h += '<div style="display:flex;font-size:11px;padding:2px 0;border-bottom:1px solid #f7f7f7">'
-          + '<span style="flex:1.8;color:#333;word-break:break-all">' + (_catOpen==='pte'?'平特':_catOpen==='lx'?'连肖':_catOpen==='em'?r.key.replace(':',' '):'') + r.key + '</span>'
+          + '<span style="flex:1.8;color:#333;word-break:break-all">' + (_catOpen==='lx'?'连肖':'') + r.key + '</span>'
           + '<span style="flex:1;text-align:right">' + r.bet.toFixed(0) + '</span>'
           + '<span style="flex:1;text-align:right;color:#cf1322">' + r.flown.toFixed(0) + '</span>'
           + '<span style="flex:1;text-align:right;color:#b45309">' + r.pending.toFixed(0) + '</span>'
@@ -3517,7 +3535,7 @@ function upSettleData(){
     if(k === '_em_total') return;                     // 二三整笔，下面单独列
     var note = (!sfExtra && sfByCode[k]) ? '（含手飞 ' + sfByCode[k].toFixed(0) + '）' : '';
     if(/^\d{1,2}$/.test(String(k))) detail.spec.push({code:k + note, amt:amt});
-    else if(k.indexOf('平特') === 0) detail.pte.push({code:k + note, amt:amt});
+    else if(k.indexOf('平特') === 0 || k.indexOf('平尾') === 0) detail.pte.push({code:k + note, amt:amt});
     else if(k.indexOf('连肖') === 0) detail.lx.push({code:k + note, amt:amt});
   });
   // 二三：客户单自动飞整笔 ＋ 手飞二三 ＋ 客户单以外多飞，逐笔列
@@ -3634,6 +3652,9 @@ function renderSideCustPay(){
         } else if(c.startsWith('平特')){
           const z = c.replace('平特','');
           if(drawZ.has(z)) mult = (z==='马'?1.8:payMultSingle);
+        } else if(c.startsWith('平尾')){
+          var _tw = parseInt(c.replace('平尾',''), 10);
+          if(Number(_drawS.specialNum) % 10 === _tw || (_drawS.regularNums||[]).some(function(n){ return Number(n) % 10 === _tw; })) mult = (_tw === 0 ? 1 : 0.8);
         } else if(c.startsWith('连肖')){
           const z = c.replace('连肖','');
           if(z.split('').every(zz => drawZ.has(zz))) mult = lxOddsOf(z);
@@ -3774,6 +3795,7 @@ function renderSideCustPay(){
           if(_sc[c])return; _sc[c]=true;
           if(/^\d{2}$/.test(c) && Number(c)===Number(d.specialNum)){ paySpec += codeSalesForOrder(o,c)*payMult; }
           else if(c.startsWith('平特')){ const z=c.replace('平特',''); if(drawZ.has(z)) payPte += codeSalesForOrder(o,c)*(z==='马'?1.8:payMultSingle); }
+          else if(c.startsWith('平尾')){ var _tw=parseInt(c.replace('平尾',''),10); var _hit=Number(d.specialNum)%10===_tw||(d.regularNums||[]).some(function(n){return Number(n)%10===_tw;}); if(_hit) payPte += codeSalesForOrder(o,c)*(_tw===0?1:0.8); }
           else if(c.startsWith('连肖')){ const z=c.replace('连肖',''); if(z.split('').every(zz=>drawZ.has(zz))) payLx += codeSalesForOrder(o,c)*lxOddsOf(z); }
           else if(c.indexOf('二中二:')===0||c.indexOf('三中三:')===0||c.indexOf('三中二:')===0){ if(emHitOf(c, function(n){ return allNums.has(Number(n)); })){ if(c.indexOf('二中二:')===0) payEm += codeSalesForOrder(o,c)*60; else if(c.indexOf('三中三:')===0) payEm += codeSalesForOrder(o,c)*600; else payEm += codeSalesForOrder(o,c)*20; } }
         });});
@@ -4008,6 +4030,13 @@ function flyBook(draw){
         // 二三整笔不凑整：若历史把 415 存成了 420，优先用应飞原额 415
         var _pem2 = Number(flownPerPos['_em_total'] || 0);
         R.em += (_pem2 > 0 && amt > _pem2 && (amt - _pem2) <= 10) ? _pem2 : amt;
+        return;
+      }
+      if(k.indexOf('平尾') === 0){
+        R.pte += amt;
+        var _tw = parseInt(k.replace('平尾',''), 10);
+        var _twHit = d && (Number(d.specialNum) % 10 === _tw || (d.regularNums||[]).some(function(n){ return Number(n) % 10 === _tw; }));
+        if(_twHit) R.pteBack += amt * (_tw === 0 ? 1 : 0.8);
         return;
       }
       if(k.indexOf('平特') === 0){
@@ -4752,7 +4781,7 @@ function grandOrderTotal(){
   g += Object.keys(sales).reduce((s,k)=>s+sales[k],0);
   activeOrders().forEach(o => {
     eachUniqueOrderCode(o, function(c, amt){ g += amt; }, function(c){
-      return c.startsWith('平特') || c.startsWith('连肖') || c.indexOf('二中二:')===0 || c.indexOf('三中三:')===0 || c.indexOf('三中二:')===0;
+      return c.startsWith('平特') || c.startsWith('平尾') || c.startsWith('连肖') || c.indexOf('二中二:')===0 || c.indexOf('三中三:')===0 || c.indexOf('三中二:')===0;
     });
   });
   return g;
@@ -5925,7 +5954,7 @@ function buildFlyGroups(lines, useFull){
     }
     showSum += show;
     // 分桶必须带上玩法类型：平特500 和 连肖500 不能并成一行，否则点一次「不飞」会把两类一起删
-    const _type = (/^\d{1,2}$/.test(String(c)) ? 'num' : (String(c).indexOf('平特') === 0 ? 'pte' : (String(c).indexOf('连肖') === 0 ? 'lx' : 'em')));
+    const _type = (/^\d{1,2}$/.test(String(c)) ? 'num' : (String(c).indexOf('平特') === 0 || String(c).indexOf('平尾') === 0 ? 'pte' : (String(c).indexOf('连肖') === 0 ? 'lx' : 'em')));
     const k = _type + '|' + show.toFixed(2);
     if(!map[k]) map[k] = { amt: show, codes: [], type: _type };
     map[k].codes.push(c);
@@ -6314,7 +6343,7 @@ function _flyKeyOf(code){
   if(code === '_em_total') return '_em_total';
   if(/^#?[0-9]{1,2}$/.test(code)) return String(parseInt(code.replace('#',''), 10)).padStart(2, '0');
   if(/^(二中二|三中二|三中三)/.test(code)) return '_em_total';
-  if(code.indexOf('平特') === 0 || code.indexOf('连肖') === 0) return code;
+  if(code.indexOf('平特') === 0 || code.indexOf('平尾') === 0 || code.indexOf('连肖') === 0) return code;
   return null;
 }
 function _flyAddAmt(key, amt, line){
@@ -6597,10 +6626,10 @@ function showGroupDetail(group){
   const r = getThisRoundFly();
   let groupLines, groupName;
   if(group === 'spec'){
-    groupLines = r.lines.filter(l => !l.auto && !l.code.startsWith('平特') && l.code !== '二中二/三中三合计' && !l.code.startsWith('连肖'));
+    groupLines = r.lines.filter(l => !l.auto && !l.code.startsWith('平特') && !l.code.startsWith('平尾') && l.code !== '二中二/三中三合计' && !l.code.startsWith('连肖'));
     groupName = '特号';
   } else if(group === 'pte'){
-    groupLines = r.lines.filter(l => l.code.startsWith('平特'));
+    groupLines = r.lines.filter(l => l.code.startsWith('平特') || l.code.startsWith('平尾'));
     groupName = '平特';
   } else if(group === 'em'){
     groupLines = r.lines.filter(l => l.code === '二中二/三中三合计');
@@ -6693,10 +6722,10 @@ function confirmGroupCurrent(){
   const r = getThisRoundFly();
   let groupLines, groupName, groupFn;
   if(currentFlyGroup === 'spec'){
-    groupLines = r.lines.filter(l => !l.auto && !l.code.startsWith('平特') && l.code !== '二中二/三中三合计' && !l.code.startsWith('连肖'));
+    groupLines = r.lines.filter(l => !l.auto && !l.code.startsWith('平特') && !l.code.startsWith('平尾') && l.code !== '二中二/三中三合计' && !l.code.startsWith('连肖'));
     groupName = '特号'; groupFn = sideSplitCopySpec;
   } else if(currentFlyGroup === 'pte'){
-    groupLines = r.lines.filter(l => l.code.startsWith('平特'));
+    groupLines = r.lines.filter(l => l.code.startsWith('平特') || l.code.startsWith('平尾'));
     groupName = '平特'; groupFn = sideSplitCopyPte;
   } else if(currentFlyGroup === 'em'){
     groupLines = r.lines.filter(l => l.code === '二中二/三中三合计');
@@ -6770,7 +6799,7 @@ function sideSplitCopyLX(){
 
 function sideSplitCopyPte(){
   const r = getThisRoundFly();
-  const pteLines = r.lines.filter(l => l.code.startsWith('平特'));
+  const pteLines = r.lines.filter(l => l.code.startsWith('平特') || l.code.startsWith('平尾'));
   if(pteLines.length === 0){ myAlert('没有平特需要复制'); return; }
   const pteTotal = pteLines.reduce((s,l)=>s+l.amt,0);
   const copyLines = pteLines.map(l => l.code + ' ' + l.amt.toFixed(2));
@@ -6783,7 +6812,7 @@ function sideSplitCopyPte(){
 
 function sideSplitCopySpec(){
   const r = getThisRoundFly();
-  const specLines = r.lines.filter(l => !l.auto && !l.code.startsWith('平特') && l.code !== '二中二/三中三合计' && !l.code.startsWith('连肖'));
+  const specLines = r.lines.filter(l => !l.auto && !l.code.startsWith('平特') && !l.code.startsWith('平尾') && l.code !== '二中二/三中三合计' && !l.code.startsWith('连肖'));
   if(specLines.length === 0){ myAlert('没有特号需要复制'); return; }
   const specTotal = specLines.reduce((s,l)=>s+l.amt,0);
   const copyLines = specLines.map(l => l.code + ' ' + l.amt.toFixed(2));
@@ -6831,6 +6860,27 @@ function pteRecordZodiacs(list){
     if(k.indexOf('平特') === 0 && flownPerPos[k] > 0) z[k.slice(2)] = 1;
   });
   return Object.keys(z);
+}
+// 平特组完整遍历：平特生肖(z) + 平尾(tail)，code 为完整玩法码
+function pteRecordAll(list){
+  var out = [], seen = {};
+  (list || []).forEach(function(o){
+    eachUniqueOrderCode(o, function(c){
+      if(c.indexOf('平特') === 0){ var z = c.slice(2); if(!seen[z]){ seen[z] = 1; out.push({code:c, label:z, kind:'z'}); } }
+      else if(c.indexOf('平尾') === 0){ if(!seen[c]){ seen[c] = 1; out.push({code:c, label:'尾'+c.slice(2), kind:'tail'}); } }
+    });
+  });
+  Object.keys(flownPerPos || {}).forEach(function(k){
+    if(k.indexOf('平特') === 0 && flownPerPos[k] > 0){ var z = k.slice(2); if(!seen[z]){ seen[z] = 1; out.push({code:k, label:z, kind:'z'}); } }
+    else if(k.indexOf('平尾') === 0 && flownPerPos[k] > 0){ if(!seen[k]){ seen[k] = 1; out.push({code:k, label:'尾'+k.slice(2), kind:'tail'}); } }
+  });
+  return out;
+}
+// 平尾命中：7 号（6 平码+特码）任一尾号相等
+function pteTailHit(draw, t){
+  if(!draw) return false;
+  if(Number(draw.specialNum) % 10 === t) return true;
+  return (draw.regularNums || []).some(function(n){ return Number(n) % 10 === t; });
 }
 // 待飞清单里手动排除某些项：只影响「还要不要飞」，不动客户订单、不动已付
 function flySkipKey(){
@@ -6941,7 +6991,7 @@ function getThisRoundFly(){
   // 平特（手动分批飞）
   const pteMap = {};
   _list.forEach(o => { eachUniqueOrderCode(o, function(c, amt){
-    if(c.startsWith('平特')) pteMap[c] = (pteMap[c]||0) + amt;
+    if(c.startsWith('平特') || c.startsWith('平尾')) pteMap[c] = (pteMap[c]||0) + amt;
   }); });
   Object.entries(pteMap).sort((a,b)=>b[1]-a[1]).forEach(([code,amt]) => {
     const full = pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt;
@@ -7053,10 +7103,10 @@ function confirmGroupFly(group){
   const r = getThisRoundFly();
   let groupLines, groupName;
   if(group === 'spec'){
-    groupLines = r.lines.filter(l => !l.auto && !l.code.startsWith('平特'));
+    groupLines = r.lines.filter(l => !l.auto && !l.code.startsWith('平特') && !l.code.startsWith('平尾'));
     groupName = '特号';
   } else if(group === 'pte'){
-    groupLines = r.lines.filter(l => l.code.startsWith('平特'));
+    groupLines = r.lines.filter(l => l.code.startsWith('平特') || l.code.startsWith('平尾'));
     groupName = '平特';
   } else {
     groupLines = r.lines.filter(l => l.auto);
@@ -7154,7 +7204,7 @@ function selfFlyRender(){
       var c = String(r.code||'');
       try{
         if(/^\d{1,2}$/.test(c)) _cov += Number(flownRealOf(c) || 0);
-        else if(c.indexOf('平特') === 0) _cov += Number(flownRealOf(c) || 0);
+        else if(c.indexOf('平特') === 0 || c.indexOf('平尾') === 0) _cov += Number(flownRealOf(c) || 0);
         else if(c.indexOf('连肖') === 0) _cov += Number(flownRealOf(c) || 0);
       }catch(e){}
     });
@@ -7981,7 +8031,7 @@ function calcSplit(){
   let pteLxTotal = 0;
   _list.forEach(o => {
     eachUniqueOrderCode(o, function(c, amt){
-      if(c.startsWith('平特') || c.startsWith('连肖')) pteLxTotal += amt;
+      if(c.startsWith('平特') || c.startsWith('平尾') || c.startsWith('连肖')) pteLxTotal += amt;
     });
   });
   // 二中二/三中二/三中三当前下单额（只用于总额展示，不影响飞单计算）
@@ -7995,9 +8045,8 @@ function calcSplit(){
   let pteFlyAll = 0, lxFlyAll = 0, emFlyAll = 0;
   const pteAggAll = {};
   _list.forEach(o => { eachUniqueOrderCode(o, function(c, amt){
-    if(c.startsWith('平特')){
-      const z = c.replace('平特','');
-      pteAggAll[z] = (pteAggAll[z]||0) + amt;
+    if(c.startsWith('平特') || c.startsWith('平尾')){
+      pteAggAll[c] = (pteAggAll[c]||0) + amt;
     }
   }); });
   Object.values(pteAggAll).forEach(amt => { pteFlyAll += pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt; });
@@ -8048,6 +8097,12 @@ function calcSplit(){
       if(c.startsWith('平特')){
         const z = c.replace('平特','');
         pteAgg[z] = (pteAgg[z]||0) + amt;
+      } else if(c.startsWith('平尾')){
+        var _tw = parseInt(c.replace('平尾',''), 10);
+        var _twHit = Number(_draw.specialNum) % 10 === _tw || (_draw.regularNums||[]).some(function(n){ return Number(n) % 10 === _tw; });
+        var _extra = pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt;
+        var _kept = amt - _extra; pteFly += _extra;
+        if(_twHit){ var _m = _tw === 0 ? 1 : 0.8; pteKeptPayout += _kept * _m; pteFlyPayout += _extra * _m; }
       }
     }); });
     Object.entries(pteAgg).forEach(([z, amt]) => {
@@ -8106,14 +8161,13 @@ function calcSplit(){
     });
     const pteMap = {};
     _list.forEach(o => { eachUniqueOrderCode(o, function(c, amt){
-      if(c.startsWith('平特')){
-        const z = c.replace('平特','');
-        pteMap[z] = (pteMap[z]||0) + amt;
+      if(c.startsWith('平特') || c.startsWith('平尾')){
+        pteMap[c] = (pteMap[c]||0) + amt;
       }
     }); });
-    Object.entries(pteMap).sort((a,b)=>b[1]-a[1]).forEach(([z,amt]) => {
+    Object.entries(pteMap).sort((a,b)=>b[1]-a[1]).forEach(([code,amt]) => {
       const extra = pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt;
-      if(extra > 0){ lines.push(`平特${z} ${extra.toFixed(2)}`); partner += extra; }
+      if(extra > 0){ lines.push(`${code} ${extra.toFixed(2)}`); partner += extra; }
     });
     if(lxFlyAmt > 0){ lines.push(`连肖${lxFlyName||''} ${lxFlyAmt.toFixed(2)}`); partner += lxFlyAmt; }
     let emOnChk = true; try { emOnChk = localStorage.getItem(sk('emFlyOn')) !== '0'; } catch(e){}
@@ -8145,16 +8199,15 @@ function copySplit(){
   const pteMap = {};
   orders.forEach(o => {
     eachUniqueOrderCode(o, function(c, amt){
-      if(c.startsWith('平特')){
-        const z = c.replace('平特','');
-        pteMap[z] = (pteMap[z]||0) + amt;
+      if(c.startsWith('平特') || c.startsWith('平尾')){
+        pteMap[c] = (pteMap[c]||0) + amt;
       }
     });
   });
-  Object.entries(pteMap).sort((a,b)=>b[1]-a[1]).forEach(([z,amt]) => {
+  Object.entries(pteMap).sort((a,b)=>b[1]-a[1]).forEach(([code,amt]) => {
     const extra = pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt;
     if(extra > 0){
-      lines.push(`平特${z} ${extra.toFixed(2)}`);
+      lines.push(`${code} ${extra.toFixed(2)}`);
       partner += extra;
     }
   });
@@ -8234,15 +8287,14 @@ function copyFlyType(type){
     const pteMap = {};
     orders.forEach(o => {
       eachUniqueOrderCode(o, function(c, amt){
-        if(c.startsWith('平特')){
-          const z = c.replace('平特','');
-          pteMap[z] = (pteMap[z]||0) + amt;
+        if(c.startsWith('平特') || c.startsWith('平尾')){
+          pteMap[c] = (pteMap[c]||0) + amt;
         }
       });
     });
-    Object.entries(pteMap).sort((a,b)=>b[1]-a[1]).forEach(([z,amt]) => {
+    Object.entries(pteMap).sort((a,b)=>b[1]-a[1]).forEach(([code,amt]) => {
       const extra = pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt;
-      if(extra > 0) lines.push(`${z} ${extra.toFixed(2)}`);
+      if(extra > 0) lines.push(`${code} ${extra.toFixed(2)}`);
     });
     if(lxFlyAmt > 0) lines.push(`连肖${lxFlyName||''} ${lxFlyAmt.toFixed(2)}`);
   } else if(type === 'em'){
@@ -12758,14 +12810,21 @@ function renderOrdersList(){
     // 平特：上家账只认「已实际付出去」的钱（flownRealOf），待飞不算；未开奖也要计进飞走合计，
     // 否则「飞走(已实付)」会比已飞清单少一大截（平特 500 会凭空消失）
     const _drawZodsP = _drawO ? new Set([..._drawO.regularNums, _drawO.specialNum].map(n => NUM2ZODIAC[n]).filter(Boolean)) : null;
-    pteRecordZodiacs(_listO).forEach(z => {
-      const paid = flownRealOf('平特'+z);
+    pteRecordAll(_listO).forEach(function(it){
+      const paid = flownRealOf(it.code);
       if(paid > 0){
         flyOutTotal += paid;
-        if(_drawZodsP && _drawZodsP.has(z)){
-          var pteMult = (z === '马') ? 1.8 : payMultSingle;   // 只有平特马是 1.8，其他跟客户同口径
+        var pteMult, hit;
+        if(it.kind === 'z'){
+          hit = _drawZodsP && _drawZodsP.has(it.label);
+          pteMult = (it.label === '马') ? 1.8 : payMultSingle;
+        } else {
+          hit = _drawO && pteTailHit(_drawO, parseInt(it.code.slice(2), 10));
+          pteMult = (it.code.slice(2) === '0') ? 1 : 0.8;
+        }
+        if(hit){
           flyBackTotal += paid * pteMult;
-          flyBackLines.push('平' + z + '  ' + paid.toFixed(0) + ' ×' + pteMult + ' = ' + (paid*pteMult).toFixed(0));
+          flyBackLines.push((it.kind === 'z' ? '平' + it.label : it.code) + '  ' + paid.toFixed(0) + ' ×' + pteMult + ' = ' + (paid*pteMult).toFixed(0));
         }
       }
     });
@@ -12823,17 +12882,14 @@ function renderOrdersList(){
     });
     const pteMap2 = {};
     _listO.forEach(o => { eachUniqueOrderCode(o, function(c, amt){
-      if(c.startsWith('平特')){
-        const z = c.replace('平特','');
-        pteMap2[z] = (pteMap2[z]||0) + amt;
-      }
+      if(c.indexOf('平特') === 0 || c.indexOf('平尾') === 0) pteMap2[c] = (pteMap2[c]||0) + amt;
     }); });
-    pteRecordZodiacs(_listO).forEach(z => {
-      const amt = pteMap2[z] || 0;
+    pteRecordAll(_listO).forEach(function(it){
+      const amt = pteMap2[it.code] || 0;
       const due = pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt;
-      const paid = flownRealOf('平特'+z);
+      const paid = flownRealOf(it.code);
       const shown = paid > 0 ? paid : due;
-      if(shown > 0) upCopyLines.push(`平特${z} ${shown.toFixed(0)}`);
+      if(shown > 0) upCopyLines.push(`${it.kind === 'z' ? '平特' + it.label : it.code} ${shown.toFixed(0)}`);
     });
     lxFlyRecords().forEach(rec => {
       if(rec.amt > 0) upCopyLines.push(`连肖${rec.name} ${rec.amt.toFixed(0)}`);
@@ -12869,7 +12925,7 @@ function renderOrdersList(){
       if(k === '_em_total' || k.indexOf('平特') === 0 || k.indexOf('连肖') === 0 || k.indexOf('二中二') === 0) return;
       cpSp += flownRealOf(k);
     });
-    pteRecordZodiacs(_listO).forEach(z => { const p = flownRealOf('平特'+z); if(p > 0) cpPte += p; });
+    pteRecordAll(_listO).forEach(function(it){ const p = flownRealOf(it.code); if(p > 0) cpPte += p; });
     lxFlyRecords().forEach(rec => { if(rec.amt > 0) cpLx += rec.amt; });
     let eOn = true; try { eOn = localStorage.getItem(sk('emFlyOn')) !== '0'; } catch(e){}
     if(eOn) _listO.forEach(o => { eachUniqueOrderCode(o, function(c, amt){
@@ -12895,10 +12951,10 @@ function renderOrdersList(){
       if(!(real3 > 0)) return;
       upItems.sp.push({ key: k, amt: real3, per: (flownPerPos[k] || 0), gap: real3 - (flownPerPos[k] || 0), stray: true });
     });
-    pteRecordZodiacs(_listO).forEach(function(z){
-      const real4 = flownRealOf('平特'+z), per4 = (flownPerPos['平特'+z] || 0);
+    pteRecordAll(_listO).forEach(function(it){
+      const real4 = flownRealOf(it.code), per4 = (flownPerPos[it.code] || 0);
       if(!(real4 > 0)) return;
-      upItems.pte.push({ key: z, amt: real4, per: per4, gap: real4 - per4 });
+      upItems.pte.push({ key: it.code, label: it.kind === 'z' ? '平特' + it.label : it.code, amt: real4, per: per4, gap: real4 - per4 });
     });
     lxFlyRecords().forEach(function(rec){
       const per5 = (flownPerPos[rec.key] || 0);
@@ -12916,7 +12972,7 @@ function renderOrdersList(){
       if(k === '_em_total' || k.indexOf('平特') === 0 || k.indexOf('连肖') === 0 || k.indexOf('二中二') === 0 || k.indexOf('三中三') === 0 || k.indexOf('三中二') === 0) return;
       gc.sp += flownRealOf(k) - (flownPerPos[k] || 0);
     });
-    pteRecordZodiacs(_listO).forEach(z => { gc.pte += flownRealOf('平特'+z) - (flownPerPos['平特'+z] || 0); });
+    pteRecordAll(_listO).forEach(function(it){ gc.pte += flownRealOf(it.code) - (flownPerPos[it.code] || 0); });
     lxFlyRecords().forEach(rec => { gc.lx += (rec.amt || 0) - (flownPerPos[rec.key] || 0); });
     gc.em = flownRealOf('_em_total') - (flownPerPos['_em_total'] || 0);
   } catch(e){}
@@ -12944,7 +13000,7 @@ function renderOrdersList(){
     const parts = [];
     arr.forEach(function(x){
       sum += x.amt;
-      const nm = prefix ? (prefix + x.key) : x.key;
+      const nm = x.label || (prefix ? prefix + x.key : x.key);
       const g = (Math.abs(x.gap) >= 0.5) ? ('（原' + _ff(x.per) + ' +' + _ff(x.gap) + '凑整）') : '';
       parts.push(nm + ' ' + _ff(x.amt) + g);
     });
@@ -13082,22 +13138,19 @@ function renderOrdersList(){
     // 平特
     const pteD = {};
     _listO.forEach(o => { eachUniqueOrderCode(o, function(c, amt){
-      if(c.startsWith('平特')){
-        const z = c.replace('平特','');
-        pteD[z] = (pteD[z]||0) + amt;
-      }
+      if(c.indexOf('平特') === 0 || c.indexOf('平尾') === 0) pteD[c] = (pteD[c]||0) + amt;
     }); });
     var pteB = '', pteN = 0, ptePaid = 0, pteDue = 0;
-    pteRecordZodiacs(_listO).forEach(function(z){
-      const amt = pteD[z] || 0;
+    pteRecordAll(_listO).forEach(function(it){
+      const amt = pteD[it.code] || 0;
       const dueP = pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt;
-      const paidP = flownRealOf('平特'+z);
+      const paidP = flownRealOf(it.code);
       const showP = paidP > 0 ? paidP : dueP;
       if(!(dueP > 0 || paidP > 0)) return;
-      if(_skipD['平特'+z] && !(paidP > 0)) return;
+      if(_skipD[it.code] && !(paidP > 0)) return;
       pteN++; ptePaid += paidP; if(!(paidP > 0)) pteDue += dueP;
-      const hit = drawZodsD.has(z);
-      pteB += '<div style="' + CELL + (hit ? ';color:#cf1322;font-weight:700' : '') + '"><span>' + z + '</span><span>' + showP.toFixed(0) + (paidP > 0 ? '' : '＊') + '</span></div>';
+      const hit = it.kind === 'z' ? drawZodsD.has(it.label) : pteTailHit(_drawO, parseInt(it.code.slice(2), 10));
+      pteB += '<div style="' + CELL + (hit ? ';color:#cf1322;font-weight:700' : '') + '"><span>' + it.label + '</span><span>' + showP.toFixed(0) + (paidP > 0 ? '' : '＊') + '</span></div>';
     });
     var pteBody = pteB ? '<div style="' + GRID(74) + '">' + pteB + '</div>' : '<div style="color:#bbb">—</div>';
     // 连肖
@@ -13163,14 +13216,7 @@ function renderOrdersList(){
   try {
     const sD = getSplitSales();
     Object.keys(sD).forEach(k => { spOut += flownRealOf(k); });
-    const pD = {};
-    _listO.forEach(o => { eachUniqueOrderCode(o, function(c, amt){
-      if(c.startsWith('平特')){
-        const z = c.replace('平特','');
-        pD[z] = (pD[z]||0) + amt;
-      }
-    }); });
-    pteRecordZodiacs(_listO).forEach(z => { const p = flownRealOf('平特'+z); if(p > 0) zdOut += p; });
+    pteRecordAll(_listO).forEach(function(it){ const p = flownRealOf(it.code); if(p > 0) zdOut += p; });
     lxFlyRecords().forEach(function(rec){ if(rec.amt > 0) zdOut += rec.amt; });
     let emOnX = true; try { emOnX = localStorage.getItem(sk('emFlyOn')) !== '0'; } catch(e){}
     if(emOnX) _listO.forEach(o => { eachUniqueOrderCode(o, function(c, amt){
@@ -14250,15 +14296,14 @@ function renderRisk(){
   // 平特+连肖总赔付风险（含平特飞单）
   let ptePayout = 0, lxPayout = 0, pteFlyAmt = 0;
   const pteBetByZod = {};
+  const pteTailBet = {};
   _riskList.forEach(o => {
     eachUniqueOrderCode(o, function(c, amt){
-      if(c.startsWith('平特')){
-        const z = c.replace('平特','');
-        pteBetByZod[z] = (pteBetByZod[z]||0) + amt;
-      }
+      if(c.indexOf('平特') === 0){ const z = c.slice(2); pteBetByZod[z] = (pteBetByZod[z]||0) + amt; }
+      else if(c.indexOf('平尾') === 0){ pteTailBet[c] = (pteTailBet[c]||0) + amt; }
     });
   });
-  // 平特：最坏情况=6个平号恰好开在注码最高的6个生肖上
+  // 平特：最坏情况=6个平号恰好开在注码最高的6个生肖上；平尾按尾号独立并列
   const pteKeptList = [];
   Object.entries(pteBetByZod).forEach(([z,amt]) => {
     // 一律按「实际已飞」算，不再用阈值推（阈值推会把已实付的平特飞单漏掉/双算）
@@ -14266,6 +14311,13 @@ function renderRisk(){
     const kept = Math.max(0, amt - flown);
     pteFlyAmt += flown;
     const mult = (z === '马') ? 1.8 : payMultSingle;
+    pteKeptList.push(kept * mult);
+  });
+  Object.entries(pteTailBet).forEach(([code,amt]) => {
+    const flown = Math.min(amt, flownRealOf(code));
+    const kept = Math.max(0, amt - flown);
+    pteFlyAmt += flown;
+    const mult = code.slice(2) === '0' ? 1 : 0.8;
     pteKeptList.push(kept * mult);
   });
   pteKeptList.sort((a,b) => b - a);
@@ -14284,6 +14336,7 @@ function renderRisk(){
   // 各产品独立核算：特号自留现金（只算特号本身）
   let pteTotalSalesSum = 0;
   Object.values(pteBetByZod).forEach(v => pteTotalSalesSum += v);
+  Object.values(pteTailBet).forEach(v => pteTotalSalesSum += v);
   let lxTotalSalesSum = 0;
   _riskList.forEach(o => { eachUniqueOrderCode(o, function(c, amt){
     if(c.startsWith('连肖')){ lxTotalSalesSum += amt; }
@@ -14472,40 +14525,58 @@ function renderRisk(){
   const pteMap = {};
   _riskList.forEach(o => {
     eachUniqueOrderCode(o, function(c, amt){
-      if(c.startsWith('平特')){
-        const z = c.replace('平特','');
-        pteMap[z] = (pteMap[z]||0) + amt;
-      }
+      if(c.indexOf('平特') === 0){ pteMap[c] = (pteMap[c]||0) + amt; }
+      else if(c.indexOf('平尾') === 0){ pteMap[c] = (pteMap[c]||0) + amt; }
     });
   });
-  const pteEntries = Object.entries(pteMap).sort((a,b)=>b[1]-a[1]);
+  const pteEntries = Object.entries(pteMap).sort((a,b)=>b[1]-a[1]).map(function(e){
+    const code = e[0], amt = e[1];
+    const kind = code.indexOf('平尾') === 0 ? 'tail' : 'z';
+    const label = kind === 'tail' ? '尾' + code.slice(2) : code.slice(2);
+    return { code:code, label:label, kind:kind, amt:amt };
+  });
   if(pteEntries.length){
     let _pw = 0, _pwz = '', _pk = 0, _ptot = 0, _pfly = 0, _psf = 0, _pl = [];
-    pteEntries.forEach(function(e){
-      const z=e[0], amt=e[1];
-      const ex = pteExposureOfZod(z);
-      const mult = ex.mult;
-      const flown = ex.flySys, sf = ex.selfFly;
+    pteEntries.forEach(function(it){
+      const amt = it.amt;
+      let ex, mult, flown, sf;
+      if(it.kind === 'z'){
+        ex = pteExposureOfZod(it.label);
+        mult = ex.mult; flown = ex.flySys; sf = ex.selfFly;
+      } else {
+        mult = it.code.slice(2) === '0' ? 1 : 0.8;
+        flown = Math.min(amt, flownRealOf(it.code));
+        sf = selfFlyRows().reduce(function(s,r){ return s + ((r.code === it.code) ? Number(r.amt||0) : 0); }, 0);
+        const kept0 = Math.max(0, amt - flown);
+        ex = { flySys:flown, selfFly:sf, mult:mult, payout:kept0*mult, customer:amt, net:kept0*mult - (flown + (selfFlyExtraOn()?sf:0))*mult };
+      }
       const kept = Math.max(0, amt - flown);
       _ptot += amt; _pk += kept; _pfly += flown; _psf += sf;
-      _pl.push({z:z, pay: kept*mult});
+      _pl.push({z:it.label, pay: kept*mult});
     });
     // 与风险体检同口径：最坏是 6 个平号 + 特号全落在注额最高的 7 个生肖上
     _pl.sort(function(a,b){ return b.pay - a.pay; });
     _pw = _pl.slice(0,7).reduce(function(s,v){ return s+v.pay; }, 0);
     _pwz = _pl.length ? (_pl.length >= 7 ? '最多7肖同时中' : '最多'+_pl.length+'肖同时中') : '';
-    h += `<div onclick="toggleOd('riskPteTable',this)" style="padding:8px 12px;background:#f5f5f5;color:#333;border:1px solid #ddd;border-radius:8px;margin:8px 0 4px;cursor:pointer;font-size:14px;font-weight:600">平特明细 · ${pteEntries.length}肖 ▶</div>`;
+    h += `<div onclick="toggleOd('riskPteTable',this)" style="padding:8px 12px;background:#f5f5f5;color:#333;border:1px solid #ddd;border-radius:8px;margin:8px 0 4px;cursor:pointer;font-size:14px;font-weight:600">平特/平尾明细 · ${pteEntries.length}项 ▶</div>`;
     h += `<div id="riskPteTable" style="display:none">`;
-    h += `<div style="font-size:11px;color:#666;line-height:1.5;margin-bottom:4px">应赔＝客户注额×倍（平特 2、平特马 1.8）；净敞口＝应赔 −（系统已飞＋手飞）×倍，负数（绿）＝超买，开出来反而赚。</div>`;
+    h += `<div style="font-size:11px;color:#666;line-height:1.5;margin-bottom:4px">应赔＝客户注额×倍（平特 2、平特马 1.8；平尾 0 尾 1、其余 0.8）；净敞口＝应赔 −（系统已飞＋手飞）×倍，负数（绿）＝超买，开出来反而赚。</div>`;
     h += `<table style="width:100%;border-collapse:collapse;font-size:13px">`;
-    h += `<tr style="color:#333"><th style="text-align:left;padding:3px">生肖</th><th style="text-align:right;padding:3px">下注</th><th style="text-align:right;padding:3px">已飞</th><th style="text-align:right;padding:3px">手飞</th><th style="text-align:right;padding:3px">应赔</th><th style="text-align:right;padding:3px">净敞口</th><th style="text-align:right;padding:3px">若开此肖</th></tr>`;
+    h += `<tr style="color:#333"><th style="text-align:left;padding:3px">玩法</th><th style="text-align:right;padding:3px">下注</th><th style="text-align:right;padding:3px">已飞</th><th style="text-align:right;padding:3px">手飞</th><th style="text-align:right;padding:3px">应赔</th><th style="text-align:right;padding:3px">净敞口</th><th style="text-align:right;padding:3px">若开出</th></tr>`;
     const drawZSet = (_riskDraw && _riskDraw.specialNum) ? new Set([...(_riskDraw.regularNums||[]), _riskDraw.specialNum].map(n=>NUM2ZODIAC[n]).filter(Boolean)) : null;
-    pteEntries.forEach(([z,amt]) => {
-      const ex = pteExposureOfZod(z);
-      const hit = drawZSet ? drawZSet.has(z) : null;
+    pteEntries.forEach(function(it){
+      const amt = it.amt;
+      const ex = it.kind === 'z' ? pteExposureOfZod(it.label) : (function(){
+        const mult = it.code.slice(2) === '0' ? 1 : 0.8;
+        const flown = Math.min(amt, flownRealOf(it.code));
+        const sf = selfFlyRows().reduce(function(s,r){ return s + ((r.code === it.code) ? Number(r.amt||0) : 0); }, 0);
+        const kept0 = Math.max(0, amt - flown);
+        return { flySys:flown, selfFly:sf, mult:mult, payout:kept0*mult, customer:amt, net:kept0*mult - (flown + (selfFlyExtraOn()?sf:0))*mult };
+      })();
+      const hit = it.kind === 'z' ? (drawZSet ? drawZSet.has(it.label) : null) : (_riskDraw ? pteTailHit(_riskDraw, parseInt(it.code.slice(2),10)) : null);
       const rowBg = hit ? 'background:#d4edda;' : (hit===false ? 'opacity:0.5;' : '');
       const neg = ex.net < 0;
-      h += `<tr style="border-bottom:1px solid #f5f5f5;${rowBg}"><td style="padding:3px">${z}${hit===true?' ✓':''}</td>`
+      h += `<tr style="border-bottom:1px solid #f5f5f5;${rowBg}"><td style="padding:3px">${it.label}${hit===true?' ✓':''}</td>`
         + `<td style="text-align:right;padding:3px">${amt.toFixed(0)}</td>`
         + `<td style="text-align:right;padding:3px;color:${ex.flySys>0?'#cf1322':'#999'}">${ex.flySys>0?ex.flySys.toFixed(0):'-'}</td>`
         + `<td style="text-align:right;padding:3px;color:${ex.selfFly>0?'#1d4ed8':'#999'}">${ex.selfFly>0?ex.selfFly.toFixed(0):'-'}</td>`
@@ -14516,7 +14587,7 @@ function renderRisk(){
     h += `</table>`;
     h += `</div>`;
     // 对冲分析用自留平特金额（扣飞单后）
-    const keptPteEntries = pteEntries.map(([z,a])=>[z, pteFlyTakeAll > 0 ? Math.min(a, pteFlyTakeAll) : a]).filter(([,a])=>a > 0);
+    const keptPteEntries = pteEntries.map(it => ({ label:it.label, kept: pteFlyTakeAll > 0 ? Math.min(it.amt, pteFlyTakeAll) : it.amt })).filter(x=>x.kept > 0);
     // 真实连肖持仓：按客户单里的连肖组合逐条列（飞出去的也留档，能看出已飞/自留）
     const lxComboMap = {};
     _riskList.forEach(o => {
@@ -14563,7 +14634,7 @@ function renderRisk(){
         var amt = Number(l.amt) || 0;
         if(amt <= 0.01) return;
         if(/^\d{2}$/.test(c)) _sgSpecPend += amt;
-        else if(c.indexOf('平特') === 0) _sgPtePend += amt;
+        else if(c.indexOf('平特') === 0 || c.indexOf('平尾') === 0) _sgPtePend += amt;
         else if(c.indexOf('连肖') === 0) _sgLxPend += amt;
         else if(c.indexOf('二中二/三中三') === 0 || c === '_em_total') _sgEmPend += amt;
       });
@@ -15001,7 +15072,7 @@ function renderRisk(){
   _paidRowsT.forEach(function(x){
     var kk = String(x.key || '');
     if(kk === '_em_total' || kk.indexOf('二中二') === 0 || kk.indexOf('三中') === 0) _paidEmT += x.a;
-    else if(kk.indexOf('平特') === 0) _paidPteT += x.a;
+    else if(kk.indexOf('平特') === 0 || kk.indexOf('平尾') === 0) _paidPteT += x.a;
     else if(kk.indexOf('连肖') === 0) _paidLxT += x.a;
     else _paidSpecT += x.a;
   });
@@ -15037,7 +15108,7 @@ function renderRisk(){
   // 只统计「今天这盘里还有的号」的已飞；昨天那些号今天没下注，记录不能算进今天
   const _todayKeys = new Set(Object.keys(getSplitSales()));
   _riskList.forEach(o => (o.codes||[]).forEach(c => {
-    if(typeof c === 'string' && (c.startsWith('平特') || c.startsWith('连肖'))) _todayKeys.add(c);
+    if(typeof c === 'string' && (c.startsWith('平特') || c.startsWith('平尾') || c.startsWith('连肖'))) _todayKeys.add(c);
   }));
   const _salesNow = getSplitSales();
   var _emxT = 0; try{ _emxT = Math.round(emExtraBook(curShopDraw()).cost || 0); }catch(e){ _emxT = 0; }
@@ -15414,7 +15485,7 @@ function billSalesByCat(){
   activeOrders().forEach(function(o){
     eachUniqueOrderCode(o, function(c, amt){
       if(/^\d{2}$/.test(String(c))) out.spec += amt;
-      else if(String(c).indexOf('平特') === 0) out.pte += amt;
+      else if(String(c).indexOf('平特') === 0 || String(c).indexOf('平尾') === 0) out.pte += amt;
       else if(String(c).indexOf('连肖') === 0) out.lx += amt;
       else if(/^(二中二|三中二|三中三):/.test(String(c))) out.em += amt;
     });
@@ -15434,11 +15505,11 @@ function billPayoutByCat(d){
   activeOrders().forEach(function(o){
     eachUniqueOrderCode(o, function(c, amt){
       var s = String(c), mult = 0;
-      if(s.indexOf('平特') === 0 || s.indexOf('连肖') === 0 || /^(二中二|三中二|三中三):/.test(s)){
+      if(s.indexOf('平特') === 0 || s.indexOf('平尾') === 0 || s.indexOf('连肖') === 0 || /^(二中二|三中二|三中三):/.test(s)){
         try{ mult = codeWinMult(c, d) || 0; }catch(e){ mult = 0; }
       }
       if(mult > 0){
-        if(s.indexOf('平特') === 0) out.pte += amt * mult;
+        if(s.indexOf('平特') === 0 || s.indexOf('平尾') === 0) out.pte += amt * mult;
         else if(s.indexOf('连肖') === 0) out.lx += amt * mult;
         else out.em += amt * mult;
       }
@@ -15849,7 +15920,7 @@ function todayReconData(){
   var pteMap = {};
   list.forEach(function(o){
     eachUniqueOrderCode(o, function(c, amt){
-      if(c.indexOf('平特') === 0) pteMap[c] = (pteMap[c] || 0) + amt;
+      if(c.indexOf('平特') === 0 || c.indexOf('平尾') === 0) pteMap[c] = (pteMap[c] || 0) + amt;
     });
   });
   var pteFull = 0;
@@ -16459,6 +16530,10 @@ function genStatement(){
           var base = n===2?4:n===3?10:30;
           mult = zs.indexOf('马') >= 0 ? base - 0.5 : base;
         }
+      } else if(code.indexOf('平尾') === 0){
+        var _tw = parseInt(code.replace('平尾',''), 10);
+        var _twHit = Number(specialNum) % 10 === _tw || regularNums.some(function(n){ return Number(n) % 10 === _tw; });
+        if(_twHit) mult = _tw === 0 ? 1 : 0.8;
       } else if(code.startsWith('平特')){
         var z = code.replace('平特','');
         if(hitZodiacSet[z]) mult = code === '平特马' ? 1.8 : payMultSingle;  // 含特码生肖

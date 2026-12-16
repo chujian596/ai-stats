@@ -159,6 +159,34 @@ add('D 5号复式出10组三中三', d5codes.length===10 && d5codes.every(c=>/^�
 add('D 5号复式金额=1000', Math.abs(num((d5all[0]||{}).amount)-1000)<0.02, {amt:(d5all[0]||{}).amount});
 // 前置「复式/复试」词形、产品+复式连写、复式裸金额（无「各X」）已在 ②c 归一补齐并转入 A 段断言
 
+/* ---------- E. 平尾并入平特类目（分账/账单/赔回） ---------- */
+reset();
+document.getElementById('input').value='平尾1尾100\n平特猴200';
+let ethrew='';
+try{ doSave(); }catch(e){ ethrew=e.message||String(e); }
+await WAIT(200);
+add('E 平尾平特可落账', !ethrew, {ethrew});
+if(typeof catOfCode==='function'){
+  add('E 平尾归类 pte', catOfCode('平尾1')==='pte', {got:catOfCode('平尾1')});
+}
+if(typeof billSalesByCat==='function'){
+  const esales=billSalesByCat();
+  add('E 账单平特含平尾=300', Math.abs(esales.pte-300)<0.02, {got:esales.pte});
+}
+if(typeof billPayoutByCat==='function'){
+  const d1={specialNum:'13',regularNums:[1,2,3,4,5,6]};   // 平码1 尾1命中
+  const p1=billPayoutByCat(d1);
+  add('E 尾1命中赔80进pte', Math.abs(p1.pte-80)<0.02, {got:p1.pte});
+  // 单独落平尾0，验 0 尾 1 倍
+  reset();
+  document.getElementById('input').value='平尾0尾100';
+  try{ doSave(); }catch(e){}
+  await WAIT(200);
+  const d2={specialNum:'10',regularNums:[22,24,25,26,27,28]}; // 特码10 尾0命中
+  const p2=billPayoutByCat(d2);
+  add('E 尾0命中赔100进pte', Math.abs(p2.pte-100)<0.02, {got:p2.pte});
+}
+
 /* ---------- 反例：缺目标必须抛错，不得猜全号 ---------- */
 function parseErr(v){ try{ parseLine(v); return ''; }catch(e){ return e.message||String(e); } }
 add('反例 尾缺目标抛错', parseErr('尾1000').indexOf('尾数没写目标')>=0, {msg:parseErr('尾1000')});
