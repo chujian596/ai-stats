@@ -495,6 +495,7 @@
   .rank-matrix{min-width:420px}
   .rank-matrix th,.rank-matrix td{white-space:nowrap}
   .rank-matrix .zero{color:var(--faint);opacity:.7}
+  .zrank .m-n{color:var(--faint);font-size:10px;margin-left:3px}
   .crowd-hit{font-size:11.5px;color:var(--muted);line-height:1.85;margin-top:9px;padding-top:8px;border-top:1px dashed var(--line)}
   .crowd-hit b{color:var(--ink)}
   .crowd-hist{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:4px}
@@ -591,7 +592,7 @@
         <div class="ov-grid" id="ovExtraGrid"></div>
         <div class="subcard" style="margin-top:12px">
           <h3>历史开出位置频次</h3>
-          <div class="subhint">只记落在共识榜第几名 · 不记生肖 · 各站池档位独立计票排名</div>
+          <div class="subhint">只记落在共识榜第几名 · 不记生肖 · 各站池档位独立计票排名 · 命中率＝中站次/有记录站次（站次口径）</div>
           <div id="ovRankPos"></div>
         </div>
         <div class="subcard" style="margin-top:12px">
@@ -1150,7 +1151,7 @@
     </div>
   </section>
 
-  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.35</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
+  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.36</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
 </div>
 
 <div class="modal hidden" id="rulesModal" aria-hidden="true">
@@ -1399,8 +1400,13 @@
     var noneSum=keys.reduce(function(a,k){return a+rp.boards[k].tiers[tk].summary.rankNone;},0);
     var none=noneSum>0?'<tr><td>未上榜</td>'+keys.map(function(k){ return '<td>'+rp.boards[k].tiers[tk].summary.rankNone+'</td>'; }).join('')+'</tr>':'';
     var periods='<tr><td>期数</td>'+keys.map(function(k){ return '<td class="zero">'+rp.boards[k].tiers[tk].summary.periods+'</td>'; }).join('')+'</tr>';
+    var hitRow='<tr><td>命中率</td>'+keys.map(function(k){
+      var b=rp.boards[k], s=b.tiers[tk].summary;
+      var hr=s.hitRate==null?'—':(Math.round(s.hitRate*1000)/10+'%');
+      return '<td><b>'+hr+'</b><div class="m-n">'+s.hit+'/'+s.elig+' 站次</div></td>';
+    }).join('')+'</tr>';
     box.innerHTML='<div class="tier-bar">'+tierBtn+'</div>'
-      +'<div class="table-scroll"><table class="zrank rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+none+periods+'</tbody></table></div>';
+      +'<div class="table-scroll"><table class="zrank rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+none+hitRow+periods+'</tbody></table></div>';
     Array.prototype.forEach.call(box.querySelectorAll('[data-rptier]'),function(b){
       b.addEventListener('click',function(){ S.rankTier=b.dataset.rptier; refreshRankPos(); });
     });

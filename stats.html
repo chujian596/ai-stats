@@ -600,12 +600,17 @@ function rankPosSection(){
     return '<tr><td class="m-z">'+label+'</td>'+tds+'</tr>';
   }).join('');
   var periods='<tr><td class="m-z">期数</td>'+keys.map(function(k){ return '<td class="m-cell zero">'+rp.boards[k].tiers[tk].summary.periods+'</td>'; }).join('')+'</tr>';
+  var hitRow='<tr><td class="m-z">命中率</td>'+keys.map(function(k){
+    var b=rp.boards[k], s=b.tiers[tk].summary;
+    var hr=s.hitRate==null?'—':(Math.round(s.hitRate*1000)/10+'%');
+    return '<td class="m-cell"><b>'+hr+'</b><div class="m-n">'+s.hit+'/'+s.elig+' 站次</div></td>';
+  }).join('')+'</tr>';
   return '<section class="card" id="rankPosCard"><div class="card-head"><div class="card-title"><span class="sec-no">03</span><h3>历史开出位置频次</h3></div><span class="card-note">只记落在第几名 · 不记生肖</span></div>'
     +rankValidationBlock(rp.rankValidation)
     +'<div class="sub-block"><div class="sub-head"><b>名次桶分布</b><span class="card-note">各站池档位独立计票</span></div>'
     +'<div class="tier-bar compact">'+tierBtn+'</div>'
-    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+periods+'</tbody></table></div>'
-    +'<div class="method"><b>读法：</b>上表看各维度榜单首位/前三位/末三位的历史命中与基线；推荐榜看命中，杀三反向榜看规避成功。下表看开出项落在共识榜的名次桶（第1位、2–3位、4–6位、7位+、未上榜）。样本不足 30 期仅供参考，不下结论。</div></div></section>';
+    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+hitRow+periods+'</tbody></table></div>'
+    +'<div class="method"><b>读法：</b>上表看各维度榜单首位/前三位/末三位的历史命中与基线；推荐榜看命中，杀三反向榜看规避成功。下表看开出项落在共识榜的名次桶（第1位、2–3位、4–6位、7位+、未上榜），并附各榜命中率＝中站次 / 有记录站次（站次口径，非期次口径）。样本不足 30 期仅供参考，不下结论。</div></div></section>';
 }
 function bindRankTier(){
   var card=$('rankPosCard'); if(!card) return;
