@@ -8813,6 +8813,72 @@ function mergeComboStandaloneLines(text){
   }
   return out.join('\n');
 }
+// F-314 P4：玩法单写一行向下继承（连肖 / 平特）。
+// 「连肖」独占一行后，紧随的裸生肖行补上该玩法前缀；遇到别的玩法/组合/波色行才清空暂存。
+// 连肖至少要 2 肖，单肖承前后仍走既有裸肖歧义弹窗兜底，不静默落账。
+function inheritZodTitleLines(text){
+  var Z = '[马蛇龙兔虎牛鼠猪狗鸡猴羊]';
+  var PROD = '平特|连肖|特肖|红波|蓝波|绿波|单数|双数|大数|小数|二中二|三中二|三中三|合数';
+  var lines = String(text||'').split('\n').map(function(l){ return l.trim(); });
+  var out = [], pending = '';
+  for(var i=0;i<lines.length;i++){
+    var s = lines[i];
+    if(!s){ out.push(''); continue; }
+    var tm = s.match(/^(连肖|平特)\s*[:：]?\s*$/);
+    if(tm){ pending = tm[1]; continue; }
+    if(pending){
+      var hasProd = new RegExp(PROD).test(s);
+      if(!hasProd && new RegExp(Z).test(s)){
+        s = pending + s;
+      } else {
+        pending = '';
+      }
+    }
+    out.push(s);
+  }
+  return out.join('\n');
+}
+// F-314 P2：玩法写在金额最后（马龙兔100连肖 / 马龙100平特）→ 玩法挪到前面。
+// 按逗号/顿号逐分句处理，保证一行多注时每一句都能前移；须在裸肖预扫描之前归一。
+function moveTrailingPlayToFront(text){
+  var ZS = '[马蛇龙兔虎牛鼠猪狗鸡猴羊]';
+  var re = new RegExp('(' + ZS + '{1,5})\\s*([0-9]+(?:\\.[0-9]+)?)\\s*(连肖|平特)\\s*(?:元|米|块|钱|圆)?\\s*$');
+  return String(text||'').split('\n').map(function(line){
+    return line.split(/([，、])/).map(function(seg, idx){
+      if(idx % 2 === 1) return seg;
+      return seg.replace(re, function(m, zs, amt, play){ return play + zs + ' ' + amt; });
+    }).join('');
+  }).join('\n');
+}
+// F-314 P5：同一行逗号并列，次注没写玩法词时承前一注的连肖/平特。
+// 只承前连肖/平特两类明确玩法；波色/单双/大小/组合/特肖不承前，避免误猜。
+// 组合码「产品:号码,号码」先保护，号码逗号不参与分句。
+function carryPlayAcrossClauses(text){
+  var Z = '[马蛇龙兔虎牛鼠猪狗鸡猴羊]';
+  var PROD = '红波|蓝波|绿波|单数|双数|大数|小数|二中二|三中二|三中三|合数|特肖';
+  var lines = String(text||'').split('\n');
+  var out = lines.map(function(line){
+    var prot = [];
+    var l = line.replace(/(二中二|三中三|三中二):(\d{2}(?:,\d{2})+)/g, function(m){
+      prot.push(m); return '『C'+(prot.length-1)+'』';
+    });
+    var parts = l.split(/[，、]/).map(function(s){ return s.trim(); }).filter(Boolean);
+    if(parts.length < 2) return line;
+    var lastPlay = '';
+    var rebuilt = parts.map(function(p){
+      var pm = p.match(/(平特|连肖)/);
+      if(pm){ lastPlay = pm[1]; return p; }
+      if(lastPlay && new RegExp(Z).test(p) && !new RegExp(PROD).test(p)){
+        return lastPlay + p;
+      }
+      return p;
+    });
+    var res = rebuilt.join('，');
+    res = res.replace(/『C(\d+)』/g, function(m, i){ return prot[+i]; });
+    return res;
+  });
+  return out.join('\n');
+}
 function normalizeComboLine(line){
   line = String(line || '');
   // 括号/等号写法：三中三[21-28-39]=各组20 → 三中三21-28-39各组20
@@ -8954,6 +9020,8 @@ function parseLine(text){
   const _zchars = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
   text = text.replace(new RegExp('(['+_zchars+'])\\s+(?=['+_zchars+'])', 'g'), '$1');
   text = text.replace(/连\s*肖\s*/g, '连肖');
+  // F-314 P7：玩法词后的冒号清理（连肖:马龙兔100 / 平特:马100），避免冒号把玩法和生肖断开进裸肖歧义
+  text = text.replace(/(连肖|平特)\s*[:：]\s*/g, '$1');
   text = text.replace(new RegExp('平\\s*特\\s*(?=['+_zchars+'])', 'g'), '平特');
   text = text.replace(new RegExp('特\\s*肖\\s*(?=['+_zchars+'])', 'g'), '特肖');
   text = text.replace(new RegExp('特\\s+(?=['+_zchars+'])', 'g'), '特');
@@ -9060,6 +9128,11 @@ function parseLine(text){
   text = text.replace(/一十/g,'10').replace(/二十/g,'20').replace(/三十/g,'30').replace(/四十/g,'40').replace(/五十/g,'50');
   text = text.replace(/六十/g,'60').replace(/七十/g,'70').replace(/八十/g,'80').replace(/九十/g,'90');
   text = text.replace(/壹佰/g,'100').replace(/贰佰/g,'200');
+  // F-314 P2：玩法写在金额最后（马龙兔100连肖 / 马龙100平特）→ 玩法挪到前面，交既有词前规则解析；
+  // 只认词尾是连肖/平特，组合玩法（三中三…）走既有「号码在前」规则，不受影响。
+  text = text.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,5})\s*([0-9]+(?:\.[0-9]+)?)\s*(连肖|平特)\s*(?:元|米|块|钱|圆)?\s*$/, function(m, zs, amt, play){
+    return play + zs + ' ' + amt;
+  });
   // 不支持号码范围：01至03 / 01~03 很容易误输成整段，直接拒绝，避免误扩成几十个号
   if(/(?:^|[^0-9])\d{2}\s*(?:至|到|~|～)\s*\d{2}/.test(text)){
     throw new Error('不支持号码范围，请逐个写号码');
@@ -9214,6 +9287,10 @@ function parseLine(text){
   codeText = codeText.replace(/([三四五])连肖\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/g, '连肖$2');
   codeText = codeText.replace(/平特?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})([二三四五])连肖?/g, (m, z, n) => '连肖' + z);
   codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})([二三四五])连肖?/g, (m, z, n) => '连肖' + z);
+  // F-314 P3：连肖数字后缀未转中文（马龙兔3连肖）→ 与前缀一样归一成「连肖+生肖」
+  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})([2-5])\s*连肖/g, (m, z) => '连肖' + z);
+  // F-314 P1：纯连肖后缀（马龙兔连肖）→ 连肖马龙兔；平特后缀既有规则已支持，这里补连肖
+  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})连肖/g, '连肖$1');
   codeText = codeText.replace(/([二三四五])连肖([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/g, '连肖$2');
   codeText = codeText.replace(/^澳门|^澳/, '');   // 「澳门01.02」整词剔掉，只去「澳」会剩「门01」被当非法片段丢弃
   // "蛇数"→展开蛇的所有号码
@@ -10930,6 +11007,15 @@ function doSave(overrideText){
   let text = _isOverride ? String(overrideText) : document.getElementById('input').value;
   // 混搭/多类：分号先拆行；同一行不同玩法前缀前也拆行，避免组合词互相吞并
   text = text.replace(/[；;]/g, '\n');
+  // F-314 P6：英文逗号当注分隔（100,连肖… / 100,马龙…）；组合码「产品:号码,号码」先保护，号码逗号不动。
+  (function(){
+    var _cp = [];
+    text = text.replace(/(二中二|三中三|三中二):(\d{2}(?:,\d{2})+)/g, function(m){
+      _cp.push(m); return '『C'+(_cp.length-1)+'』';
+    });
+    text = text.replace(/(\d)\s*,\s*(?=(?:平特|连肖|特肖|红波|蓝波|绿波|二中二|三中二|三中三|[马蛇龙兔虎牛鼠猪狗鸡猴羊]))/g, '$1\n');
+    text = text.replace(/『C(\d+)』/g, function(m, i){ return _cp[+i]; });
+  })();
   // 澳下：/港下： 是下注标记，不是号码；澳门行去掉标记，香港行换成「香港」
   text = text.replace(/(^|\n)\s*[（(]?\s*(澳下|澳门下|港下|香港下)\s*[:：]?/g, function(m, nl, tag){
     return nl + (/^(港|香港)/.test(tag) ? '香港 ' : '');
@@ -10946,8 +11032,8 @@ function doSave(overrideText){
   // 生肖之间的空格先合并，避免「特肖 龙 虎 兔 各100」被当成单个肖而漏问
   var _zchars0 = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
   text = text.replace(new RegExp('(['+_zchars0+'])[ \\t　]+(?=['+_zchars0+'])', 'g'), '$1');
-  text = text.replace(new RegExp('特\\s*肖\\s*(?=['+_zchars0+'])', 'g'), '特肖');
-  text = text.replace(new RegExp('特\\s+(?=['+_zchars0+'])', 'g'), '特');
+  text = text.replace(new RegExp('特[ \\t　]*肖[ \\t　]*(?=['+_zchars0+'])', 'g'), '特肖');
+  text = text.replace(new RegExp('特[ \\t　]+(?=['+_zchars0+'])', 'g'), '特');
   // 「每肖」明确是每生肖；「每」单写等同于「各」，走歧义确认
   text = text.replace(/每肖/g, '各肖').replace(/每位/g, '每个').replace(/每(?=\s*[0-9])/g, '各');
   // 中文金额先转，避免「各一百」在歧义检测前漏掉
@@ -10961,6 +11047,10 @@ function doSave(overrideText){
   text = text.split('\n').map(normalizeComboLine).join('\n');
   // 玩法单写一行 / 「X各组10」单写一行：并到号码行，避免整行被丢掉
   try { text = mergeComboStandaloneLines(text); } catch(e){}
+  // F-314 P2：词尾玩法前移；P5：分句承前连肖/平特；P4：玩法标题行向下继承裸肖行
+  try { text = moveTrailingPlayToFront(text); } catch(e){}
+  try { text = carryPlayAcrossClauses(text); } catch(e){}
+  try { text = inheritZodTitleLines(text); } catch(e){}
   // 预处理：去"米"单位、去"共..."汇总行、每行裸生肖各数自动加"特"（保留换行）
   text = text.replace(/米/g, '');
   text = text.split('\n').map(line => {
@@ -11263,6 +11353,8 @@ function doSave(overrideText){
       var _after = _t.charAt(_m.index + _m[0].length);
       // 点分隔号码（05.17.29）和横杠号码不算金额，避免把一行号码拆成两单
       if(_last === '.' || _after === '.') _isAmt = false;
+      // F-314 P3：3连肖 / 马龙兔3连肖 里的数字是连数，不是金额，不能当切段锚点
+      else if(_after === '连') _isAmt = false;
       // 行首的"特"是玩法前缀，紧贴的数字是号码不是金额
       else if(_last === '特' && _before.trim() === '特') _isAmt = false;
       else if(/^[特]?[头尾]$/.test(_before.trim())) _isAmt = false;
