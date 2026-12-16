@@ -31,6 +31,11 @@ mergeStandalone=grab(r'function mergeComboStandaloneLines\(', optional=True) or 
 moveTrail=grab(r'function moveTrailingPlayToFront\(', optional=True) or ''
 carry=grab(r'function carryPlayAcrossClauses\(', optional=True) or ''
 inherit=grab(r'function inheritZodTitleLines\(', optional=True) or ''
+playTag=grab(r'function playTagOf\(', optional=True) or ''
+pretty=grab(r'function prettyRawLine\(', optional=True) or ''
+stripWord=grab(r'function stripPlayWord\(', optional=True) or ''
+tagDisp=grab(r'function tagDisplayText\(', optional=True) or ''
+escFn=grab(r'function esc\(', optional=True) or 'function esc(x){return String(x==null?"":x);}'
 lxZodVar = "var LX_ZOD = '[马蛇龙兔虎牛鼠猪狗鸡猴羊]';" if lxBlocks else ''
 hkLine=grab(r'function isHKLine\('); hkStrip=grab(r'function stripHKMark\(')
 fix=grab(r'function showFixDialog\(rawLine, msg\)', optional=True) or 'function showFixDialog(){return false;}'
@@ -186,7 +191,7 @@ CASES = [
 
 ]
 
-runner = pre + cnToNum + "\n" + parseLine + "\n" + attr + "\n" + hkLine + "\n" + hkStrip + "\n" + fix + "\n" + doSave + "\n" + """
+runner = pre + cnToNum + "\n" + parseLine + "\n" + attr + "\n" + hkLine + "\n" + hkStrip + "\n" + fix + "\n" + escFn + "\n" + playTag + "\n" + pretty + "\n" + stripWord + "\n" + "var tagWordMode='raw';\n" + tagDisp + "\n" + doSave + "\n" + """
 const CASES = """ + json.dumps(CASES, ensure_ascii=False) + """;
 let ok=0, needConfirm=0, fail=0;
 for(const [name, text, expAmt] of CASES){

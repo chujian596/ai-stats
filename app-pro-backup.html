@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.28-Pro</title>
+<title>录单Pro · v61.29-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -137,6 +137,7 @@ html[data-system-theme="dark"] #quickSaveBtn{background:#2457d6!important;border
 #ordersList>div:first-child{border:1px solid #e5eaf2!important;border-radius:12px!important;background:#f8fafc!important;padding:8px 10px!important}
 #ordersList{font-size:12px!important}
 #ordersList .od-toggle-text{color:#2457d6!important;font-weight:650}
+.play-tag{display:inline-block;flex:0 0 auto;text-align:center;font-size:10px;line-height:16px;padding:0 5px;min-width:40px;border-radius:4px;background:#f1f5f9;color:#475569;font-weight:700;border:1px solid #e2e8f0;margin-right:7px;vertical-align:1px}
 #tab-pay,#tab-split,#tab-settings{font-size:12px!important}
 #tab-pay table,#tab-split pre,#tab-settings table{font-size:12px!important}
 .pro-settings-dock{bottom:calc(76px + env(safe-area-inset-bottom))!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;width:calc(100% - 24px)!important;max-width:536px!important;z-index:80!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important}
@@ -306,6 +307,7 @@ html[data-system-theme="dark"] #settingsModal button[style*="color: rgb(207, 19,
 html[data-system-theme="dark"] #settingsModal button[style*="color:#cf1322"]{color:#ff8a8a!important}
 html[data-system-theme="dark"] .order-cust-card>div:first-child button,
 html[data-system-theme="dark"] #ordersList button{background:#14243a!important;border-color:#354762!important;color:#cbd8ea!important}
+html[data-system-theme="dark"] .play-tag{background:#14243a!important;border-color:#354762!important;color:#cbd8ea!important}
 html[data-system-theme="dark"] .ai-ov button{background:#14243a!important;border-color:#354762!important;color:#cbd8ea!important}
 html[data-system-theme="dark"] #billRollTip,
 html[data-system-theme="dark"] #hkDrawBar{background:#332a15!important;border-color:#7a5b1c!important;color:#f6d48a!important}
@@ -604,6 +606,13 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0 0 8px;padding:6px 8px;border:1px solid #f0c36d;background:#fffbe6;border-radius:8px;font-size:12px;color:#b45309">
       <span style="white-space:nowrap">香港飞单默认（所有客户）</span>
       <button type="button" id="hkGlobalModeBtn" onclick="openHKModeSheet()" style="flex:1;max-width:190px;padding:5px 8px;border:1px solid #e8c574;border-radius:5px;background:#fff;color:#b45309;font-size:12px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">全飞 ▾</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0 0 8px;padding:6px 8px;border:1px solid #e5e7eb;background:#fff;border-radius:8px">
+      <span style="font-size:12px;color:#666;white-space:nowrap">清单显示：</span>
+      <div style="display:flex;flex:1;max-width:200px;border:1px solid #d9e2ec;border-radius:8px;overflow:hidden">
+        <button id="tagModeRaw" onclick="switchTagWordMode('raw')" style="flex:1;border:0;padding:7px 0;font-size:12px;font-weight:600;cursor:pointer;background:#1f2937;color:#fff">保留原文</button>
+        <button id="tagModeStrip" onclick="switchTagWordMode('strip')" style="flex:1;border:0;border-left:1px solid #d9e2ec;padding:7px 0;font-size:12px;font-weight:600;cursor:pointer;background:#fff;color:#475569">精简显示</button>
+      </div>
     </div>
     <div id="ordersList"></div>
     <div id="hkFlyBox" style="margin-top:8px"></div>
@@ -1190,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.28-Pro';
+var APP_VER = 'v61.29-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -9576,6 +9585,74 @@ function codeSalesForOrder(o, prod){
 }
 // 同一单里同一个代码只算一次：codeAmts 已是该代码合并后的总额，再按 codes 逐次累加会翻倍
 
+// 逐注行玩法标签：只做展示层归类，不改金额/识别/结算口径。优先级：组合 > 平特 > 连肖 > 波色 > 单双 > 大小 > 特肖 > 特号。
+function playTagOf(line){
+  var t = String(line || '');
+  var Z = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
+  if(/二中二/.test(t)) return '二中二';
+  if(/三中二/.test(t)) return '三中二';
+  if(/三中三/.test(t)) return '三中三';
+  if(/平特|平肖/.test(t)) return '平特';
+  if(new RegExp('[' + Z + ']平(?!特)').test(t)) return '平特';
+  if(/连肖/.test(t)) return '连肖';
+  if(/[二三四五2-5]\s*连/.test(t)) return '连肖';
+  if(/红波/.test(t)) return '红波';
+  if(/绿波/.test(t)) return '绿波';
+  if(/蓝波/.test(t)) return '蓝波';
+  if(/单数|合数单/.test(t)) return '单';
+  if(/双数|合数双/.test(t)) return '双';
+  if(/(^|[^红蓝绿波合数大小])单(?=\s*\d|\s*$)/.test(t)) return '单';
+  if(/(^|[^红蓝绿波合数大小])双(?=\s*\d|\s*$)/.test(t)) return '双';
+  if(/大数/.test(t)) return '大';
+  if(/小数/.test(t)) return '小';
+  if(/(^|[^数])大(?=\s*\d|\s*$)/.test(t)) return '大';
+  if(/(^|[^数])小(?=\s*\d|\s*$)/.test(t)) return '小';
+  if(new RegExp('[' + Z + ']').test(t)) return '特肖';
+  return '特号';
+}
+
+// 精简显示：只剥离与标签重复的玩法词（展示层，不动解析/落账/复制原文）。
+function stripPlayWord(tag, text){
+  var x = String(text || '').trim();
+  if(tag === '二中二' || tag === '三中二' || tag === '三中三'){
+    x = x.replace(/^(二中二|三中二|三中三)\s*/, '');
+  } else if(tag === '平特'){
+    x = x.replace(/^(平特|平肖)\s*/, '');
+    x = x.replace(/平(?=\s*\d)/, '');
+    x = x.replace(/([\u4e00-\u9fa5])(\d)/, '$1 $2');
+  } else if(tag === '连肖'){
+    x = x.replace(/^(二连|三连|四连|五连|[2-5]连)\s*/, '');
+    x = x.replace(/连肖\s*/, '');
+    x = x.replace(/([\u4e00-\u9fa5])(\d)/, '$1 $2');
+  } else if(tag === '红波' || tag === '绿波' || tag === '蓝波'){
+    x = x.replace(/^(红波|绿波|蓝波)\s*/, '');
+  }
+  return x.replace(/\s+/g, ' ').trim();
+}
+
+// 清单玩法词显示模式：raw=保留原文（默认），strip=精简剥离重复词；本地记忆，复制仍走原文。
+var tagWordMode = 'raw';
+try{ tagWordMode = localStorage.getItem(sk('tag_word_mode_v1')) === 'strip' ? 'strip' : 'raw'; }catch(e){}
+function switchTagWordMode(m){
+  tagWordMode = (m === 'strip') ? 'strip' : 'raw';
+  try{ localStorage.setItem(sk('tag_word_mode_v1'), tagWordMode); }catch(e){}
+  syncTagModeBtns();
+  if(typeof renderOrdersList === 'function') renderOrdersList();
+}
+function syncTagModeBtns(){
+  var r = document.getElementById('tagModeRaw'), s = document.getElementById('tagModeStrip');
+  if(!r || !s) return;
+  var on = 'background:#1f2937;color:#fff;', off = 'background:#fff;color:#475569;';
+  var base = 'flex:1;border:0;padding:7px 0;font-size:12px;font-weight:600;cursor:pointer;';
+  r.style.cssText = base + (tagWordMode === 'raw' ? on : off);
+  s.style.cssText = base + 'border-left:1px solid #d9e2ec;' + (tagWordMode === 'strip' ? on : off);
+}
+function tagDisplayText(tag, rawText){
+  var x = prettyRawLine(rawText);
+  if(tagWordMode === 'strip') x = stripPlayWord(tag, x);
+  return x;
+}
+
 // 一条订单里每一行各多少钱：新单直接读保存时的 lines，老单按原文重新解析算一遍。
 
 // 把内部存的行文还原成好看的样子：三中三:03,17,20 → 三中三 03.17.20；三中三复式19 43 03… → 三中三 19.43.03…
@@ -11858,14 +11935,13 @@ function doSave(overrideText){
     let display;
     if(p.codes[0] && p.codes[0].indexOf(':') >= 0){
       const prod = p.codes[0].split(':')[0];
-      display = `${prod}(${p.codes.length}组) 每组${p.price}元 = ${amount.toFixed(2)}元`;
+      const _pt = playTagOf(prod);
+      display = `<span class="play-tag">${esc(_pt)}</span>${prod}(${p.codes.length}组) 每组${p.price}元 = ${amount.toFixed(2)}元`;
     } else {
       const modeTxt = p.isPer ? '×' : '=';
-      // 判断产品类型标签（平特/连肖代码本身已含产品名，不重复加）
       const c0 = p.codes[0] || '';
-      let label = '';
-      if(c0.indexOf('平特') !== 0 && c0.indexOf('连肖') !== 0 && /^\d{2}$/.test(c0)) label = '特号 ';
-      display = `${label}${p.codes.join(' ')} ${modeTxt} ${p.price} = ${amount.toFixed(2)}元`;
+      const _pt = playTagOf(p.raw || c0);
+      display = `<span class="play-tag">${esc(_pt)}</span>${p.codes.join(' ')} ${modeTxt} ${p.price} = ${amount.toFixed(2)}元`;
     }
     results.push({ d: display, price: p.price, isPer: !!p.isPer, qty: qty });
   });
@@ -11894,7 +11970,8 @@ function doSave(overrideText){
     const qty = p.codes.length;
     const unit = p.isPer ? p.price : (p.price / qty);
     const amount = qty * unit;
-    results.push(`香港单 ${p.codes.join(' ')} ${p.isPer?'×':'='} ${p.price} = ${amount.toFixed(2)}元`);
+    const _hpt = playTagOf(p.raw || p.codes.join(' '));
+    results.push(`香港单 <span class="play-tag">${esc(_hpt)}</span>${p.codes.join(' ')} ${p.isPer?'×':'='} ${p.price} = ${amount.toFixed(2)}元`);
   });
   // 本次若全是香港行，不能落一条空的澳门单（会出现「合计0.00」的幽灵单 + 单数翻倍）
   if(parsed.filter(p=>!p.hk).length > 0) orders.push({
@@ -12015,9 +12092,11 @@ renderAll();
       const unit = p.isPer ? p.price : (p.price / q);
       const amount = q * unit;
       _pvTotal += amount;
-      var _rv = String(p.raw || p.codes.join(' '));
+      var _raw = String(p.raw || p.codes.join(' '));
+      var _pt = playTagOf(_raw);
+      var _rv = _raw;
       if(_rv.length > 46) _rv = _rv.slice(0, 44) + '…';
-      _pvLines.push((p.hk ? '香港单 ' : '') + _rv + ' → ' + q + '项 / ' + amount.toFixed(2) + '元');
+      _pvLines.push((p.hk ? '香港单 ' : '') + '<span class="play-tag">' + esc(_pt) + '</span>' + _rv + ' → ' + q + '项 / ' + amount.toFixed(2) + '元');
     });
     // 分类小结：特号 / 二三中三 / 其他（平特连肖等），让总额能一眼对上
     var _cTe=0, _cEm=0, _cOt=0;
@@ -12460,6 +12539,7 @@ function renderOrdersList(){
   const box = document.getElementById('ordersList');
   if(!box) return;
   renderHKGlobalModeBtn();
+  syncTagModeBtns();
   const _st = orderFilterState();
   const groups = {};
   const _custOrders = customerOrders();   // 港澳客户订单镜像，只用于列表/合计
@@ -12566,7 +12646,8 @@ function renderOrdersList(){
       if(_items.length){
         _items.forEach((it, ri) => {
           const _aTxt = (it.a == null || isNaN(it.a)) ? '' : ('= ' + (Math.round(it.a * 100) / 100).toFixed(2).replace(/\.00$/, '') + ' 元');
-          h += `<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;color:#333;margin-bottom:2px;font-size:13px"><span style="word-break:break-all">${ri===0?_badge:''}${esc(prettyRawLine(it.r))}</span><span style="color:#1677ff;font-size:11px;white-space:nowrap;flex:0 0 auto">${_aTxt}</span></div>`;
+          const _pt = playTagOf(it.r);
+          h += `<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;color:#333;margin-bottom:2px;font-size:13px"><span style="word-break:break-all">${ri===0?_badge:''}<span class="play-tag">${esc(_pt)}</span>${esc(tagDisplayText(_pt, it.r))}</span><span style="color:#1677ff;font-size:11px;white-space:nowrap;flex:0 0 auto">${_aTxt}</span></div>`;
         });
       } else {
         h += `<div style="color:#333;font-size:13px">${_badge}${esc((o.codes||[]).join(' '))}</div>`;
