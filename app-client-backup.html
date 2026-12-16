@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.27</title>
+<title>录单 · v61.28</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.27';
+var APP_VER = 'v61.28';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -8917,16 +8917,24 @@ function normalizeComboLine(line){
   }
   var defs = [['二中二', 2], ['三中二', 3], ['三中三', 3]];
   var SEP = '[\\s,，、\\-\\u2010-\\u2015\\/]+';
-  // ②c 玩法在前 + 多号 + 裸金额（无各/组后缀）：先剥末尾金额再提号，号数 ≥ 基数+1 按复式每组口径归一；单组裸金额保留现有总额口径。
+  // ②c 玩法在前 / 复式前置 / 产品+复式连写 + 号串 + 裸金额（无各/组后缀）：
+  // 先剥末尾金额再提号；号数=基数按单组总额（不展开），号数≥基数+1 按复式每组下注口径归一。
   // 必须在下面「复式+号串」规则之前跑，否则裸金额 100 会被当号码拆成 10、0。
   (function(){
-    var m = line.match(/^((?:香港|澳门|澳|港)\s*)?(二中二|三中二|三中三)\s*(?:复式?)?\s*(.+?)\s*([0-9]+(?:\.\d+)?)\s*$/);
+    var m = line.match(/^((?:香港|澳门|澳|港)\s*)?(?:复(?:式)?\s*)?(二中二|三中二|三中三)\s*(?:复式?)?\s*(.+?)\s*([0-9]+(?:\.\d+)?)\s*$/);
     if(!m) return;
     var hk=m[1]||'', prod=m[2], body=m[3], amt=m[4];
     var nums=(body.match(/\d{1,2}/g)||[]).filter(x=>{var n=+x;return n>=1&&n<=49;});
     var need=prod==='二中二'?2:3;
-    if(nums.length < need+1) return;
-    line=hk+prod+'复式'+nums.join(' ')+' 各组'+amt;
+    if(nums.length < need) return;
+    var hasSuffix=/(各|每|组|号|个|件|样|款|肖|注|码|只)\s*[0-9]+(?:\.[0-9]+)?\s*$/.test(line);
+    // 单组后缀行（如 三中三…各组5）交后续汇总/各组规则；复式后缀行在此按每组口径归一
+    if(hasSuffix && nums.length === need) return;
+    if(nums.length === need){
+      line=hk+prod+':'+nums.join(',')+' '+amt;          // 单组：整包总额，不展开
+    } else {
+      line=hk+prod+'复式'+nums.join(' ')+' 各组'+amt;  // 复式：每组下注
+    }
   })();
   // ②b 号串在前、玩法在末尾 + 各组/各X：号数 ≥ 基数+1 挪成「玩法复式 + 号串 + 各组X」；号数刚好=基数按普通组合单
   (function(){

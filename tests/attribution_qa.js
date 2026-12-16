@@ -42,6 +42,9 @@ const A=[
   ['连肖斜杠金额','连肖鼠马兔/50',['连肖鼠马兔'],false,50],
   ['二中二组合','二中二 10,19 各10',['二中二:10,19'],true,10],
   ['三中三组合','三中三 10,22,19 各组5',['三中三:10,22,19'],true,5],
+  ['复式前置单组','复式三中三 04-07-18 100',['三中三:04,07,18'],false,100,true],
+  ['复试别字单组','复试三中三 04-07-18 100',['三中三:04,07,18'],false,100,true],
+  ['产品复式连写单组','三中三复式04-07-18 100',['三中三:04,07,18'],false,100,true],
   ['生肖各数展开','马各数5',['01','13','25','37','49'],true,25],
   ['双肖各号','狗羊各号10',['09','21','33','45','12','24','36','48'],true,80],
   ['红波聚合','红波各10',['红波'],true,10],
@@ -56,9 +59,13 @@ const A=[
   ['平尾斜杠','平尾1/100',['平尾1'],true,100],
   ['平尾多尾','平特尾1.2.3各100',['平尾1','平尾2','平尾3'],true,300],
 ];
-for(const [name,text,expCodes,expPer,expAmtV] of A){
+for(const [name,text,expCodes,expPer,expAmtV,norm] of A){
   let r=null, err='';
-  try{ r=parseLine(text); }catch(e){ err=e.message||String(e); }
+  try{
+    let src=text;
+    if(norm && typeof normalizeComboLine==='function') src=normalizeComboLine(text);
+    r=parseLine(src);
+  }catch(e){ err=e.message||String(e); }
   if(!r){ add('A '+name+' 能解析',false,{err}); continue; }
   const codes=r.codes||[];
   add('A '+name+' 归属集合', eqSet(codes,expCodes), {got:codes,exp:expCodes});
@@ -139,11 +146,18 @@ const dcodes=(dall[0]||{}).codes||[];
 add('D 号码在前复式三中三可落账', dall.length===1 && !dthrew, {n:dall.length,threw:dthrew});
 add('D 复式出4组三中三', dcodes.length===4 && dcodes.every(c=>/^三中三:/.test(c)), {codes:dcodes});
 add('D 复式金额=20', Math.abs(num((dall[0]||{}).amount)-20)<0.02, {amt:(dall[0]||{}).amount});
-// 已知缺口：前置「复式/复试」词形、复式裸金额（无「各X」）未接；识别增强待方案确认，不阻塞门禁
-['复式三中三 04-07-18 100','复试三中三 04-07-18 100','三中三复式04-07-18 100'].forEach(g=>{
-  let m=''; try{ parseLine(g); }catch(e){ m=e.message||String(e); }
-  knownGaps.push({text:g, gap: m||'单行可解析但落账层裸金额被拆'});
-});
+// 5 号复式裸金额（无各X）：每组下注，C(5,3)=10 组 ×100 = 1000
+reset();
+document.getElementById('input').value='三中三复式 04 07 18 25 31 100';
+let d5threw='';
+try{ doSave(); }catch(e){ d5threw=e.message||String(e); }
+await WAIT(200);
+const d5all=[...orders,...hkOrders];
+const d5codes=(d5all[0]||{}).codes||[];
+add('D 5号复式裸金额可落账', d5all.length===1 && !d5threw, {n:d5all.length,threw:d5threw});
+add('D 5号复式出10组三中三', d5codes.length===10 && d5codes.every(c=>/^三中三:/.test(c)), {codes:d5codes});
+add('D 5号复式金额=1000', Math.abs(num((d5all[0]||{}).amount)-1000)<0.02, {amt:(d5all[0]||{}).amount});
+// 前置「复式/复试」词形、产品+复式连写、复式裸金额（无「各X」）已在 ②c 归一补齐并转入 A 段断言
 
 /* ---------- 反例：缺目标必须抛错，不得猜全号 ---------- */
 function parseErr(v){ try{ parseLine(v); return ''; }catch(e){ return e.message||String(e); } }
