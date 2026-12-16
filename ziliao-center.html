@@ -138,7 +138,9 @@
   .rank-bar{flex:0 1 100px;height:7px;border-radius:5px;background:var(--card);overflow:hidden;min-width:40px}
   .rank-bar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,var(--accent),#7ea9e8)}
   .rank-bar.kill i{background:linear-gradient(90deg,var(--red),#e98c86)}
-  .rank-count{width:44px;flex:none;text-align:right;font-size:10.5px;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
+  .rank-count{width:40px;flex:none;text-align:right;font-size:10.5px;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
+  .rank-hit{width:48px;flex:none;text-align:right;font-size:11px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+  .rank-hit.zero{color:var(--faint);font-weight:600}
   .ledger-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:10px 12px;background:var(--card-2);border:1px solid var(--line-soft);border-radius:13px;margin-bottom:9px}
   .period-box{display:flex;align-items:center;gap:7px;padding-right:7px;border-right:1px solid var(--line);margin-right:2px}
   .period-box label{font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
@@ -1376,6 +1378,15 @@
 
   // ===== 历史开出位置频次：表头=类目，行=1~12 名次，格内为该档累计开出次数；档位按钮切换站池 =====
   var RANK_SHORT={max_zodiac_first:'首肖九',max_zodiac_all:'全集九',kill3:'杀三',six:'六肖',seven:'七肖',pingte:'平特',wave:'波色',head:'头数',tail:'尾数',size:'大小',parity:'单双'};
+  // 榜位历史占比：开出项排在该名次的期数 ÷ 总期数（期次口径）；无数据返回 null
+  function rankPosPct(bk, i){
+    var rp=S.rankPos;
+    if(!rp||!rp.boards||!rp.boards[bk]) return null;
+    var s=rp.boards[bk].tiers[S.rankTier].summary;
+    if(!s||!s.periods) return null;
+    var cnt=(s.rankDist[i-1]||0);
+    return Math.round(cnt/s.periods*1000)/10;
+  }
   var RANK_POS_BOXES=['ovRankPos'];
   function renderRankPos(box){
     if(!box) return;
@@ -1430,25 +1441,27 @@
     return Object.keys(c).map(function(k){return {name:k,n:c[k]};}).sort(function(a,b){return b.n-a.n || ZOD.indexOf(a.name)-ZOD.indexOf(b.name);}).slice(0,n||8);
   }
   function sumZ(arr,kind){ return (arr||[]).reduce(function(a,s){return a+(kind==='nine'?(s.zodiacs||[]).length:(s.killZodiacs||[]).length);},0); }
-  function rankHtml(rows, total, kind, hot){
+  function rankHtml(rows, total, kind, hot, bk){
     if(!rows.length) return '<div class="empty">本期暂无数据</div>';
-    var max=rows[0].n||1;
     return '<div class="rank-list">'+rows.map(function(r,i){
       var h=matchHot(r.name,hot);
-      return '<div class="rank-row'+(h?' hot':'')+'"><span class="rank-no'+(i===0?' top':'')+'">'+(i+1)+'</span><span class="rank-name">'+esc(r.name)+(h?'<span class="hot-note">开出</span>':'')+'</span><span class="rank-bar'+(kind==='kill'?' kill':'')+(h?' hot':'')+'"><i style="width:'+Math.round(r.n/max*100)+'%"></i></span><span class="rank-count">'+r.n+' 票</span></div>';
-    }).join('')+'</div><div class="subhint" style="margin-top:7px">合计 '+(total||rows.reduce(function(a,r){return a+r.n;},0))+' 票 · 按站次</div>';
+      var pct=rankPosPct(bk,i+1);
+      var hitCell=pct==null?'<span class="rank-hit zero">—</span>':'<span class="rank-hit"><b>'+pct+'%</b></span>';
+      return '<div class="rank-row'+(h?' hot':'')+'"><span class="rank-no'+(i===0?' top':'')+'">'+(i+1)+'</span><span class="rank-name">'+esc(r.name)+(h?'<span class="hot-note">开出</span>':'')+'</span>'+hitCell+'<span class="rank-count">'+r.n+' 票</span></div>';
+    }).join('')+'</div><div class="subhint" style="margin-top:7px">合计 '+(total||rows.reduce(function(a,r){return a+r.n;},0))+' 票 · 榜位命中率为历史开出占比</div>';
   }
   function allRows(agg){
     return ZOD.map(function(z){return {name:z,n:agg[z]||0};}).sort(function(a,b){return b.n-a.n || ZOD.indexOf(a.name)-ZOD.indexOf(b.name);});
   }
-  function allRankHtml(agg,kind,total,hot){
+  function allRankHtml(agg,kind,total,hot,bk){
     var rows=allRows(agg);
     if(!rows.length) return '<div class="empty">本期暂无数据</div>';
-    var max=rows.reduce(function(m,r){return Math.max(m,r.n);},0)||1;
     return '<div class="rank-list">'+rows.map(function(r,i){
       var zero=r.n===0, h=matchHot(r.name,hot);
-      return '<div class="rank-row'+(zero?' zero':'')+(h?' hot':'')+'"><span class="rank-no'+(i===0&&!zero?' top':'')+'">'+(i+1)+'</span><span class="rank-name">'+esc(r.name)+(h?'<span class="hot-note">开出</span>':'')+'</span><span class="rank-bar'+(kind==='kill'?' kill':'')+(h?' hot':'')+'"><i style="width:'+(zero?0:Math.max(3,Math.round(r.n/max*100)))+'%"></i></span><span class="rank-count">'+r.n+'</span></div>';
-    }).join('')+'</div><div class="subhint" style="margin-top:7px">合计 '+(total||rows.reduce(function(a,r){return a+r.n;},0))+' · 12 肖全列</div>';
+      var pct=rankPosPct(bk,i+1);
+      var hitCell=pct==null?'<span class="rank-hit zero">—</span>':'<span class="rank-hit"><b>'+pct+'%</b></span>';
+      return '<div class="rank-row'+(zero?' zero':'')+(h?' hot':'')+'"><span class="rank-no'+(i===0&&!zero?' top':'')+'">'+(i+1)+'</span><span class="rank-name">'+esc(r.name)+(h?'<span class="hot-note">开出</span>':'')+'</span>'+hitCell+'<span class="rank-count">'+r.n+'</span></div>';
+    }).join('')+'</div><div class="subhint" style="margin-top:7px">合计 '+(total||rows.reduce(function(a,r){return a+r.n;},0))+' · 12 肖全列 · 榜位命中率为历史开出占比</div>';
   }
   function codeRankHtml(cnt,hot){
     var rows=Object.keys(cnt).map(function(p){return {p:p,n:cnt[p]||0};}).sort(function(a,b){return b.n-a.n||(+a.p-+b.p);});
@@ -1610,8 +1623,8 @@
     var nowLz=S.nine||S.kill, nowHot=nowPer&&nowPer.actual?[nowPer.actual]:[], nowPrev=prevBadgeHtml(nowLz,S.per.now,'actual');
     $('nowNineHint').innerHTML=hintHtml(nineSites.length+' 站 · '+sumZ(nineSites,'nine')+' 票 · 9 肖全计',nowPrev);
     $('nowKillHint').innerHTML=hintHtml(killSites.length+' 站 · '+sumZ(killSites,'kill')+' 票 · 按站次',nowPrev);
-    $('nowNineRank').innerHTML=rankHtml(topRows(nAgg,8),sumZ(nineSites,'nine'),'nine',nowHot);
-    $('nowKillRank').innerHTML=rankHtml(topRows(kAgg,8),sumZ(killSites,'kill'),'kill',nowHot);
+    $('nowNineRank').innerHTML=rankHtml(topRows(nAgg,8),sumZ(nineSites,'nine'),'nine',nowHot,'max_zodiac_all');
+    $('nowKillRank').innerHTML=rankHtml(topRows(kAgg,8),sumZ(killSites,'kill'),'kill',nowHot,'kill3');
     // 可见集已按搜索 + 筛选过滤，直接排序
     var list=visible;
     var sort=S.sort.now;
@@ -2274,9 +2287,9 @@
     $('ovFirstHint').innerHTML=hintHtml(nine.length+' 站 · 每站 1 票 · 主推第 1 肖',zPrev);
     $('ovKillHint').innerHTML=hintHtml(kill.length+' 站 · '+killVotes+' 肖次 · 每站 3 肖',zPrev);
     $('ovNineHint').innerHTML=hintHtml(nine.length+' 站 · '+nineVotes+' 票 · 9 肖全计',zPrev);
-    $('ovFirstRank').innerHTML=allRankHtml(firstAgg,'nine',nine.length,zodiacHot);
-    $('ovKillRank').innerHTML=allRankHtml(killAgg,'kill',killVotes,zodiacHot);
-    $('ovNineRank').innerHTML=allRankHtml(nineAgg,'nine',nineVotes,zodiacHot);
+    $('ovFirstRank').innerHTML=allRankHtml(firstAgg,'nine',nine.length,zodiacHot,'max_zodiac_first');
+    $('ovKillRank').innerHTML=allRankHtml(killAgg,'kill',killVotes,zodiacHot,'kill3');
+    $('ovNineRank').innerHTML=allRankHtml(nineAgg,'nine',nineVotes,zodiacHot,'max_zodiac_all');
     // 六维共识小卡
     var extraHtml=EXTRA.map(function(d){
       var agg=countOf(visible,function(s){return extraPicks(s,d.key);});
@@ -2285,7 +2298,7 @@
       var perx=(Lx&&isRev)?Lx.periods[ovIssue]:null;
       var hx=(perx&&perx[field]!=null&&perx[field]!=='')?[perx[field]]:[];
       var xPrev=prevBadgeHtml(Lx,ovIssue,field);
-      return '<div class="subcard"><h3>'+d.label+'</h3><div class="subhint">'+hintHtml(votes+' 项 · 按站次',xPrev)+'</div>'+rankHtml(topRows(agg,5),votes,'nine',hx)+'</div>';
+      return '<div class="subcard"><h3>'+d.label+'</h3><div class="subhint">'+hintHtml(votes+' 项 · 按站次',xPrev)+'</div>'+rankHtml(topRows(agg,5),votes,'nine',hx,d.key)+'</div>';
     }).join('');
     // 六 / 七肖小卡
     var sixSites=visible.filter(function(s){return s.six&&(s.six.zodiacs||[]).length;});
@@ -2294,8 +2307,8 @@
     var sevAgg=countOf(sevSites,function(s){return s.seven.zodiacs;});
     var sixPrev=prevBadgeHtml(S.extraByDim.six,ovIssue,'actual');
     var sevPrev=prevBadgeHtml(S.extraByDim.seven,ovIssue,'actual');
-    extraHtml+='<div class="subcard"><h3>六肖</h3><div class="subhint">'+hintHtml(sixSites.length+' 站 · 12 肖全列',sixPrev)+'</div>'+allRankHtml(sixAgg,'nine',sixSites.length*6,zodiacHot)+'</div>';
-    extraHtml+='<div class="subcard"><h3>七肖</h3><div class="subhint">'+hintHtml(sevSites.length+' 站 · 12 肖全列',sevPrev)+'</div>'+allRankHtml(sevAgg,'nine',sevSites.length*7,zodiacHot)+'</div>';
+    extraHtml+='<div class="subcard"><h3>六肖</h3><div class="subhint">'+hintHtml(sixSites.length+' 站 · 12 肖全列',sixPrev)+'</div>'+allRankHtml(sixAgg,'nine',sixSites.length*6,zodiacHot,'six')+'</div>';
+    extraHtml+='<div class="subcard"><h3>七肖</h3><div class="subhint">'+hintHtml(sevSites.length+' 站 · 12 肖全列',sevPrev)+'</div>'+allRankHtml(sevAgg,'nine',sevSites.length*7,zodiacHot,'seven')+'</div>';
     $('ovExtraGrid').innerHTML=extraHtml;
     refreshRankPos();
     renderFreeze(isRev?S.per.ov:(p.period||''));
@@ -2337,8 +2350,8 @@
     var fh=$('mixFirstHint'), kh=$('mixKillHint');
     if(fh) fh.innerHTML=hintHtml(nE.length+' 站 · 每站 1 票 · 主推第 1 肖',mixPrev);
     if(kh) kh.innerHTML=hintHtml(kE.length+' 站 · '+killVotes+' 肖次 · 每站 3 肖',mixPrev);
-    $('mixFirstRank').innerHTML=allRankHtml(firstAgg,'nine',nE.length,mixHot);
-    $('mixKillRank').innerHTML=allRankHtml(killAgg,'kill',killVotes,mixHot);
+    $('mixFirstRank').innerHTML=allRankHtml(firstAgg,'nine',nE.length,mixHot,'max_zodiac_first');
+    $('mixKillRank').innerHTML=allRankHtml(killAgg,'kill',killVotes,mixHot,'kill3');
     var badge=$('mixBadge'), chip=$('mixModeChip');
     if(badge){ badge.textContent=pend?'待开':'已开奖'; badge.className='badge '+(pend?'pending':'done'); }
     if(chip) chip.textContent=pend?'本期原始推荐':('已开奖 '+(per?per.actual||'—':'—'));
@@ -2422,12 +2435,13 @@
     var voteLabel=kind==='nine'?'9 肖全计':'按站次';
     var detailHot=per&&per.actual?[per.actual]:[], detailPrev=prevBadgeHtml(L,mode,'actual');
     $(kind+'RankHint').innerHTML=hintHtml(visElig.length+' 站 · '+visVotes+' 票 · '+voteLabel,detailPrev);
-    $(kind+'Rank').innerHTML=rankHtml(topRows(agg,8),visVotes,kind,detailHot);
+    var detailBk=kind==='kill'?'kill3':'max_zodiac_all';
+    $(kind+'Rank').innerHTML=rankHtml(topRows(agg,8),visVotes,kind,detailHot,detailBk);
     if(kind==='nine'){
       var firstAgg=countOf(visElig,function(e){return e.z.slice(0,1);});
       var ft=$('nineFirstTop'), fth=$('nineFirstTopHint');
       if(fth) fth.innerHTML=hintHtml(visElig.length+' 站 · 每站 1 票 · 主推第 1 肖',detailPrev);
-      if(ft) ft.innerHTML=rankHtml(topRows(firstAgg,8),visElig.length,'nine',detailHot);
+      if(ft) ft.innerHTML=rankHtml(topRows(firstAgg,8),visElig.length,'nine',detailHot,'max_zodiac_first');
     }
     // filter chips
     var fc=$(kind+'FilterChips');
@@ -3259,8 +3273,8 @@
         $('ssMixSevenHint').innerHTML=hintHtml(sevN+' 站 · 每站 7 肖 · 12 肖全列',prevBadgeHtml(L7,'pending','actual'));
         $('ssMixSixCodeHint').innerHTML=hintHtml(sixCN+' 站 · 号码按站次',prevBadgeHtml(L6,'pending','specialNum'));
         $('ssMixSevenCodeHint').innerHTML=hintHtml(sevCN+' 站 · 号码按站次',prevBadgeHtml(L7,'pending','specialNum'));
-        $('ssMixSixZod').innerHTML=allRankHtml(sixZ,'nine',sixN*6,[]);
-        $('ssMixSevenZod').innerHTML=allRankHtml(sevZ,'nine',sevN*7,[]);
+        $('ssMixSixZod').innerHTML=allRankHtml(sixZ,'nine',sixN*6,[],'six');
+        $('ssMixSevenZod').innerHTML=allRankHtml(sevZ,'nine',sevN*7,[],'seven');
         $('ssMixSixCode').innerHTML=codeRankHtml(sixC,[]);
         $('ssMixSevenCode').innerHTML=codeRankHtml(sevC,[]);
       }}),
