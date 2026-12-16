@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.25-Pro</title>
+<title>录单Pro · v61.26-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1190,7 +1190,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.25-Pro';
+var APP_VER = 'v61.26-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -12284,22 +12284,27 @@ function duplicateOrderIds(list){
 }
 
 
-var _ordersGroupLimit = 100;
+var _ordersGroupLimit = 30;
 var _ordersCustLimit = {};
-var ORDERS_CUST_LIMIT = 100;
+var _ordersCustExpanded = {};
+var _groupsExpanded = false;
+var ORDERS_CUST_LIMIT = 30;
 function resetOrdersPage(){
-  _ordersGroupLimit = 100;
+  _ordersGroupLimit = 30;
   _ordersCustLimit = {};
+  _ordersCustExpanded = {};
+  _groupsExpanded = false;
   renderOrdersList();
 }
 function loadMoreOrderGroups(){
-  _ordersGroupLimit += 100;
+  _groupsExpanded = true;
+  _ordersGroupLimit = 1e9;
   renderOrdersList();
 }
 function loadMoreCustOrdersByIndex(gi){
   var name = (window.__orderGroupNames || [])[gi];
   if(!name) return;
-  _ordersCustLimit[name] = (_ordersCustLimit[name] || ORDERS_CUST_LIMIT) + ORDERS_CUST_LIMIT;
+  _ordersCustExpanded[name] = true;
   renderOrdersList();
 }
 function renderOrdersList(){
@@ -12323,7 +12328,7 @@ function renderOrdersList(){
   };
   _custOrders.forEach((o, idx) => { if(orderMatches(o, !!o.hk, _st)) _add(o, idx, !!o.hk); });
   const custNames = Object.keys(groups).sort((a,b) => groups[b].totalBet - groups[a].totalBet);
-  const shownNames = custNames.slice(0, _ordersGroupLimit);
+  const shownNames = _groupsExpanded ? custNames.slice() : custNames.slice(0, _ordersGroupLimit);
   // 本次保存的客户即使不在当前分页内，也要提上来，保证保存后能定位
   var _focusCust = null;
   if(window.__lastSavedOrderId){
@@ -12368,7 +12373,7 @@ function renderOrdersList(){
   }
   shownNames.forEach((c, gi) => {
     const g = groups[c];
-    const _custLimit = _ordersCustLimit[c] || ORDERS_CUST_LIMIT;
+    const _custLimit = _ordersCustExpanded[c] ? g.orders.length : ORDERS_CUST_LIMIT;
     const _visibleOrders = g.orders.slice(-_custLimit);
     const _hiddenOrders = Math.max(0, g.orders.length - _visibleOrders.length);
     const net = g.totalWin - g.totalBet;
@@ -12426,12 +12431,12 @@ function renderOrdersList(){
       h += `</div>`;
     });
     if(_hiddenOrders > 0){
-      h += `<div style="text-align:center;padding:6px 0"><button onclick="event.stopPropagation();loadMoreCustOrdersByIndex(${gi})" style="border:1px solid #ddd;background:#fff;color:#666;border-radius:6px;padding:5px 12px;font-size:12px">显示更早 ${Math.min(ORDERS_CUST_LIMIT, _hiddenOrders)} 笔（还有 ${_hiddenOrders} 笔）</button></div>`;
+      h += `<div style="text-align:center;padding:6px 0"><button onclick="event.stopPropagation();loadMoreCustOrdersByIndex(${gi})" style="border:1px solid #ddd;background:#fff;color:#666;border-radius:6px;padding:5px 12px;font-size:12px">展开剩余 ${_hiddenOrders} 笔</button></div>`;
     }
     h += `</div></div>`;
   });
   if(custNames.length > shownNames.length){
-    h += `<div style="text-align:center;padding:8px 0"><button onclick="loadMoreOrderGroups()" style="border:1px solid #16a34a;background:#fff;color:#16a34a;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:600">加载更多客户（还有 ${custNames.length - shownNames.length} 位）</button></div>`;
+    h += `<div style="text-align:center;padding:8px 0"><button onclick="loadMoreOrderGroups()" style="border:1px solid #16a34a;background:#fff;color:#16a34a;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:600">展开剩余客户（还有 ${custNames.length - shownNames.length} 位）</button></div>`;
   }
   // 上家对账行
   var _listO = activeOrders(); var _drawO = curShopDraw();

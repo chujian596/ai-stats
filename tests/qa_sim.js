@@ -440,7 +440,7 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
   reset(); shop='A';
 }
 
-/* 千单下列表分页：客户分组 100 位一页，单客户最多先渲染最近 100 笔 */
+/* 千单下列表分页：客户分组首屏 30 位、单客户首屏 30 笔；点「展开剩余」一次全量 */
 {
   reset(); shop='A'; lastDraw=null;
   const arr=[];
@@ -452,24 +452,24 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
   orders=arr; hkOrders=[]; resetOrdersPage();
   const box=document.getElementById('ordersList');
   const first={rows:box.querySelectorAll('[data-order-id]').length,cards:box.querySelectorAll('.order-cust-card').length};
-  gate('千单列表首屏只渲染100客户', first.cards===100 && first.rows===1000, first);
+  gate('千单列表首屏只渲染30客户', first.cards===30 && first.rows===300, first);
   loadMoreOrderGroups();
   const after={rows:box.querySelectorAll('[data-order-id]').length,cards:box.querySelectorAll('.order-cust-card').length};
-  gate('加载更多客户', after.cards===120 && after.rows===1200, after);
+  gate('展开剩余客户一次全量', after.cards===120 && after.rows===1200, after);
   const one=[];
   for(let k=0;k<1000;k++) one.push({id:'one'+k,customer:'大客户',amount:10,codes:['01'],price:10,qty:1,createdAt:'2026-11-19 11:00:00',raw:'01 10'});
   orders=one; hkOrders=[]; resetOrdersPage();
   const oneFirst=box.querySelectorAll('[data-order-id]').length;
-  gate('单客户千单只渲染100笔', oneFirst===100, {rows:oneFirst});
+  gate('单客户千单首屏只渲染30笔', oneFirst===30, {rows:oneFirst});
   loadMoreCustOrdersByIndex(0);
   const oneAfter=box.querySelectorAll('[data-order-id]').length;
-  gate('单客户加载更早订单', oneAfter===200, {rows:oneAfter});
-  // 本次保存客户不在前100位时，也要提到当前页并可定位
+  gate('单客户展开剩余一次全量', oneAfter===1000, {rows:oneAfter});
+  // 本次保存客户不在前30位时，也要提到当前页并可定位
   const focusArr=[];
   for(let i=0;i<120;i++) for(let j=0;j<10;j++) focusArr.push({id:'fs'+i+'-'+j,customer:'客户'+String(i).padStart(3,'0'),amount:10,codes:['01'],price:10,qty:1,createdAt:'2026-11-19 12:'+String(j).padStart(2,'0')+':00',raw:'01 10'});
   orders=focusArr; hkOrders=[]; window.__lastSavedOrderId='fs119-9'; resetOrdersPage();
   const focusCell=box.querySelector('[data-order-id="fs119-9"]');
-  gate('本次订单跨分页可见', !!focusCell && box.querySelectorAll('.order-cust-card').length===101, {cards:box.querySelectorAll('.order-cust-card').length,focus:!!focusCell});
+  gate('本次订单跨分页可见', !!focusCell && box.querySelectorAll('.order-cust-card').length===31, {cards:box.querySelectorAll('.order-cust-card').length,focus:!!focusCell});
   window.__lastSavedOrderId=null;
   reset(); shop='A';
 }
