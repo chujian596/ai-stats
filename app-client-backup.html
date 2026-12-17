@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.36</title>
+<title>录单 · v61.37</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1216,7 +1216,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.36';
+var APP_VER = 'v61.37';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -11569,8 +11569,13 @@ function doSave(overrideText){
       const zods3 = txMatch[1], pp4 = parseFloat(txMatch[3]);
       const allNums2 = [];
       zods3.split('').forEach(z => (NUM2ZODIAC_REV[z]||[]).forEach(n => allNums2.push(String(n).padStart(2,'0'))));
+      window.__txRawMap = window.__txRawMap || {};
       text = text.replace(/(?<!平)特肖?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,})\s*(?:各|数|号|个)*\s*([0-9]+(?:\.[0-9]+)?)/g,
-        () => allNums2.join(' ') + '各' + pp4);
+        (m) => {
+          const bare = allNums2.join(' ') + '各' + pp4;
+          window.__txRawMap[bare.replace(/[米元块钱圆RMBrmb\s]/g,'')] = m;
+          return bare;
+        });
       document.getElementById('input').value = text;
     } else if(txMatch){
       const zods = txMatch[1];
@@ -11735,6 +11740,7 @@ function doSave(overrideText){
   if(_texiaoChoice){
     const choice = _texiaoChoice;
     _texiaoChoice = null;
+    window.__txRawMap = {};
     text = text.replace(/(?<!平)特肖?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,})\s*(?:各|数|号|个|肖|位)*\s*([0-9]+(?:\.[0-9]+)?)/g, (m, zods, price) => {
       const p = parseFloat(price);
       const allNums = [];
@@ -11752,8 +11758,10 @@ function doSave(overrideText){
         // 平分：总额摊到每个号码
         return allNums.join(' ') + '各' + (p / allNums.length).toFixed(4);
       }
-      // 各号：每个号 X
-      return allNums.join(' ') + '各' + p;
+      // 各号：号码展开给落账；原始生肖行存入映射，回填 raw 供标签判定，避免生肖词丢失后被误判成特号
+      const bare = allNums.join(' ') + '各' + p;
+      window.__txRawMap[bare.replace(/[米元块钱圆RMBrmb\s]/g,'')] = m;
+      return bare;
     });
   }
   // 智能拆分：按金额锚点切分一行里的多笔订单
@@ -12144,7 +12152,7 @@ function doSave(overrideText){
           }
           for(var _ni=0; _ni<_nums.length; _ni++){ var _nv=Number(_nums[_ni]); if(!(_nv>=1 && _nv<=49)) throw new Error('号码 ' + _nums[_ni] + ' 不存在（只有 01–49）'); }
         }
-        parsed.push({ raw: line, codes: r.codes, price: r.price, isPer: r.isPer, hk: _isHK });
+        parsed.push({ raw: (window.__txRawMap && (window.__txRawMap[line.trim().replace(/[米元块钱圆RMBrmb\s]/g,'')])) || line, codes: r.codes, price: r.price, isPer: r.isPer, hk: _isHK });
         lastPrice = r.price; lastIsPer = r.isPer;
       }
     } catch(e) {
