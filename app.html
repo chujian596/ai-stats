@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.33</title>
+<title>录单 · v61.34</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1216,7 +1216,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.33';
+var APP_VER = 'v61.34';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -8903,12 +8903,13 @@ function inheritZodTitleLines(text){
   for(var i=0;i<lines.length;i++){
     var s = lines[i];
     if(!s){ out.push(''); continue; }
-    var tm = s.match(/^((?:[二三四五2-5]?)连肖|平特)\s*[:：]?\s*$/);
-    if(tm){ pending = tm[1].indexOf('连肖') >= 0 ? '连肖' : '平特'; continue; }
+    var tm = s.match(/^((?:[二三四五2-5]?)连肖|平特尾|平尾|平特)\s*[:：]?\s*$/);
+    if(tm){ pending = tm[1]; continue; }
     if(pending){
       var hasProd = new RegExp(PROD).test(s);
-      if(!hasProd && new RegExp(Z).test(s)){
-        s = pending + s;
+      var isTailLine = /尾/.test(s) || /^\d([.\-、,，/·\s]+\d)+/.test(s);
+      if(!hasProd && (new RegExp(Z).test(s) || isTailLine)){
+        s = pending + ' ' + s;
       } else {
         pending = '';
       }
@@ -9180,8 +9181,9 @@ function _mixedAggInfo(line){
   }
   else if(mPar){ kind = 'parity'; agg = mPar[0]; rest = rest.replace(mPar[0], ' '); }
   if(!agg) return empty;
-  // 剩余文本里的独立特号 01–49
-  var standalone = (rest.match(/\d{1,2}/g) || []).map(function(n){ return n.padStart(2,'0'); })
+  // 剩余文本里的独立特号 01–49（保留原始串，便于区分单字符尾数目标与两位独立号）
+  var standaloneRaw = (rest.match(/\d{1,2}/g) || []);
+  var standalone = standaloneRaw.map(function(n){ return n.padStart(2,'0'); })
     .filter(function(n){ var v = Number(n); return v >= 1 && v <= 49; });
   // 生肖混号：独立号必须有不属于该肖号集的才算混；整肖（号全在集内）不误伤
   if(kind === 'zodiac'){
@@ -9189,9 +9191,9 @@ function _mixedAggInfo(line){
     agg.split('').forEach(function(z){ (NUM2ZODIAC_REV[z]||[]).forEach(function(n){ zSet[String(n).padStart(2,'0')] = 1; }); });
     standalone = standalone.filter(function(n){ return !zSet[n]; });
   }
-  // 头尾：一位数（0–9）是头尾目标，两位数才是混入的独立特号
-  if(kind === 'headtail'){
-    standalone = standalone.filter(function(n){ return Number(n) >= 10; });
+  // 头尾/平尾：单字符一位数（0–9）是头尾/平尾目标，原始两位（含前导零 09、10+）才是混入的独立特号
+  if(kind === 'headtail' || kind === 'tail'){
+    standalone = standalone.filter(function(n, i){ return standaloneRaw[i].length >= 2; });
   }
   if(!standalone.length) return empty;
   return { mixed:true, kind:kind, agg:agg, standalone:standalone, price:price };
@@ -11863,6 +11865,7 @@ function doSave(overrideText){
 
   // 自动合并：如果一行是"各X"价格，上一行没有价格，合并成一行
   const mergedLines = [];
+  let pendingPtTitle = null; // 纯平尾/平特尾/平特标题行，等下一行尾数拼合
   const _dropLines = [];
   const _noteLines = [];
   for(let i = 0; i < lines.length; i++){
@@ -11879,6 +11882,9 @@ function doSave(overrideText){
     // 去掉"新澳"等前缀和尾部顿号
     ln = ln.replace(/^新澳/, '').replace(/[、，,]\s*$/, '').trim();
     if(/^(共|合计)/.test(ln)) continue;
+    // 纯平尾/平特尾/平特标题行（首行只写玩法词，尾数写在下一行）：暂存，等下一行拼合
+    var _ptTitleM = ln.match(/^(平特尾|平尾|平特)\s*[:：]?\s*$/);
+    if(_ptTitleM){ pendingPtTitle = _ptTitleM[1]; continue; }
     // 分段标题不是号码行，但它决定后面整段的盘口，必须保留到 workLines
     var _isSecHeadLine = /^(香港|港|澳门|澳)\s*[:：]?\s*$/.test(ln);
     // 纯标题行（如「澳特：」「香港：」）不参与解析，也不能当失败行
@@ -11905,6 +11911,11 @@ function doSave(overrideText){
     for(var si = 0; si < subLines.length; si++){
       var sub = subLines[si].trim();
       if(!sub) continue;
+      if(pendingPtTitle){
+        var _ptCand = pendingPtTitle + ' ' + sub;
+        if(parsePingTail(_ptCand)){ sub = _ptCand; }
+        pendingPtTitle = null;
+      }
       if(/^(各|个)(?:数|号|个|件|样|款|肖|组)?\s*[0-9]/.test(sub) && mergedLines.length > 0){
         mergedLines[mergedLines.length - 1] = mergedLines[mergedLines.length - 1] + ' ' + sub;
       } else {
