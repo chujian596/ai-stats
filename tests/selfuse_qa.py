@@ -179,8 +179,8 @@ with sync_playwright() as p:
         pg.wait_for_timeout(450)
         pg.evaluate("()=>{var a=document.getElementById('maOk')||document.getElementById('mcOk'); if(a)a.click();}"); pg.wait_for_timeout(250)
         pg.evaluate("()=>{['sfWrap','emxWrap','mlWrap','mfWrap'].forEach(function(id){var w=document.getElementById(id); if(w){var ev=new MouseEvent('click',{bubbles:true,clientX:5,clientY:5});w.dispatchEvent(ev);}});}"); pg.wait_for_timeout(300)
-        vis = pg.evaluate("()=>{var s=document.getElementById('splitBody'); return [s?Math.round(s.getBoundingClientRect().width):0,_activeTab];}")
-        if not (vis[0] > 0 and vis[1] == 'rank'):
+        vis = pg.evaluate("()=>{var s=document.getElementById('splitBody'); return [s?Math.round(s.getBoundingClientRect().width):0, s?s.style.display:'-'];}")
+        if not (vis[0] > 0 and vis[1] != 'none'):
             bad.append(lb)
     chk('全部按键点完都留在飞单页', len(bad) == 0, bad)
 

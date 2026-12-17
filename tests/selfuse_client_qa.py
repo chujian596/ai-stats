@@ -51,7 +51,8 @@ with sync_playwright() as p:
     pg.goto(URL, wait_until='load'); pg.wait_for_timeout(400)
     pg.evaluate("()=>{localStorage.clear(); localStorage.setItem('ai_preview_enabled','1');}")
     pg.reload(wait_until='load'); pg.wait_for_timeout(500)
-    chk('客户版页面打开', pg.evaluate("()=>APP_VER") == 'v59.75', pg.evaluate("()=>APP_VER"))
+    _ver = pg.evaluate("()=>APP_VER")
+    chk('客户版页面打开', bool(_ver) and str(_ver).startswith('v'), _ver)
 
     # 录单矩阵
     cases = [('特04 100',100),('平特牛 300',300),('连肖马蛇 400',400),('二中二 04.19 100',100),

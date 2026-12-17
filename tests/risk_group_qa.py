@@ -37,7 +37,7 @@ with sync_playwright() as p:
     chk('四组最坏相加=持仓分析最坏',top is not None and abs(num(rows[4][5])-top)<0.6,(rows[4][5],top))
     txt=pg.evaluate("()=>document.getElementById('riskBody').textContent")
     chk('旧独立持仓标题已取消',all(x not in txt for x in ['特号持仓（只算特号）','平特持仓 ·','连肖持仓（']))
-    chk('明细标题统一',all(x in txt for x in ['特号明细 · 2个号','平特明细 · 1肖','连肖明细 · 1组']))
+    chk('明细标题统一',all(x in txt for x in ['特号明细 · 2个号','平特/平尾明细 · 1项','连肖明细 · 1组']))
     chk('写明同一总盘分摊','同一总盘最坏场景的分摊' in txt)
     pg.evaluate("()=>{if(!riskBoxOpen) toggleRiskBox();}"); pg.wait_for_timeout(200)
     pos=pg.evaluate("()=>{var hd=document.querySelector('div[onclick=\"toggleRiskBox()\"]');var hc=document.getElementById('riskHealthCard');var gt=document.getElementById('rkGroupTable');return {next:hd.nextElementSibling&&hd.nextElementSibling.id,gap:hc.getBoundingClientRect().top-hd.getBoundingClientRect().bottom,before:(hc.compareDocumentPosition(gt)&Node.DOCUMENT_POSITION_FOLLOWING)>0,disp:getComputedStyle(hc).display};}")
