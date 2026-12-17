@@ -342,6 +342,31 @@ RV_MAP = {
 }
 
 
+def load_zodiac_count():
+    """台账样本期(MIN_ISSUE 起)内各生肖当特肖(actual)开出次数。
+    与榜位频次同窗口；数据源为主仓根 official-history.json，取不到则返回空。"""
+    hpath = os.path.join(os.path.dirname(ROOT), "official-history.json")
+    if not os.path.exists(hpath):
+        return {}, None
+    off = json.load(open(hpath, encoding="utf-8"))
+    cnt = Counter()
+    n = 0
+    first = last = None
+    for iss, rec in off.items():
+        if not str(iss).isdigit() or int(iss) < MIN_ISSUE:
+            continue
+        z = rec.get("specialZod")
+        if not z:
+            continue
+        cnt[str(z)] += 1
+        n += 1
+        first = iss if first is None else first
+        last = iss
+    meta = {"periods": n, "first": first, "last": last, "field": "specialZod",
+            "note": "台账样本期内特肖(actual)开出次数，非站次命中"}
+    return dict(cnt), meta
+
+
 def load_rank_validation():
     p = os.path.join(DATA, "zodiac-rank-validation.json")
     if not os.path.exists(p):
@@ -375,11 +400,14 @@ def main():
         if res:
             boards[b["key"]] = res
 
+    zc, zm = load_zodiac_count()
     out = {
         "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "sample_min": SAMPLE_MIN,
         "tiers": [{"key": t["key"], "name": t["name"], "grades": t["grades"]} for t in TIERS],
         "note": "样本不足30期标 tentative，趋势仅供参考；杀三为反向榜；平特特肖名次见 rank，七肖各名次见 setRanks；各档独立计票排名。",
+        "zodiacCount": zc,
+        "zodiacCountMeta": zm,
         "boards": boards,
         "rankValidation": load_rank_validation(),
     }

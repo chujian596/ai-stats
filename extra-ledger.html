@@ -123,6 +123,7 @@
   .rank-no.top{background:var(--accent);color:#fff}
   .rank-name{flex:1;min-width:54px;font-size:14px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .rank-name .hot-note{font-size:9px;font-weight:800;color:var(--red);margin-left:4px;vertical-align:1px}
+  .rank-name .zcnt{font-size:9px;font-weight:600;color:var(--muted);margin-left:4px;vertical-align:1px;font-variant-numeric:tabular-nums}
   .rank-hit{width:48px;flex:none;text-align:right;font-size:11px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
   .rank-hit.zero{color:var(--faint);font-weight:600}
   .rank-count{width:40px;flex:none;text-align:right;font-size:11px;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
@@ -619,6 +620,27 @@ function trailHits(key,cur){
   return trailOf(key,cur).filter(function(t){return t.cls==='w';}).length;
 }
 
+// 生肖历史开出次数（台账样本期内特肖开出次数）；非生肖榜取不到返回空串
+function zodiacCnt(name){
+  var zc=(RankPos&&RankPos.zodiacCount)||{};
+  var v=zc[String(name)];
+  return (v==null||v==='')?'':v;
+}
+// 次数口径总览：样本期数 / 起止期 / 累计开出次数；非生肖榜返回空串
+function zodiacMeta(){
+  var m=(RankPos&&RankPos.zodiacCountMeta)||{};
+  var zc=(RankPos&&RankPos.zodiacCount)||{};
+  var total=Object.keys(zc).reduce(function(a,k){return a+(zc[k]||0);},0);
+  return {periods:m.periods||0,first:m.first||'',last:m.last||'',total:total};
+}
+function zodiacMetaHint(rows){
+  if(!rows||!rows.length) return '';
+  var nm=rows[0].p||rows[0].name;
+  if(zodiacCnt(nm)==='') return '';
+  var m=zodiacMeta();
+  if(!m.periods) return '';
+  return '次数＝近'+m.periods+'期'+(m.first?('（'+m.first+'–'+m.last+'）'):'')+'特肖开出，共'+m.total+'次';
+}
 // 榜位历史占比：单肖榜落位期数÷总期数；多肖集合榜(平特七肖位)落位次数÷开出肖总次数(denom=occ)；无数据返回 null
 function rankPosPct(bk,i){
   if(!RankPos||!RankPos.boards||!RankPos.boards[bk]) return null;
@@ -633,13 +655,16 @@ function renderRank(rows,hot,target,bk){
   target.innerHTML=rows.map(function(r,i){
     var p=String(r.p);
     var isHot=hotArr.some(function(h){ h=String(h); return p===h||p===h.padStart(2,'0'); });
+    var zc=zodiacCnt(p);
     var pct=rankPosPct(bk,i+1);
     var hitCell=pct==null?'<span class="rank-hit zero">—</span>':'<span class="rank-hit"><b>'+pct+'%</b></span>';
     return '<div class="rank-row"><div class="rank-no'+(i<3?' top':'')+'">'+(i+1)+'</div>'+
-      '<div class="rank-name">'+esc(p)+(isHot?'<span class="hot-note">开出</span>':'')+'</div>'+
+      '<div class="rank-name">'+esc(p)+(zc?'<span class="zcnt">'+zc+'次</span>':'')+(isHot?'<span class="hot-note">开出</span>':'')+'</div>'+
       hitCell+
       '<div class="rank-count">'+esc(r.n)+' 票</div></div>';
   }).join('') || '<div class="empty" style="padding:15px 0">暂无数据</div>';
+  var meta=zodiacMetaHint(rows);
+  if(meta) target.innerHTML+='<div style="font-size:10px;color:var(--muted);margin-top:7px">'+meta+'</div>';
 }
 
 function detailHtml(key,cur){
