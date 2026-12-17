@@ -217,6 +217,28 @@ def main():
             if not pv or pv.get("err") or pv["pass"] != pv["tested"] or pv["fail"] != 0:
                 errors.append("prevent: %s" % json.dumps(pv, ensure_ascii=False))
 
+            # 裸号/裸肖口径：纯号无单位拦截、单肖三选、头尾聚合不误拦
+            page.evaluate(
+                """() => {
+                window.__bareNumsQA=null;
+                fetch('/tests/bare_nums_qa.js?t='+Date.now()).then(r=>r.text()).then(t=>{
+                    try{eval(t)}catch(e){window.__bareNumsQA={err:String(e)}}
+                });
+                return true;
+            }"""
+            )
+            page.wait_for_function("window.__bareNumsQA !== null", timeout=120000)
+            bn = page.evaluate(
+                """() => window.__bareNumsQA ? {
+                tested:window.__bareNumsQA.tested,pass:window.__bareNumsQA.pass,
+                fail:window.__bareNumsQA.fail,fails:window.__bareNumsQA.fails,
+                err:window.__bareNumsQA.err||''
+            } : null"""
+            )
+            checks["bare_nums"] = bn
+            if not bn or bn.get("err") or bn["pass"] != bn["tested"] or bn["fail"] != 0:
+                errors.append("bare_nums: %s" % json.dumps(bn, ensure_ascii=False))
+
             # 开奖按钮不能卡死：本期已结算 / 服务器给旧期，都必须把按钮解锁
             fresh()
             drawbtn = page.evaluate(
@@ -269,9 +291,10 @@ def main():
         a["total"] + checks["attribution"]["tested"] +
         checks["audit_recheck"]["tested"] +
         checks["prevent"]["tested"] +
+        checks["bare_nums"]["tested"] +
         checks["draw_button"]["tested"]
     )
-    print("\n浏览器门禁通过：QA %d/%d、词库 %d/%d、混搭 %d/%d、选择对账 %d/%d、录入金额 %d/%d、归属/号码表 %d/%d、存量复核器 %d/%d、预防校验 %d/%d、归档/日志/诊断 %d/%d、开奖按钮 %d/%d，共 %d/%d" % (
+    print("\n浏览器门禁通过：QA %d/%d、词库 %d/%d、混搭 %d/%d、选择对账 %d/%d、录入金额 %d/%d、归属/号码表 %d/%d、存量复核器 %d/%d、预防校验 %d/%d、裸号口径 %d/%d、归档/日志/诊断 %d/%d、开奖按钮 %d/%d，共 %d/%d" % (
         checks["qa_sim"]["pass"], checks["qa_sim"]["total"],
         checks["lexicon"]["pass"], checks["lexicon"]["total"],
         checks["settle_mixed"]["pass"], checks["settle_mixed"]["total"],
@@ -280,6 +303,7 @@ def main():
         checks["attribution"]["pass"], checks["attribution"]["tested"],
         checks["audit_recheck"]["pass"], checks["audit_recheck"]["tested"],
         checks["prevent"]["pass"], checks["prevent"]["tested"],
+        checks["bare_nums"]["pass"], checks["bare_nums"]["tested"],
         a["pass"], a["total"],
         checks["draw_button"]["pass"], checks["draw_button"]["tested"],
         total, total

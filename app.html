@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.35</title>
+<title>录单 · v61.36</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1216,7 +1216,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.35';
+var APP_VER = 'v61.36';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -11804,25 +11804,16 @@ function doSave(overrideText){
         var _a1=_nums[0],_a2=_nums[1],_a3=_nums[2],_a4=_nums[3];
         window.__ambigAbort = true;
           warnBatchNotSaved();
-        myChoice('这4个数字怎么算？', _a1+' '+_a2+' '+_a3+' '+_a4, [
-          '两笔：'+_a1+'号'+_a2+'元 + '+_a3+'号'+_a4+'元',
-          '一笔：'+_a1+' '+_a2+' '+_a3+' 各'+_a4+'元（3号共'+(3*parseFloat(_a4))+'元）',
-          '一笔：'+_a1+' '+_a2+' '+_a3+' 共'+_a4+'元（3号分）',
-          '重新编辑'
-        ], function(pick){
-          window.__ambigAbort = false;
-          var inp = document.getElementById('input');
-          if(pick===0){
-            window.__skipPair = true; handleSave();
-          } else if(pick===1){
-            inp.value = _a1+' '+_a2+' '+_a3+'各'+_a4; handleSave();
-          } else if(pick===2){
-            inp.value = _a1+' '+_a2+' '+_a3+'各'+(parseFloat(_a4)/3).toFixed(4); handleSave();
-          }
-        });
+        if(!window.__failedLines) window.__failedLines = [];
+        window.__failedLines.push({ idx: 1, raw: _t.trim(), msg: '4个数字没标各号/各数（或分摊金额）' });
+        myChoice('这串数字口径不清', _a1+' '+_a2+' '+_a3+' '+_a4+' 没标各号/各数（或分摊金额），请补全后重新录入',
+          ['重新编辑'],
+          function(pick){
+            window.__ambigAbort = false;
+          });
         return;
       }
-      if(_nums && _nums.length === 4 && !_hasZod && _t.indexOf('/') < 0 && !/[，,]/.test(_t) && !/三中三|二中二|三中二/.test(_t)){
+      if(_nums && _nums.length === 4 && !_hasZod && !/各|每|共/.test(_t) && _t.indexOf('/') < 0 && !/[，,]/.test(_t) && !/三中三|二中二|三中二/.test(_t)){
         var _positions = [];
         var _re2 = /\d{1,2}/g; var _mm;
         while((_mm = _re2.exec(_t)) !== null) _positions.push({i:_mm.index, l:_mm[0].length});
@@ -12065,40 +12056,63 @@ function doSave(overrideText){
         }
         // 裸号码/裸生肖歧义：没写“各/共”，有末尾金额时弹确认。
         // 选择结果按「原行+金额+号码」记住，重新解析时不再重复弹，避免同一条无限循环。
+        // 玩法聚合（头尾/波色/单双大小/连肖/组合/复式等）已带明确玩法词，不算裸号歧义
+        const _barePlayWord = /[头尾波单双大小连复]|二中|三中|各|每|共|特肖|一肖|平尾/.test(line);
         const allBareNums = !window.__skipAmbig && r.codes.length >= 2 && !r.isPer && r.price > 0 && r.codes.every(c=>/^\d{2}$/.test(c));
         if(allBareNums){
+          // 玩法聚合展开多号：沿用各号口径（与基线弹窗默认选每号一致），不弹窗、不拦截
+          if(_barePlayWord){ r.isPer = true; }
+          else {
           const _bareKey = line.trim()+'|'+r.price+'|'+r.codes.join(',');
           const _bareSel = (window.__bareNumsChoice || {})[_bareKey];
+          var _zLine0 = String(line).replace(/^(香港|澳门|澳|港)\s*/, '');
+          var _zM0 = _zLine0.match(/^([马蛇龙兔虎牛鼠猪狗鸡猴羊])\s*([0-9]+(?:\.[0-9]+)?)\s*$/);
+          var _zName = _zM0 ? _zM0[1] : '';
           if(_bareSel){
-            r.isPer = (_bareSel === 'per');
+            // 已记忆选择：ping=平特；total=整肖共；per=各号
+            if(_bareSel === 'ping'){ r.codes = ['平特'+_zName]; r.isPer = false; }
+            else { r.isPer = (_bareSel === 'per'); }
+          } else if(!_zName){
+            // 纯特号多号、没标各号/各数/共：口径不清，整批拦下提示补全，不替客户分账
+            if(PARSE_DEFAULTS.bareNumAmount === 'perNum'){
+              r.isPer = true;
+            } else {
+              var _miss = r.codes.join('、');
+              errors.push(`第${i+1}行：${_miss} 没标各号/各数（或分摊金额），请补全后重新录入`);
+              if(!window.__failedLines) window.__failedLines = [];
+              window.__failedLines.push({ idx: i+1, raw: _origLine, msg: '没标各号/各数（或分摊金额）' });
+              return;
+            }
           } else if(PARSE_DEFAULTS.bareNumAmount === 'perNum'){
             r.isPer = true;
           } else {
+            // 单肖裸肖：平特 / 特肖分摊 / 各号 三选一（重新编辑除外）
             window.__ambigAbort = true;
             warnBatchNotSaved();
             var _codes = r.codes.join(' ');
             var _price = r.price;
             var _n = r.codes.length;
             var _digits = line.replace(/[^\d]/g,'');
-            var _zLine = String(line).replace(/^(香港|澳门|澳|港)\s*/, '');
-            var _zM = _zLine.match(/^([马蛇龙兔虎牛鼠猪狗鸡猴羊])\s*([0-9]+(?:\.[0-9]+)?)\s*$/);
-            var _zName = _zM ? _zM[1] : '';
-            var _title = _zName ? ('「'+_zName+'」'+_price+'怎么算？') : '这串怎么算？';
-            var _msg = _zName
-              ? ('是整肖'+_zName+'共'+_price+'元（'+_n+'个号分），还是每个号'+_price+'元？')
-              : (_codes + ' 共'+_price+'元？怎么分？');
-            myChoice(_title, _msg,
-              _zName ? ['整肖共'+_price+'元（'+_n+'个号分）','每号'+_price+'元（'+_n+'个号×'+_price+'='+(_n*_price)+'元）','重新编辑']
-                     : ['各'+_price+'元（每个号）','共'+_price+'元（'+_n+'个号分）','重新编辑'],
+            myChoice('「'+_zName+'」'+_price+'怎么录？', '没写平/特，这'+_zName+'按哪种产品？点一下就存好。',
+              ['平特'+_zName+' '+_price+'（买平特）',
+               '特肖'+_zName+' 共'+_price+'（整肖 '+_n+' 个号分）',
+               _zName+'各号 '+_price+'（每号 '+_price+'，共 '+(_n*_price)+' 元）',
+               '重新编辑'],
               function(pick){
-                if(pick===2){ window.__ambigAbort=false; return; }
-                window.__bareNumsChoice = window.__bareNumsChoice || {};
-                // 生肖弹窗：0=整肖共，1=每号；号码弹窗：0=各号，1=共
-                window.__bareNumsChoice[_bareKey] = _zName ? (pick===0?'total':'per') : (pick===0?'per':'total');
                 window.__ambigAbort = false;
-                var _needPer = _zName ? (pick===1) : (pick===0);
-                if(_needPer){
-                  var inp = document.getElementById('input');
+                if(pick===3){ return; }
+                window.__bareNumsChoice = window.__bareNumsChoice || {};
+                var inp = document.getElementById('input');
+                if(pick===0){
+                  window.__bareNumsChoice[_bareKey] = 'ping';
+                  var _raw0 = String(inp.value);
+                  var _next = _raw0.replace(new RegExp('(^|[^特平连])('+_zName+')'), '$1平特$2');
+                  if(_next === _raw0) _next = '平特' + _raw0;
+                  inp.value = _next;
+                } else if(pick===1){
+                  window.__bareNumsChoice[_bareKey] = 'total';
+                } else {
+                  window.__bareNumsChoice[_bareKey] = 'per';
                   var outLines = inp.value.split(/\r?\n/).map(function(l){
                     if(l.replace(/[^\d]/g,'') === _digits){
                       return l.replace(/(\d+)(?!.*\d)/, '各号$1');
@@ -12111,6 +12125,7 @@ function doSave(overrideText){
                 doSave();
               });
             return;
+          }
           }
         }
         // 号码必须在 01–49：50/99/00 这类脏号永远不可能命中，直接整批拦下
