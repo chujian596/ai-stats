@@ -1154,7 +1154,7 @@
     </div>
   </section>
 
-  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.38</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
+  <div class="foot"><span>资料中心 · 只记录，不定论 · v1.5.39</span><span>数据：current-recommend / max-zodiac-ledger / kill3-ledger / six-zodiac-ledger / seven-zodiac-ledger / pingte·wave·head·tail·size·parity-ledger / change-ledger / quality-report / crowd-freeze / crowd-score / rank-position-stats</span></div>
 </div>
 
 <div class="modal hidden" id="rulesModal" aria-hidden="true">
@@ -1467,11 +1467,11 @@
   function sumZ(arr,kind){ return (arr||[]).reduce(function(a,s){return a+(kind==='nine'?(s.zodiacs||[]).length:(s.killZodiacs||[]).length);},0); }
   function rankHtml(rows, total, kind, hot, bk){
     if(!rows.length) return '<div class="empty">本期暂无数据</div>';
+    var meta=zodiacMetaHint(rows);
     return '<div class="rank-list">'+rows.map(function(r,i){
       var h=matchHot(r.name,hot);
       var pct=rankPosPct(bk,i+1);
       var zc=zodiacCnt(r.name);
-      var meta=zodiacMetaHint(rows);
       var hitCell=pct==null?'<span class="rank-hit zero">—</span>':'<span class="rank-hit"><b>'+pct+'%</b></span>';
       return '<div class="rank-row'+(h?' hot':'')+'"><span class="rank-no'+(i===0?' top':'')+'">'+(i+1)+'</span><span class="rank-name">'+esc(r.name)+(zc?'<span class="zcnt">'+zc+'次</span>':'')+(h?'<span class="hot-note">开出</span>':'')+'</span>'+hitCell+'<span class="rank-count">'+r.n+' 票</span></div>';
     }).join('')+'</div><div class="subhint" style="margin-top:7px">合计 '+(total||rows.reduce(function(a,r){return a+r.n;},0))+' 票 · 榜位命中率为历史开出占比'+(meta?' · '+meta:'')+'</div>';
@@ -1482,11 +1482,11 @@
   function allRankHtml(agg,kind,total,hot,bk){
     var rows=allRows(agg);
     if(!rows.length) return '<div class="empty">本期暂无数据</div>';
+    var meta=zodiacMetaHint(rows);
     return '<div class="rank-list">'+rows.map(function(r,i){
       var zero=r.n===0, h=matchHot(r.name,hot);
       var pct=rankPosPct(bk,i+1);
       var zc=zodiacCnt(r.name);
-      var meta=zodiacMetaHint(rows);
       var hitCell=pct==null?'<span class="rank-hit zero">—</span>':'<span class="rank-hit"><b>'+pct+'%</b></span>';
       return '<div class="rank-row'+(zero?' zero':'')+(h?' hot':'')+'"><span class="rank-no'+(i===0&&!zero?' top':'')+'">'+(i+1)+'</span><span class="rank-name">'+esc(r.name)+(zc?'<span class="zcnt">'+zc+'次</span>':'')+(h?'<span class="hot-note">开出</span>':'')+'</span>'+hitCell+'<span class="rank-count">'+r.n+'</span></div>';
     }).join('')+'</div><div class="subhint" style="margin-top:7px">合计 '+(total||rows.reduce(function(a,r){return a+r.n;},0))+' · 12 肖全列 · 榜位命中率为历史开出占比'+(meta?' · '+meta:'')+'</div>';
