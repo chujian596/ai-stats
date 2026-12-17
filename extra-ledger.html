@@ -619,13 +619,14 @@ function trailHits(key,cur){
   return trailOf(key,cur).filter(function(t){return t.cls==='w';}).length;
 }
 
-// 榜位历史占比：开出项排在该名次的期数 ÷ 总期数（期次口径）；无数据返回 null
+// 榜位历史占比：单肖榜落位期数÷总期数；多肖集合榜(平特七肖位)落位次数÷开出肖总次数(denom=occ)；无数据返回 null
 function rankPosPct(bk,i){
   if(!RankPos||!RankPos.boards||!RankPos.boards[bk]) return null;
   var s=RankPos.boards[bk].tiers[curTierKey()].summary;
-  if(!s||!s.periods) return null;
+  var denom=(s&&(s.denom||s.periods))||0;
+  if(!s||!denom) return null;
   var cnt=(s.rankDist[i-1]||0);
-  return Math.round(cnt/s.periods*1000)/10;
+  return Math.round(cnt/denom*1000)/10;
 }
 function renderRank(rows,hot,target,bk){
   var hotArr=(hot===null||hot===undefined)?[]:(Array.isArray(hot)?hot:[hot]);

@@ -590,9 +590,9 @@ function rankPosSection(){
     return '<button type="button" class="tier-btn'+act+'" data-rptier="'+t[0]+'"><span class="nm">'+esc(t[1])+'</span></button>';
   }).join('');
   var heads='<tr><th>名次桶</th>'+keys.map(function(k){ return '<th>'+esc(RANK_SHORT[k]||rp.boards[k].title)+'</th>'; }).join('')+'</tr>';
-  function posCell(cnt, periods){
-    if(periods<=0) return '<td class="m-cell zero">—</td>';
-    var pct=Math.round(cnt/periods*1000)/10;
+  function posCell(cnt, denom){
+    if(denom<=0) return '<td class="m-cell zero">—</td>';
+    var pct=Math.round(cnt/denom*1000)/10;
     return '<td class="m-cell"><b>'+cnt+'</b><div class="m-n">'+pct+'%</div></td>';
   }
   var rows=FREQ_BUCKETS.map(function(b){
@@ -600,7 +600,7 @@ function rankPosSection(){
     var tds=keys.map(function(k){
       var s=rp.boards[k].tiers[tk].summary;
       var v=(s.bucket&&s.bucket[bid])||0;
-      return posCell(v, s.periods);
+      return posCell(v, s.denom||s.periods);
     }).join('');
     return '<tr><td class="m-z">'+label+'</td>'+tds+'</tr>';
   }).join('');
@@ -610,7 +610,7 @@ function rankPosSection(){
     +'<div class="sub-block"><div class="sub-head"><b>名次桶分布</b><span class="card-note">各站池档位独立计票</span></div>'
     +'<div class="tier-bar compact">'+tierBtn+'</div>'
     +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+periods+'</tbody></table></div>'
-    +'<div class="method"><b>读法：</b>上表看各维度榜单首位/前三位/末三位的历史命中与基线；推荐榜看命中，杀三反向榜看规避成功。下表看开出项落在共识榜的名次桶（第1位、2–3位、4–6位、7位+、未上榜），每格为开出次数与该榜位期占比（期数口径，非站次口径）。样本不足 30 期仅供参考，不下结论。</div></div></section>';
+    +'<div class="method"><b>读法：</b>上表看各维度榜单首位/前三位/末三位的历史命中与基线；推荐榜看命中，杀三反向榜看规避成功。下表看开出项落在共识榜的名次桶（第1位、2–3位、4–6位、7位+、未上榜），每格为开出次数与占比：单肖榜按期数口径，平特按七肖位、以开出肖总次数为分母（非站次口径）。样本不足 30 期仅供参考，不下结论。</div></div></section>';
 }
 function bindRankTier(){
   var card=$('rankPosCard'); if(!card) return;
