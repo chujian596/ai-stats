@@ -1961,9 +1961,7 @@ function autoPayout(){
         var zs = code.replace('连肖','').split('');
         var allHit = zs.every(function(z){ return hitZodiacSet[z]; });
         if(allHit){
-          var n = zs.length;
-          var base = n===2?4:n===3?10:30;
-          mult = zs.indexOf('马') >= 0 ? base - 0.5 : base;
+          mult = lxOddsOf(zs.join(''));
         }
       }
       else if(code.startsWith('平特')){
@@ -2124,8 +2122,7 @@ function autoPayout(){
           [...regularNums, specialNum].forEach(n => { const v = NUM2ZODIAC[n]; (Array.isArray(v) ? v : [v]).forEach(x => { if(x) drawZ2.add(x); }); });
           const lz = (lxFlyName||'').replace(/[0-9连]+$/,'');
           if(lz.split('').every(z => drawZ2.has(z))){
-            const lxBase = lz.length === 2 ? 4 : (lz.length === 3 ? 10 : 30);
-            flyBack0 += lxFlyAmt * (lz.indexOf('马') >= 0 ? lxBase - 0.5 : lxBase);
+            flyBack0 += lxFlyAmt * lxOddsOf(lz);
           }
         }
         let emOn = true; try { emOn = localStorage.getItem(sk('emFlyOn')) !== '0'; } catch(e){}
@@ -3312,7 +3309,7 @@ function previewSidePay(){
     const isSingle = !isLian && raw.endsWith('(单)');
     const prod = raw.replace('(单)','');
     const mult = isLian
-      ? (() => { const z = prod.replace('连肖',''); const n = z.length; const base = n===2?4:n===3?10:30; return z.includes('马') ? base-0.5 : base; })()
+      ? lxOddsOf(prod.replace('连肖',''))
       : isSingle
         ? (prod === '平特马' ? 1.8 : multSingle)
         : multBundle;
@@ -14755,10 +14752,7 @@ function renderRisk(){
         if(c.startsWith('连肖')){
           const zod = c.replace('连肖','');
           if(zod.split('').every(z => drawZSet.has(z))){
-            const n = zod.length;
-            let odds = n===2?4:n===3?10:30;
-            if(zod.includes('马')) odds -= 0.5;
-            actualLxPayout += amt * odds;
+            actualLxPayout += amt * lxOddsOf(zod);
           }
         }
       });
@@ -15491,9 +15485,7 @@ function renderRisk(){
       if(c.startsWith('连肖')){
         const zod = c.replace('连肖','');
         if(zod.split('').every(z => dzSet2.has(z))){
-          const n = zod.length; let odds = n===2?4:n===3?10:30;
-          if(zod.includes('马')) odds -= 0.5;
-          dLxPayout += (amt - flownRealOf('连肖' + zod)) * odds;
+          dLxPayout += (amt - flownRealOf('连肖' + zod)) * lxOddsOf(zod);
         }
       }
     }); });
