@@ -176,15 +176,15 @@ if(typeof billSalesByCat==='function'){
 if(typeof billPayoutByCat==='function'){
   const d1={specialNum:'13',regularNums:[1,2,3,4,5,6]};   // 平码1 尾1命中
   const p1=billPayoutByCat(d1);
-  add('E 尾1命中赔80进pte', Math.abs(p1.pte-80)<0.02, {got:p1.pte});
-  // 单独落平尾0，验 0 尾 1 倍
+  add('E 尾1命中赔180进pte', Math.abs(p1.pte-180)<0.02, {got:p1.pte});
+  // 单独落平尾0，验 0 尾 2 倍（到手含本金）
   reset();
   document.getElementById('input').value='平尾0尾100';
   try{ doSave(); }catch(e){}
   await WAIT(200);
   const d2={specialNum:'10',regularNums:[22,24,25,26,27,28]}; // 特码10 尾0命中
   const p2=billPayoutByCat(d2);
-  add('E 尾0命中赔100进pte', Math.abs(p2.pte-100)<0.02, {got:p2.pte});
+  add('E 尾0命中赔200进pte', Math.abs(p2.pte-200)<0.02, {got:p2.pte});
 }
 
 /* ---------- 反例：缺目标必须抛错，不得猜全号 ---------- */
@@ -193,6 +193,15 @@ add('反例 尾缺目标抛错', parseErr('尾1000').indexOf('尾数没写目标
 add('反例 平特缺生肖抛错', parseErr('平特5').indexOf('平特后面没写生肖')>=0, {msg:parseErr('平特5')});
 add('反例 头缺目标抛错', parseErr('头1000').indexOf('头数没写目标')>=0, {msg:parseErr('头1000')});
 add('反例 纯金额不落号码', parseErr('100').indexOf('没有识别到产品')>=0, {msg:parseErr('100')});
+
+/* ---------- 标签判定：平特简写不得误标特肖 ---------- */
+if(typeof playTagOf==='function'){
+  add('标签 平马按code判平特', playTagOf('平马100',['平特马'])==='平特', {got:playTagOf('平马100',['平特马'])});
+  add('标签 平龙按code判平特', playTagOf('平龙100',['平特龙'])==='平特', {got:playTagOf('平龙100',['平特龙'])});
+  add('标签 纯生肖判特肖', playTagOf('虎100',['虎'])==='特肖', {got:playTagOf('虎100',['虎'])});
+  add('标签 平尾判平尾', playTagOf('平尾1尾100',['平尾1'])==='平尾', {got:playTagOf('平尾1尾100',['平尾1'])});
+  add('标签 平马无code兜底平特', playTagOf('平马100')==='平特', {got:playTagOf('平马100')});
+}
 
 window.__attribQA={tested:results.length,pass:results.filter(r=>r.status==='PASS').length,fail:fails.length,fails:fails.slice(0,15),knownGaps,results};
 })();
