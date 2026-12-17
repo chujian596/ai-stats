@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.31</title>
+<title>录单 · v61.32</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.31';
+var APP_VER = 'v61.32';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -1959,11 +1959,11 @@ function autoPayout(){
         }
       }
       else if(code.indexOf('平尾') === 0){
-        // 平尾：7 号（6 平码+特码）任一尾号命中即中；0 尾 1 倍，其余 0.8 倍（含本金）
+        // 平尾：7 号（6 平码+特码）任一尾号命中即中；0 尾 2 倍、其余 1.8 倍（到手含本金，同平特口径）
         var _tail = parseInt(code.replace('平尾',''), 10);
         var _tailHit = Number(specialNum) % 10 === _tail;
         if(!_tailHit){ _tailHit = regularNums.some(function(n){ return Number(n) % 10 === _tail; }); }
-        if(_tailHit) mult = _tail === 0 ? 1 : 0.8;
+        if(_tailHit) mult = _tail === 0 ? 2 : 1.8;
       }
       else if(code.indexOf('二中二:') === 0 || code.indexOf('三中三:') === 0 || code.indexOf('三中二:') === 0){
         var all7 = new Set(regularNums);
@@ -2093,7 +2093,7 @@ function autoPayout(){
             var _twHit0 = Number(specialNum) % 10 === _tw0 || regularNums.some(function(n){ return Number(n) % 10 === _tw0; });
             var _ex0 = pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt;
             flyOut0 += _ex0;
-            if(_twHit0 && _ex0 > 0){ var _m0 = _tw0 === 0 ? 1 : 0.8; flyBack0 += _ex0 * _m0; }
+            if(_twHit0 && _ex0 > 0){ var _m0 = _tw0 === 0 ? 2 : 1.8; flyBack0 += _ex0 * _m0; }
           }
         }); });
         const drawZ0 = new Set();
@@ -2946,7 +2946,7 @@ function showAutoPay(){
           if(drawZ.has(z)) win = amt * (z==='马'?1.8:payMultSingle);
         } else if(c.startsWith('平尾')){
           var _tw = parseInt(c.replace('平尾',''), 10);
-          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) win = amt * (_tw === 0 ? 1 : 0.8);
+          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) win = amt * (_tw === 0 ? 2 : 1.8);
         } else if(c.startsWith('连肖')){
           const z = c.replace('连肖','');
           if(z.split('').every(zz => drawZ.has(zz))) win = amt * lxOddsOf(z);
@@ -3019,7 +3019,7 @@ function autoPay(){
           if(drawZ.has(z)) win = amt * (z==='马'?1.8:payMultSingle);
         } else if(c.startsWith('平尾')){
           var _tw = parseInt(c.replace('平尾',''), 10);
-          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) win = amt * (_tw === 0 ? 1 : 0.8);
+          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) win = amt * (_tw === 0 ? 2 : 1.8);
         } else if(c.startsWith('连肖')){
           const z = c.replace('连肖','');
           const _m = codeWinMult(c, _draw); if(_m > 0) win = amt * _m;
@@ -3089,7 +3089,7 @@ function renderPays(){
           if(drawZ.has(z)) realTotal += amt * (z==='马'?1.8:payMultSingle);
         } else if(c.startsWith('平尾')){
           var _tw = parseInt(c.replace('平尾',''), 10);
-          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) realTotal += amt * (_tw === 0 ? 1 : 0.8);
+          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) realTotal += amt * (_tw === 0 ? 2 : 1.8);
         } else if(c.startsWith('连肖')){
           const z = c.replace('连肖','');
           const _m = codeWinMult(c, _draw); if(_m > 0) realTotal += amt * _m;
@@ -3150,7 +3150,7 @@ function renderPaySide(){
           if(drawZ.has(z)) realPayout += amt * (z==='马'?1.8:payMultSingle);
         } else if(c.startsWith('平尾')){
           var _tw = parseInt(c.replace('平尾',''), 10);
-          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) realPayout += amt * (_tw === 0 ? 1 : 0.8);
+          if(Number(_draw.specialNum) % 10 === _tw || regular.some(function(n){ return Number(n) % 10 === _tw; })) realPayout += amt * (_tw === 0 ? 2 : 1.8);
         } else if(c.startsWith('连肖')){
           const z = c.replace('连肖','');
           const _m = codeWinMult(c, _draw); if(_m > 0) realPayout += amt * _m;
@@ -3654,7 +3654,7 @@ function renderSideCustPay(){
           if(drawZ.has(z)) mult = (z==='马'?1.8:payMultSingle);
         } else if(c.startsWith('平尾')){
           var _tw = parseInt(c.replace('平尾',''), 10);
-          if(Number(_drawS.specialNum) % 10 === _tw || (_drawS.regularNums||[]).some(function(n){ return Number(n) % 10 === _tw; })) mult = (_tw === 0 ? 1 : 0.8);
+          if(Number(_drawS.specialNum) % 10 === _tw || (_drawS.regularNums||[]).some(function(n){ return Number(n) % 10 === _tw; })) mult = (_tw === 0 ? 2 : 1.8);
         } else if(c.startsWith('连肖')){
           const z = c.replace('连肖','');
           if(z.split('').every(zz => drawZ.has(zz))) mult = lxOddsOf(z);
@@ -3795,7 +3795,7 @@ function renderSideCustPay(){
           if(_sc[c])return; _sc[c]=true;
           if(/^\d{2}$/.test(c) && Number(c)===Number(d.specialNum)){ paySpec += codeSalesForOrder(o,c)*payMult; }
           else if(c.startsWith('平特')){ const z=c.replace('平特',''); if(drawZ.has(z)) payPte += codeSalesForOrder(o,c)*(z==='马'?1.8:payMultSingle); }
-          else if(c.startsWith('平尾')){ var _tw=parseInt(c.replace('平尾',''),10); var _hit=Number(d.specialNum)%10===_tw||(d.regularNums||[]).some(function(n){return Number(n)%10===_tw;}); if(_hit) payPte += codeSalesForOrder(o,c)*(_tw===0?1:0.8); }
+          else if(c.startsWith('平尾')){ var _tw=parseInt(c.replace('平尾',''),10); var _hit=Number(d.specialNum)%10===_tw||(d.regularNums||[]).some(function(n){return Number(n)%10===_tw;}); if(_hit) payPte += codeSalesForOrder(o,c)*(_tw===0?2:1.8); }
           else if(c.startsWith('连肖')){ const z=c.replace('连肖',''); if(z.split('').every(zz=>drawZ.has(zz))) payLx += codeSalesForOrder(o,c)*lxOddsOf(z); }
           else if(c.indexOf('二中二:')===0||c.indexOf('三中三:')===0||c.indexOf('三中二:')===0){ if(emHitOf(c, function(n){ return allNums.has(Number(n)); })){ if(c.indexOf('二中二:')===0) payEm += codeSalesForOrder(o,c)*60; else if(c.indexOf('三中三:')===0) payEm += codeSalesForOrder(o,c)*600; else payEm += codeSalesForOrder(o,c)*20; } }
         });});
@@ -4036,7 +4036,7 @@ function flyBook(draw){
         R.pte += amt;
         var _tw = parseInt(k.replace('平尾',''), 10);
         var _twHit = d && (Number(d.specialNum) % 10 === _tw || (d.regularNums||[]).some(function(n){ return Number(n) % 10 === _tw; }));
-        if(_twHit) R.pteBack += amt * (_tw === 0 ? 1 : 0.8);
+        if(_twHit) R.pteBack += amt * (_tw === 0 ? 2 : 1.8);
         return;
       }
       if(k.indexOf('平特') === 0){
@@ -8102,7 +8102,7 @@ function calcSplit(){
         var _twHit = Number(_draw.specialNum) % 10 === _tw || (_draw.regularNums||[]).some(function(n){ return Number(n) % 10 === _tw; });
         var _extra = pteFlyTakeAll > 0 ? Math.max(0, amt - pteFlyTakeAll) : amt;
         var _kept = amt - _extra; pteFly += _extra;
-        if(_twHit){ var _m = _tw === 0 ? 1 : 0.8; pteKeptPayout += _kept * _m; pteFlyPayout += _extra * _m; }
+        if(_twHit){ var _m = _tw === 0 ? 2 : 1.8; pteKeptPayout += _kept * _m; pteFlyPayout += _extra * _m; }
       }
     }); });
     Object.entries(pteAgg).forEach(([z, amt]) => {
@@ -9765,15 +9765,28 @@ function codeSalesForOrder(o, prod){
 // 同一单里同一个代码只算一次：codeAmts 已是该代码合并后的总额，再按 codes 逐次累加会翻倍
 
 // 逐注行玩法标签：只做展示层归类，不改金额/识别/结算口径。优先级：组合 > 平特 > 连肖 > 波色 > 单双 > 大小 > 特肖 > 特号。
-function playTagOf(line){
+function playTagOf(line, codes){
   var t = String(line || '');
   var Z = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
+  // 优先按解析后的 code 前缀判定：原文简写（平马/平龙/平兔）不被兜底误标特肖
+  if(Array.isArray(codes) && codes.length){
+    var _p = codes.map(String);
+    if(_p.some(function(c){ return c.indexOf('平尾') === 0; })) return '平尾';
+    if(_p.some(function(c){ return c.indexOf('平特') === 0; })) return '平特';
+    if(_p.some(function(c){ return c.indexOf('连肖') === 0; })) return '连肖';
+    if(_p.some(function(c){ return c.indexOf('二中二:') === 0; })) return '二中二';
+    if(_p.some(function(c){ return c.indexOf('三中二:') === 0; })) return '三中二';
+    if(_p.some(function(c){ return c.indexOf('三中三:') === 0; })) return '三中三';
+    if(_p.every(function(c){ return /^\d{2}$/.test(c); })) return '特号';
+    if(_p.some(function(c){ return new RegExp('^[' + Z + ']$').test(c); })) return '特肖';
+  }
   if(/平尾|平特尾|平特\s*\d\s*尾/.test(t)) return '平尾';
   if(/二中二/.test(t)) return '二中二';
   if(/三中二/.test(t)) return '三中二';
   if(/三中三/.test(t)) return '三中三';
   if(/平特|平肖/.test(t)) return '平特';
   if(new RegExp('[' + Z + ']平(?!特)').test(t)) return '平特';
+  if(new RegExp('平(?=[' + Z + '])').test(t)) return '平特';
   if(/连肖/.test(t)) return '连肖';
   if(/[二三四五2-5]\s*连/.test(t)) return '连肖';
   if(/红波/.test(t)) return '红波';
@@ -12199,12 +12212,12 @@ function doSave(overrideText){
     let display;
     if(p.codes[0] && p.codes[0].indexOf(':') >= 0){
       const prod = p.codes[0].split(':')[0];
-      const _pt = playTagOf(prod);
+      const _pt = playTagOf(prod, p.codes);
       display = `<span class="play-tag">${esc(_pt)}</span>${prod}(${p.codes.length}组) 每组${p.price}元 = ${amount.toFixed(2)}元`;
     } else {
       const modeTxt = p.isPer ? '×' : '=';
       const c0 = p.codes[0] || '';
-      const _pt = playTagOf(p.raw || c0);
+      const _pt = playTagOf(p.raw || c0, p.codes);
       display = `<span class="play-tag">${esc(_pt)}</span>${p.codes.join(' ')} ${modeTxt} ${p.price} = ${amount.toFixed(2)}元`;
     }
     results.push({ d: display, price: p.price, isPer: !!p.isPer, qty: qty });
@@ -12234,7 +12247,7 @@ function doSave(overrideText){
     const qty = p.codes.length;
     const unit = p.isPer ? p.price : (p.price / qty);
     const amount = qty * unit;
-    const _hpt = playTagOf(p.raw || p.codes.join(' '));
+    const _hpt = playTagOf(p.raw || p.codes.join(' '), p.codes);
     results.push(`香港单 <span class="play-tag">${esc(_hpt)}</span>${p.codes.join(' ')} ${p.isPer?'×':'='} ${p.price} = ${amount.toFixed(2)}元`);
   });
   // 本次若全是香港行，不能落一条空的澳门单（会出现「合计0.00」的幽灵单 + 单数翻倍）
@@ -12357,7 +12370,7 @@ renderAll();
       const amount = q * unit;
       _pvTotal += amount;
       var _raw = String(p.raw || p.codes.join(' '));
-      var _pt = playTagOf(_raw);
+      var _pt = playTagOf(_raw, p.codes);
       var _rv = _raw;
       if(_rv.length > 46) _rv = _rv.slice(0, 44) + '…';
       _pvLines.push((p.hk ? '香港单 ' : '') + '<span class="play-tag">' + esc(_pt) + '</span>' + _rv + ' → ' + q + '项 / ' + amount.toFixed(2) + '元');
@@ -12636,11 +12649,11 @@ function codeWinMult(code, draw){
     return pset[pz] ? (code === '平特马' ? 1.8 : payMultSingle) : 0;
   }
   if(code.indexOf('平尾') === 0){
-    // 平尾：7 号（6 平码+特码）任一尾号命中即中；0 尾 1 倍，其余 0.8 倍（含本金）
+    // 平尾：7 号（6 平码+特码）任一尾号命中即中；0 尾 2 倍、其余 1.8 倍（到手含本金，同平特口径）
     var _pt = parseInt(code.replace('平尾',''), 10);
     var _pHit = Number(draw.specialNum) % 10 === _pt;
     if(!_pHit){ _pHit = (draw.regularNums||[]).some(function(n){ return Number(n) % 10 === _pt; }); }
-    return _pHit ? (_pt === 0 ? 1 : 0.8) : 0;
+    return _pHit ? (_pt === 0 ? 2 : 1.8) : 0;
   }
   if(code.indexOf('二中二:') === 0 || code.indexOf('三中三:') === 0 || code.indexOf('三中二:') === 0){
     var allNums = new Set(draw.regularNums || []);
@@ -12909,7 +12922,7 @@ function renderOrdersList(){
       if(_items.length){
         _items.forEach((it, ri) => {
           const _aTxt = (it.a == null || isNaN(it.a)) ? '' : ('= ' + (Math.round(it.a * 100) / 100).toFixed(2).replace(/\.00$/, '') + ' 元');
-          const _pt = playTagOf(it.r);
+          const _pt = playTagOf(it.r, o.codes);
           h += `<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;color:#333;margin-bottom:2px;font-size:13px"><span style="word-break:break-all">${ri===0?_badge:''}<span class="play-tag">${esc(_pt)}</span>${esc(tagDisplayText(_pt, it.r))}</span><span style="color:#1677ff;font-size:11px;white-space:nowrap;flex:0 0 auto">${_aTxt}</span></div>`;
         });
       } else {
@@ -12971,7 +12984,7 @@ function renderOrdersList(){
           pteMult = (it.label === '马') ? 1.8 : payMultSingle;
         } else {
           hit = _drawO && pteTailHit(_drawO, parseInt(it.code.slice(2), 10));
-          pteMult = (it.code.slice(2) === '0') ? 1 : 0.8;
+          pteMult = (it.code.slice(2) === '0') ? 2 : 1.8;
         }
         if(hit){
           flyBackTotal += paid * pteMult;
@@ -14468,7 +14481,7 @@ function renderRisk(){
     const flown = Math.min(amt, flownRealOf(code));
     const kept = Math.max(0, amt - flown);
     pteFlyAmt += flown;
-    const mult = code.slice(2) === '0' ? 1 : 0.8;
+    const mult = code.slice(2) === '0' ? 2 : 1.8;
     pteKeptList.push(kept * mult);
   });
   pteKeptList.sort((a,b) => b - a);
@@ -14695,7 +14708,7 @@ function renderRisk(){
         ex = pteExposureOfZod(it.label);
         mult = ex.mult; flown = ex.flySys; sf = ex.selfFly;
       } else {
-        mult = it.code.slice(2) === '0' ? 1 : 0.8;
+        mult = it.code.slice(2) === '0' ? 2 : 1.8;
         flown = Math.min(amt, flownRealOf(it.code));
         sf = selfFlyRows().reduce(function(s,r){ return s + ((r.code === it.code) ? Number(r.amt||0) : 0); }, 0);
         const kept0 = Math.max(0, amt - flown);
@@ -14711,14 +14724,14 @@ function renderRisk(){
     _pwz = _pl.length ? (_pl.length >= 7 ? '最多7肖同时中' : '最多'+_pl.length+'肖同时中') : '';
     h += `<div onclick="toggleOd('riskPteTable',this)" style="padding:8px 12px;background:#f5f5f5;color:#333;border:1px solid #ddd;border-radius:8px;margin:8px 0 4px;cursor:pointer;font-size:14px;font-weight:600">平特/平尾明细 · ${pteEntries.length}项 ▶</div>`;
     h += `<div id="riskPteTable" style="display:none">`;
-    h += `<div style="font-size:11px;color:#666;line-height:1.5;margin-bottom:4px">应赔＝客户注额×倍（平特 2、平特马 1.8；平尾 0 尾 1、其余 0.8）；净敞口＝应赔 −（系统已飞＋手飞）×倍，负数（绿）＝超买，开出来反而赚。</div>`;
+    h += `<div style="font-size:11px;color:#666;line-height:1.5;margin-bottom:4px">应赔＝客户注额×倍（平特 2、平特马 1.8；平尾 0 尾 2、其余 1.8）；净敞口＝应赔 −（系统已飞＋手飞）×倍，负数（绿）＝超买，开出来反而赚。</div>`;
     h += `<table style="width:100%;border-collapse:collapse;font-size:13px">`;
     h += `<tr style="color:#333"><th style="text-align:left;padding:3px">玩法</th><th style="text-align:right;padding:3px">下注</th><th style="text-align:right;padding:3px">已飞</th><th style="text-align:right;padding:3px">手飞</th><th style="text-align:right;padding:3px">应赔</th><th style="text-align:right;padding:3px">净敞口</th><th style="text-align:right;padding:3px">若开出</th></tr>`;
     const drawZSet = (_riskDraw && _riskDraw.specialNum) ? new Set([...(_riskDraw.regularNums||[]), _riskDraw.specialNum].map(n=>NUM2ZODIAC[n]).filter(Boolean)) : null;
     pteEntries.forEach(function(it){
       const amt = it.amt;
       const ex = it.kind === 'z' ? pteExposureOfZod(it.label) : (function(){
-        const mult = it.code.slice(2) === '0' ? 1 : 0.8;
+        const mult = it.code.slice(2) === '0' ? 2 : 1.8;
         const flown = Math.min(amt, flownRealOf(it.code));
         const sf = selfFlyRows().reduce(function(s,r){ return s + ((r.code === it.code) ? Number(r.amt||0) : 0); }, 0);
         const kept0 = Math.max(0, amt - flown);
@@ -16684,7 +16697,7 @@ function genStatement(){
       } else if(code.indexOf('平尾') === 0){
         var _tw = parseInt(code.replace('平尾',''), 10);
         var _twHit = Number(specialNum) % 10 === _tw || regularNums.some(function(n){ return Number(n) % 10 === _tw; });
-        if(_twHit) mult = _tw === 0 ? 1 : 0.8;
+        if(_twHit) mult = _tw === 0 ? 2 : 1.8;
       } else if(code.startsWith('平特')){
         var z = code.replace('平特','');
         if(hitZodiacSet[z]) mult = code === '平特马' ? 1.8 : payMultSingle;  // 含特码生肖

@@ -616,7 +616,7 @@ gate('削峰无NaN', !/NaN|undefined/.test(cut100Text+cut21Text), (cut100Text+cu
     const o={id:'QA-PAY',ts:'2026-11-19T10:00:00',customer:'派彩',codes:['三中二:01,02,49','连肖'+z1+z2+z3],amount:20,codeAmts:{}};
     o.codes.forEach(c=>o.codeAmts[c]=10);
     _detail=calcOrderWinDetail(o,D);
-    _ok=(_vals.two===60 && _vals.three===600 && _vals.mid2===20 && _vals.mid1===0 && Math.abs(_vals.lx2-_vals.lx2e)<0.01 && Math.abs(_vals.lx3-_vals.lx3e)<0.01 && Math.abs(_vals.lx4-_vals.lx4e)<0.01 && (_vals.lx5h===85 && _vals.lx5p===100) && _vals.lx3ma===8 && _vals.lx3no===10 && _vals.lx2ma===3.5 && _vals.lx4ma===27 && Math.abs(_detail.total-(200+10*_vals.lx3e))<0.01 && _vals.pte===1.8 && _vals.num===47 && _vals.pt7===0.8 && _vals.pt2===0.8 && _vals.pt0===0 && _vals.ptZero===1);
+    _ok=(_vals.two===60 && _vals.three===600 && _vals.mid2===20 && _vals.mid1===0 && Math.abs(_vals.lx2-_vals.lx2e)<0.01 && Math.abs(_vals.lx3-_vals.lx3e)<0.01 && Math.abs(_vals.lx4-_vals.lx4e)<0.01 && (_vals.lx5h===85 && _vals.lx5p===100) && _vals.lx3ma===8 && _vals.lx3no===10 && _vals.lx2ma===3.5 && _vals.lx4ma===27 && Math.abs(_detail.total-(200+10*_vals.lx3e))<0.01 && _vals.pte===1.8 && _vals.num===47 && _vals.pt7===1.8 && _vals.pt2===1.8 && _vals.pt0===0 && _vals.ptZero===2);
     orders=[o]; lastDraw=D; saveOrders();
     const r=todayReconData(); _reconPay=r.payout;
     _reconOk=Math.abs(r.payout-_detail.total)<0.01;
