@@ -498,7 +498,10 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
     </div>
     <div class="pro-input-wrap" style="padding:10px;background:#fff;border-radius:8px;border:1px solid #ddd">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
-        <span style="font-size:12px;color:#666;flex:none">订单输入区</span>
+        <div style="display:flex;align-items:center;gap:5px;flex:none">
+          <span style="font-size:12px;color:#666">订单输入区</span>
+          <button onclick="openHelp()" aria-label="使用说明" style="width:20px;height:20px;border:1px solid #bbb;border-radius:50%;background:#fff;color:#666;font-size:12px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0">?</button>
+        </div>
         <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;justify-content:flex-end">
           <span id="orderSummary" style="font-size:11px;color:#777;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right"></span>
         </div>
@@ -774,38 +777,52 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
         5. 输入框右上角实时显示本周累计（特号数 / 平·连 / 二·三）
       </div>
 
-      <div style="font-size:14px;font-weight:600;margin:16px 0 8px;color:var(--modalText,#fff)">二、支持的订单格式（全部）</div>
+      <div style="font-size:14px;font-weight:600;margin:16px 0 8px;color:var(--modalText,#fff)">二、订单怎么写（大白话）</div>
       <div style="font-size:13px;line-height:1.9;color:var(--modalLabel,#8E8E93)">
-        <b style="color:var(--modalText,#fff)">① 特号（买号码）</b><br>
-        &nbsp;&nbsp;03 10 05　03-10-05　03,10,05　03、10、05　都能认<br>
-        &nbsp;&nbsp;例：<b style="color:var(--modalText,#fff)">03 10 05 100</b> = 三个号共100（按100算总额）<br>
-        &nbsp;&nbsp;例：<b style="color:var(--modalText,#fff)">03 10 05 各100</b> = 每个号100<br><br>
+        先记住一句话：<b style="color:var(--modalText,#fff)">一笔钱要么摊给整组号平分，要么每个号都下同样多。</b>写清了「各 / 每号」就直接入账；没写清楚的系统弹窗让你选，<b style="color:var(--modalText,#fff)">选之前这单不会存进去</b>。<br><br>
 
-        <b style="color:var(--modalText,#fff)">② 特肖（买生肖全部号码）</b><br>
-        &nbsp;&nbsp;虎500　特虎500　特肖虎500　马龙兔各50　特肖龙虎兔100<br><br>
+        <b style="color:var(--modalText,#fff)">① 特号（买具体号码）</b><br>
+        &nbsp;&nbsp;怎么写：<b style="color:var(--modalText,#fff)">05 17 29</b>（空格 / 逗号 / 顿号 / 横杠都认）<br>
+        &nbsp;&nbsp;买的是这几个写出来的号码，一个号一笔；写 2 个及以上会弹窗，只写 1 个号不弹。<br>
+        &nbsp;&nbsp;共100平分 = 3 号分 100，每号 33.33，合计 100；每号各100 = 每个号 100，合计 300。<br><br>
+
+        <b style="color:var(--modalText,#fff)">② 特肖（买一整个肖的号）</b><br>
+        &nbsp;&nbsp;怎么写：<b style="color:var(--modalText,#fff)">虎100</b>、特虎100、特肖虎100、马龙兔各50<br>
+        &nbsp;&nbsp;买的是这个肖名下全部号码（虎 = 05/17/29/41，共 4 个号）。<br>
+        &nbsp;&nbsp;共100平分 = 摊给虎 4 个号，每号 25，合计 100；每号各100 = 虎每个号 100，4 号合计 400。<br>
+        &nbsp;&nbsp;想不弹窗：写 <b style="color:var(--modalText,#fff)">虎各100</b>（= 每号 100，共 400）。<br><br>
 
         <b style="color:var(--modalText,#fff)">③ 平特（平特肖）</b><br>
-        &nbsp;&nbsp;平虎500　平肖虎500　虎平500　平特马500　平特马龙兔各50　马龙兔平特肖100<br><br>
+        &nbsp;&nbsp;怎么写：<b style="color:var(--modalText,#fff)">平特马80</b>、平虎500、平肖虎500、虎平500、平特马龙兔各50<br>
+        &nbsp;&nbsp;买的是平特生肖，命中看 6 个平号（特码开这个肖也算）。单个肖不弹，直接 80；两个及以上肖才弹窗。<br><br>
 
-        <b style="color:var(--modalText,#fff)">④ 连肖（二/三/四连）</b><br>
-        &nbsp;&nbsp;连肖龙虎兔100　龙虎兔三连肖100　平连龙虎100　三四连肖虎马龙兔100<br><br>
+        <b style="color:var(--modalText,#fff)">④ 连肖（几个肖合成一注）</b><br>
+        &nbsp;&nbsp;怎么写：<b style="color:var(--modalText,#fff)">连肖龙虎兔100</b>、龙虎兔三连肖100、平连龙虎100、三四连肖虎马龙兔100<br>
+        &nbsp;&nbsp;买的是这一组肖，整注一笔，不拆成单个肖、也不按号展开；不弹窗，整注 100。<br><br>
 
-        <b style="color:var(--modalText,#fff)">⑤ 组合玩法</b><br>
-        &nbsp;&nbsp;二中二 03,10 100　二中二:03,10 100　03,10二中二100<br>
-        &nbsp;&nbsp;三中二 03,10,22 100　三中三 07,24,32 100　07,24,32三中三100<br>
-        &nbsp;&nbsp;三中三:07,24,32 100　（用横杠写的 07-24-32 也会自动识别）<br>
-        &nbsp;&nbsp;<b style="color:#b45309">港澳可同单录：单独一行「香港：」后续整段进香港，「澳门：」切回澳门；单行写「香港牛50」也会把后面未标注行带入香港段。</b><br><br>
+        <b style="color:var(--modalText,#fff)">⑤ 波色 / 单双 / 大小 / 合数</b><br>
+        &nbsp;&nbsp;怎么写：<b style="color:var(--modalText,#fff)">红波10</b>、单20、大100、合数单10、红波单10、绿波大5<br>
+        &nbsp;&nbsp;买的是这一组号码（红波 17 号、单数 25 号、大 25 号）。共10平分 = 摊给整组；每号各10 = 整组每个号都下 10。<br><br>
 
-        <b style="color:var(--modalText,#fff)">⑥ 快捷批量写法</b><br>
-        &nbsp;&nbsp;<b style="color:var(--modalText,#fff)">头数：</b>0头200（=01~09全买）1头100（=10~19）<br>
-        &nbsp;&nbsp;<b style="color:var(--modalText,#fff)">尾数：</b>尾5 100（=05/15/25/35/45）尾0 100（=10/20/30/40）<br>
-        &nbsp;&nbsp;<b style="color:var(--modalText,#fff)">生肖全包：</b>虎数100（=虎的全部号码）<br>
-        &nbsp;&nbsp;<b style="color:var(--modalText,#fff)">号码各金额：</b>09 19 29 39 49 各40（每个号40）<br>
-        &nbsp;&nbsp;<b style="color:var(--modalText,#fff)">号码+金额成对：</b>03 10 05 20（=03号10元 + 05号20元）<br>
-        &nbsp;&nbsp;<b style="color:var(--modalText,#fff)">多笔一行：</b>虎500羊400（自动拆成两笔）<br>
-        &nbsp;&nbsp;<b style="color:var(--modalText,#fff)">中文金额：</b>虎两百　龙一百　马三百<br>
-        &nbsp;&nbsp;<b style="color:var(--modalText,#fff)">单位后缀：</b>元/块/米/块钱 都忽略，如 虎500元<br>
-        &nbsp;&nbsp;<b style="color:var(--modalText,#fff)">金额怎么算：</b>见下面第三节「金额歧义规则」<br><br><b style="color:var(--modalText,#fff)">前缀：</b>"新澳"、"澳" 自动去掉；"特码:"、"特:" 只是标记不参与计算
+        <b style="color:var(--modalText,#fff)">⑥ 头数 / 尾数</b><br>
+        &nbsp;&nbsp;怎么写：<b style="color:var(--modalText,#fff)">头4 20</b>（40–49，10 个号）、尾5 100（05/15/25/35/45，5 个号）<br>
+        &nbsp;&nbsp;买的是头一组或尾一组号码；共20平分 = 摊给这组号，每号各20 = 组内每个号 20，按号数算总额。<br><br>
+
+        <b style="color:var(--modalText,#fff)">⑦ 平尾（买尾数）</b><br>
+        &nbsp;&nbsp;怎么写：<b style="color:var(--modalText,#fff)">平尾1尾100</b>、平特1尾100、平特尾1.2.3各100、平尾1/100、1尾平100<br>
+        &nbsp;&nbsp;买的是尾号相同的一组号；7 个号（6 平码 + 特码）里只要有这个尾就算中。<br>
+        &nbsp;&nbsp;赔回：0 尾到手 ×2（含本金），1–9 尾到手 ×1.8（含本金）。<br><br>
+
+        <b style="color:var(--modalText,#fff)">⑧ 组合：二中二 / 三中二 / 三中三</b><br>
+        &nbsp;&nbsp;怎么写：<b style="color:var(--modalText,#fff)">三中三 07,24,32 100</b>、二中二:03,10 100、07-24-32 三中三100<br>
+        &nbsp;&nbsp;买的是这一组号码搭配，一组一个价，不弹窗。<br><br>
+
+        <b style="color:var(--modalText,#fff)">通用写法（所有玩法都认）</b><br>
+        &nbsp;&nbsp;· <b style="color:var(--modalText,#fff)">各 / 每号 / 每码 / 每个 / 每注 / 每肖 / 每只</b>：都等于「每个号下这么多」，写了就不弹窗。<br>
+        &nbsp;&nbsp;· <b style="color:var(--modalText,#fff)">共 / 总共 / 合</b>：这笔钱摊给整组号平分。<br>
+        &nbsp;&nbsp;· 单位后缀 <b style="color:var(--modalText,#fff)">元 / 块 / 米 / 块钱 / 圆</b> 自动忽略，如 虎500元；中文金额 虎两百、龙一百 自动转数字。<br>
+        &nbsp;&nbsp;· 一行多笔：虎500羊400 自动拆成两笔；前缀 新澳、澳、特码:、特: 只作标记，不参与计算。<br>
+        &nbsp;&nbsp;<b style="color:#b45309">港澳分段：单独一行「香港：」后续整段进香港，「澳门：」切回澳门；单行写「香港牛50」也会把后面未标注行带入香港段。</b>
       </div>
 
       <div style="font-size:14px;font-weight:600;margin:16px 0 8px;color:var(--modalText,#fff)">三、金额歧义规则（什么时候弹窗）</div>
@@ -1199,7 +1216,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.32';
+var APP_VER = 'v61.33';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9215,6 +9232,39 @@ function _aggLabel(mix){
   if(mix.kind === 'headtail') return '「' + mix.agg + '」';
   return '平尾「' + mix.agg + '」';
 }
+// 平尾（平特尾）解析：买平特号码尾号，7 号（6 平码+特码）任一尾即中；不展开号码、不按码数算
+// 归属：前缀(平尾/平特尾/平特)、简写(平+尾)、后置(尾+平/平特)、在前(尾号+平特)；裸尾号不走平尾
+function parsePingTail(text){
+  var t = String(text||'').trim();
+  var am = t.match(/^(.*?)(?:各|每)?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:元|米|块|钱|圆)?\s*$/);
+  if(!am) return null;
+  var body = am[1].trim();
+  var price = toPriceNum(am[2]);
+  if(!(price>0)) return null;
+  var role = null, seg = body;
+  var mp = body.match(/^(平特尾|平尾|平特)\s*[:：]?\s*/);
+  if(mp){ role='prefix'; seg = body.slice(mp[0].length); }
+  else if(/^平\s*[0-9]/.test(body)){ role='abbrev'; seg = body.replace(/^平\s*/,''); }
+  else {
+    var mp2 = body.match(/^([0-9](?:\s*[.、,，/·\-~～至到：；+ ]\s*[0-9])*)\s*尾?\s*平(?:特肖?)?\s*$/);
+    if(mp2){ role='post'; seg = mp2[1]; }
+  }
+  if(!role) return null;
+  seg = seg.replace(/尾/g,' ').trim();
+  seg = seg.replace(/([0-9])\s*(?:-|~|～|至|到)\s*([0-9])/g, function(_,a,b){
+    var x=+a, y=+b; if(x>y) return _;
+    var o=[]; for(var k=x;k<=y;k++) o.push(String(k)); return o.join(' ');
+  });
+  var rawList = seg.split(/[.、,，/·\-~～至到：；+ ]+/).filter(Boolean);
+  var tails = [];
+  for(var k=0;k<rawList.length;k++){
+    if(!/^[0-9]$/.test(rawList[k])) return null;
+    tails.push(+rawList[k]);
+  }
+  if(!tails.length) return null;
+  if(tails.some(function(x){return x<0||x>9;})) return null;
+  return { codes: tails.map(function(x){return '平尾'+x;}), price: price, isPer: true };
+}
 function parseLine(text){
   var _ptTail = null;
   text = String(text).trim().replace(/[\s,，、;；.。]+$/,'');
@@ -9243,16 +9293,10 @@ function parseLine(text){
   // 每数各100 / 每号各100 / 每组各100 → 各100；口语「每数100」也按每号处理
   text = text.replace(/每\s*(?:数|号|个|码|注|组|只)\s*各?/g, '各');
   // 平尾（平特尾）：买平特号码尾号，7 号（6 平码+特码）任一尾即中，不展开号码、不按码数算
-  // 写法：平尾1尾100 / 平特1尾100 / 平尾1/100 / 平特尾1.2.3各100 / 平尾1.2.3各100
+  // 写法：平尾1尾100 / 平特1尾100 / 平尾1/100 / 平特尾1.2.3各100 / 平尾1.2.3各100，分隔符点/顿号/逗号/空格/斜杠/横杠/冒号/分号/加号、范围1-3、重复尾字、后置/在前语序均认
   (function(){
-    var pt = text.match(/^(平特尾|平尾|平特)\s*([0-9](?:\s*[.、,，·\-~～至到]\s*[0-9])*)\s*\/?\s*尾?\s*(?:各|每)?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:元|米|块|钱|圆)?$/);
-    if(!pt) return;
-    var tails = pt[2].split(/[.、,，/·\-~～至到\s]+/).filter(Boolean)
-      .map(function(x){ return parseInt(x,10); }).filter(function(x){ return x>=0 && x<=9; });
-    if(!tails.length) return;
-    var price = toPriceNum(pt[3]);
-    if(!(price > 0)) throw new Error('金额必须大于 0');
-    _ptTail = { codes: tails.map(function(t){ return '平尾'+t; }), price: price, isPer: true };
+    var r = parsePingTail(text);
+    if(r) _ptTail = r;
   })();
   if(_ptTail) return _ptTail;
   // 多尾/多头写法：尾1.2.3.4.5.6.7.8.9 / 头1.2.3.4、尾1-9 / 头1-4、空格分隔，可带各100
@@ -9863,7 +9907,18 @@ function prettyRawLine(t){
 }
 
 function orderLineItems(o){
-  if(o && o.lines && o.lines.length) return o.lines;
+  if(o && o.lines && o.lines.length){
+    return o.lines.map(function(it){
+      if(it.codes) return it;
+      var codes = [];
+      try{
+        const q = normalizeComboLine(String(it.r||'').replace(/^\[手动\]\s*/,''));
+        const r = parseLine(q);
+        if(r && r.codes) codes = r.codes;
+      }catch(e){}
+      return Object.assign({}, it, { codes: codes });
+    });
+  }
   const out = [];
   String((o && o.raw) || '').split(';').forEach(function(l){
     l = String(l).trim();
@@ -9875,11 +9930,11 @@ function orderLineItems(o){
       if(r && r.codes && r.price != null){
         const _q = r.codes.length;
         const _a = r.isPer ? r.price * _q : r.price;
-        out.push({ r: l, a: _a, hk: hk });
+        out.push({ r: l, a: _a, hk: hk, codes: r.codes });
       } else {
-        out.push({ r: l, a: null, hk: hk });
+        out.push({ r: l, a: null, hk: hk, codes: [] });
       }
-    } catch(e){ out.push({ r: l, a: null, hk: hk }); }
+    } catch(e){ out.push({ r: l, a: null, hk: hk, codes: [] }); }
   });
   return out;
 }
@@ -11305,15 +11360,21 @@ function showAmbigAmountDlg(hit, text){
   var sub = hit.kind === 'zod'
     ? (nZod + '肖 ' + nPcs + '号')
     : (nPcs + '个号');
+  var _isPing = hit.kind === 'zod' && (hit.prefix === '平特' || hit.prefix === '平');
+  var _own = hit.kind === 'zod' ? (_isPing ? '平特' : '特肖') : '';
+  var _title = hit.kind === 'zod'
+    ? (_own + ' ' + hit.zods + ' ' + hit.amt + '元，怎么算？')
+    : (hit.label + ' ' + hit.amt + '元，怎么算？');
+  var _ownTag = _own ? _own + ' ' : '';
   var html = '<div style="background:#fff;border-radius:16px;max-width:340px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
-    + '<div style="padding:20px 20px 10px;font-size:16px;font-weight:700;text-align:center;color:#333">' + hit.label + ' ' + hit.amt + '元，怎么算？</div>'
+    + '<div style="padding:20px 20px 10px;font-size:16px;font-weight:700;text-align:center;color:#333">' + _title + '</div>'
     + '<div style="padding:0 20px 14px;font-size:13px;text-align:center;color:#888">' + sub + '</div>'
     + '<div style="border-top:1px solid #eee">';
   if(hit.kind === 'zod'){
-    html += '<button id="mzA" style="width:100%;padding:14px;border:none;background:#fff;font-size:15px;color:#333;font-weight:700;border-bottom:1px solid #eee">每肖各' + hit.amt + '（' + nZod + '肖共' + (nZod * hit.amt) + '元）</button>';
+    html += '<button id="mzA" style="width:100%;padding:14px;border:none;background:#fff;font-size:15px;color:#333;font-weight:700;border-bottom:1px solid #eee">' + _ownTag + '每肖各' + hit.amt + '（' + nZod + '肖共' + (nZod * hit.amt) + '元）</button>';
   }
-  html += '<button id="mzB" style="width:100%;padding:14px;border:none;background:#fff;font-size:15px;color:#333;font-weight:700;border-bottom:1px solid #eee">共' + hit.amt + '元平分（' + nPcs + '号，每个' + (hit.amt / nPcs).toFixed(2) + '）</button>'
-    + '<button id="mzC" style="width:100%;padding:14px;border:none;background:#fff;font-size:15px;color:#333;font-weight:700;border-bottom:1px solid #eee">每号各' + hit.amt + '（' + nPcs + '号共' + (nPcs * hit.amt) + '元）</button>'
+  html += '<button id="mzB" style="width:100%;padding:14px;border:none;background:#fff;font-size:15px;color:#333;font-weight:700;border-bottom:1px solid #eee">' + _ownTag + '共' + hit.amt + '元平分（' + nPcs + '号，每个' + (hit.amt / nPcs).toFixed(2) + '）</button>'
+    + '<button id="mzC" style="width:100%;padding:14px;border:none;background:#fff;font-size:15px;color:#333;font-weight:700;border-bottom:1px solid #eee">' + _ownTag + '每号各' + hit.amt + '（' + nPcs + '号共' + (nPcs * hit.amt) + '元）</button>'
     + '<button id="mzX" style="width:100%;padding:14px;border:none;background:#fff;font-size:15px;color:#999">取消</button>'
     + '</div></div>';
   ov.innerHTML = html;
@@ -12258,7 +12319,7 @@ function doSave(overrideText){
     lines: parsed.filter(p=>!p.hk).map(function(p){
       var _q = (p.codes || []).length;
       var _u = p.isPer ? p.price : (p.price / (_q || 1));
-      return { r: p.raw, a: _q * _u, hk: false };
+      return { r: p.raw, a: _q * _u, hk: false, codes: p.codes };
     }),
     price: totalAmount,
     qty: allCodes.length,
@@ -12288,7 +12349,7 @@ function doSave(overrideText){
         lines: hkRows.map(function(p){
           var _q = (p.codes || []).length;
           var _u = p.isPer ? p.price : (p.price / (_q || 1));
-          return { r: p.raw, a: _q * _u, hk: true };
+          return { r: p.raw, a: _q * _u, hk: true, codes: p.codes };
         }),
         price: hkTotal,
         qty: hkCodes.length,
@@ -12922,7 +12983,7 @@ function renderOrdersList(){
       if(_items.length){
         _items.forEach((it, ri) => {
           const _aTxt = (it.a == null || isNaN(it.a)) ? '' : ('= ' + (Math.round(it.a * 100) / 100).toFixed(2).replace(/\.00$/, '') + ' 元');
-          const _pt = playTagOf(it.r, o.codes);
+          const _pt = playTagOf(it.r, it.codes || o.codes);
           h += `<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;color:#333;margin-bottom:2px;font-size:13px"><span style="word-break:break-all">${ri===0?_badge:''}<span class="play-tag">${esc(_pt)}</span>${esc(tagDisplayText(_pt, it.r))}</span><span style="color:#1677ff;font-size:11px;white-space:nowrap;flex:0 0 auto">${_aTxt}</span></div>`;
         });
       } else {

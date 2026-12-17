@@ -16,6 +16,7 @@ def grab(pat, optional=False):
         i+=1
     return s[a:i+1]
 doSave=grab(r'function doSave\('); parseLine=grab(r'function parseLine\(text\)')
+parseTail=grab(r'function parsePingTail\(', optional=True) or ''
 _s=s.find('const ATTR_SET = {};')
 _e=s.find('\n\nfunction codeSalesForOrder', _s) if _s >= 0 else -1
 attr=s[_s:_e] if _s >= 0 and _e > _s else ''
@@ -198,7 +199,7 @@ CASES = [
 
 ]
 
-runner = pre + cnToNum + "\n" + parseLine + "\n" + attr + "\n" + hkLine + "\n" + hkStrip + "\n" + fix + "\n" + escFn + "\n" + playTag + "\n" + pretty + "\n" + stripWord + "\n" + "var tagWordMode='raw';\n" + tagDisp + "\n" + mixedAgg + "\n" + doSave + "\n" + """
+runner = pre + cnToNum + "\n" + parseTail + "\n" + parseLine + "\n" + attr + "\n" + hkLine + "\n" + hkStrip + "\n" + fix + "\n" + escFn + "\n" + playTag + "\n" + pretty + "\n" + stripWord + "\n" + "var tagWordMode='raw';\n" + tagDisp + "\n" + mixedAgg + "\n" + doSave + "\n" + """
 const CASES = """ + json.dumps(CASES, ensure_ascii=False) + """;
 let ok=0, needConfirm=0, fail=0;
 for(const [name, text, expAmt] of CASES){
