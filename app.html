@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.39</title>
+<title>录单 · v61.40</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1215,7 +1215,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.39';
+var APP_VER = 'v61.40';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -1962,9 +1962,7 @@ function autoPayout(){
         var zs = code.replace('连肖','').split('');
         var allHit = zs.every(function(z){ return hitZodiacSet[z]; });
         if(allHit){
-          var n = zs.length;
-          var base = n===2?4:n===3?10:30;
-          mult = zs.indexOf('马') >= 0 ? base - 0.5 : base;
+          mult = lxOddsOf(zs.join(''));
         }
       }
       else if(code.startsWith('平特')){
@@ -2125,8 +2123,7 @@ function autoPayout(){
           [...regularNums, specialNum].forEach(n => { const v = NUM2ZODIAC[n]; (Array.isArray(v) ? v : [v]).forEach(x => { if(x) drawZ2.add(x); }); });
           const lz = (lxFlyName||'').replace(/[0-9连]+$/,'');
           if(lz.split('').every(z => drawZ2.has(z))){
-            const lxBase = lz.length === 2 ? 4 : (lz.length === 3 ? 10 : 30);
-            flyBack0 += lxFlyAmt * (lz.indexOf('马') >= 0 ? lxBase - 0.5 : lxBase);
+            flyBack0 += lxFlyAmt * lxOddsOf(lz);
           }
         }
         let emOn = true; try { emOn = localStorage.getItem(sk('emFlyOn')) !== '0'; } catch(e){}
@@ -3305,7 +3302,7 @@ function previewSidePay(){
     const isSingle = !isLian && raw.endsWith('(单)');
     const prod = raw.replace('(单)','');
     const mult = isLian
-      ? (() => { const z = prod.replace('连肖',''); const n = z.length; const base = n===2?4:n===3?10:30; return z.includes('马') ? base-0.5 : base; })()
+      ? lxOddsOf(prod.replace('连肖',''))
       : isSingle
         ? (prod === '平特马' ? 1.8 : multSingle)
         : multBundle;
@@ -14703,10 +14700,7 @@ function renderRisk(){
         if(c.startsWith('连肖')){
           const zod = c.replace('连肖','');
           if(zod.split('').every(z => drawZSet.has(z))){
-            const n = zod.length;
-            let odds = n===2?4:n===3?10:30;
-            if(zod.includes('马')) odds -= 0.5;
-            actualLxPayout += amt * odds;
+            actualLxPayout += amt * lxOddsOf(zod);
           }
         }
       });
@@ -15439,9 +15433,7 @@ function renderRisk(){
       if(c.startsWith('连肖')){
         const zod = c.replace('连肖','');
         if(zod.split('').every(z => dzSet2.has(z))){
-          const n = zod.length; let odds = n===2?4:n===3?10:30;
-          if(zod.includes('马')) odds -= 0.5;
-          dLxPayout += (amt - flownRealOf('连肖' + zod)) * odds;
+          dLxPayout += (amt - flownRealOf('连肖' + zod)) * lxOddsOf(zod);
         }
       }
     }); });
@@ -15455,9 +15447,7 @@ function renderRisk(){
       if(c.startsWith('连肖')){
         const zod = c.replace('连肖','');
         if(zod.split('').every(z => dzSet2.has(z))){
-          const n = zod.length; let odds = n===2?4:(n===3?10:30);
-          if(zod.includes('马')) odds -= 0.5;
-          _custLx += amt * odds;
+          _custLx += amt * lxOddsOf(zod);
         }
       }
     }); });
@@ -15611,13 +15601,12 @@ function renderStatsSections(stats){
       });
     // 连肖
     if(lianCodes.length > 0){
-      sh += '<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #ddd;font-size:14px;color:#666;font-weight:600">连肖（2连4倍/3连10倍/4连30倍，含马减0.5）</div>';
+      sh += '<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #ddd;font-size:14px;color:#666;font-weight:600">连肖（不含马 2连4/3连10/4连30；含马 2连3.5/3连8/4连27）</div>';
       lianCodes.forEach(c => {
         const d = sData[c];
         const z = c.replace('连肖','');
         const n = z.length;
-        const base = n===2?4:n===3?10:30;
-        const mult = z.includes('马') ? base-0.5 : base;
+        const mult = lxOddsOf(z);
         sh += `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;margin-bottom:3px;border-radius:8px;background:#f8f9fa;border:1px solid #eee">
 <span style="background:#e8e8e8;color:#555;border-radius:4px;padding:2px 8px;font-size:12px;font-weight:600">${esc(z)}${n}连</span>
 <span style="font-size:14px;color:#666">${d.qty}单 × ${mult}倍</span>
@@ -16788,9 +16777,7 @@ function genStatement(){
       if(code.startsWith('连肖')){
         var zs = code.replace('连肖','').split('');
         if(zs.every(function(z){ return hitZodiacSet[z]; })){
-          var n = zs.length;
-          var base = n===2?4:n===3?10:30;
-          mult = zs.indexOf('马') >= 0 ? base - 0.5 : base;
+          mult = lxOddsOf(zs.join(''));
         }
       } else if(code.indexOf('平尾') === 0){
         var _tw = parseInt(code.replace('平尾',''), 10);

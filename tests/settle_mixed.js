@@ -44,12 +44,19 @@
     try{ autoPayout(); }catch(e){ settleErr = e.message || String(e); }
     await WAIT(200);
     const ov = document.querySelector('.ai-ov');
-    if(!ov || settleErr){
+    let text = '';
+    if(ov){
+      text = ov.innerText.replace(/\r/g,'');
+      clear();
+    } else {
+      // 全未命中走 myAlert（无 .ai-ov 弹窗）：取最近一条 alert 文本校验
+      const al = (window.__qaAlerts||[]);
+      text = al.length ? al[al.length-1].replace(/\r/g,'') : '';
+    }
+    if(!ov && !text){
       fail(name, '结算未出弹窗：'+(settleErr||'无弹窗'));
       return;
     }
-    const text = ov.innerText.replace(/\r/g,'');
-    clear();
     for(const s of mustHave){
       if(text.indexOf(s) < 0){ fail(name, '缺行：'+s+'\n实际：'+text.slice(0,900)); return; }
     }
@@ -117,6 +124,68 @@
       '总单金额：480.00',
     ],
     22700
+  );
+
+  // 5) F-317 三连含马：定稿 ×8（旧内联 9.5 会多赔）
+  await saveAndSettle(
+    '三连含马赔付',
+    '连肖马虎蛇100',
+    '321 01 05 02 07 10 12 13',
+    ['连肖马虎蛇 下注100.00 ×8 = 800.00'],
+    800
+  );
+
+  // 6) F-317 四连含马：定稿 ×27（旧内联 29.5 会多赔）
+  await saveAndSettle(
+    '四连含马赔付',
+    '连肖马虎蛇狗100',
+    '321 01 05 02 09 07 10 13',
+    ['连肖马虎蛇狗 下注100.00 ×27 = 2700.00'],
+    2700
+  );
+
+  // 7) 二连含马：×3.5（两档口径一致，回归）
+  await saveAndSettle(
+    '二连含马赔付',
+    '连肖龙马100',
+    '321 03 01 07 10 12 14 17',
+    ['连肖龙马 下注100.00 ×3.5 = 350.00'],
+    350
+  );
+
+  // 8) 三连不含马：×10（回归不含马档）
+  await saveAndSettle(
+    '三连不含马赔付',
+    '连肖龙虎兔100',
+    '321 03 05 04 07 10 12 15',
+    ['连肖龙虎兔 下注100.00 ×10 = 1000.00'],
+    1000
+  );
+
+  // 9) 平尾命中：非 0 尾 ×1.8；同单平尾 8 未命中不出行
+  await saveAndSettle(
+    '平尾命中与未命中',
+    '平尾3 100\n平尾8 100',
+    '321 07 10 12 14 17 03 13',
+    ['平尾3 下注100.00 ×1.8 = 180.00'],
+    180
+  );
+
+  // 10) 三中二：两个平码命中 ×20
+  await saveAndSettle(
+    '三中二赔付',
+    '三中二:07,10,24 50',
+    '321 07 10 12 14 17 03 13',
+    ['三中二:07,10,24 下注50.00 ×20 = 1000.00'],
+    1000
+  );
+
+  // 11) 全未命中：alert「本轮无命中」，无赔付行
+  await saveAndSettle(
+    '全未命中',
+    '特号01 100\n连肖龙马100',
+    '321 05 09 12 14 17 20 23',
+    ['本轮无命中']
   );
 
   R.summary = {
