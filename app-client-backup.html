@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.37</title>
+<title>录单 · v61.38</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1216,7 +1216,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.37';
+var APP_VER = 'v61.38';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -12307,10 +12307,13 @@ function doSave(overrideText){
       const _pt = playTagOf(prod, p.codes);
       display = `<span class="play-tag">${esc(_pt)}</span>${prod}(${p.codes.length}组) 每组${p.price}元 = ${amount.toFixed(2)}元`;
     } else {
-      const modeTxt = p.isPer ? '×' : '=';
       const c0 = p.codes[0] || '';
       const _pt = playTagOf(p.raw || c0, p.codes);
-      display = `<span class="play-tag">${esc(_pt)}</span>${p.codes.join(' ')} ${modeTxt} ${p.price} = ${amount.toFixed(2)}元`;
+      // 各号行：号码 × 单价 = 总额；整单共（非各号）：号码 = 总额，不重复显示单价
+      const amtTxt = p.isPer
+        ? `${p.codes.join(' ')} × ${p.price} = ${amount.toFixed(2)}元`
+        : `${p.codes.join(' ')} = ${amount.toFixed(2)}元`;
+      display = `<span class="play-tag">${esc(_pt)}</span>${amtTxt}`;
     }
     results.push({ d: display, price: p.price, isPer: !!p.isPer, qty: qty });
   });
@@ -12340,7 +12343,8 @@ function doSave(overrideText){
     const unit = p.isPer ? p.price : (p.price / qty);
     const amount = qty * unit;
     const _hpt = playTagOf(p.raw || p.codes.join(' '), p.codes);
-    results.push(`香港单 <span class="play-tag">${esc(_hpt)}</span>${p.codes.join(' ')} ${p.isPer?'×':'='} ${p.price} = ${amount.toFixed(2)}元`);
+    const _hAmt = p.isPer ? `${p.codes.join(' ')} × ${p.price} = ${amount.toFixed(2)}元` : `${p.codes.join(' ')} = ${amount.toFixed(2)}元`;
+    results.push(`香港单 <span class="play-tag">${esc(_hpt)}</span>${_hAmt}`);
   });
   // 本次若全是香港行，不能落一条空的澳门单（会出现「合计0.00」的幽灵单 + 单数翻倍）
   if(parsed.filter(p=>!p.hk).length > 0) orders.push({
@@ -12968,6 +12972,7 @@ function renderOrdersList(){
   if(!custNames.length){
     h += `<div style="padding:18px 8px;text-align:center;font-size:12px;color:#999">没有匹配的订单${(_st.q || _st.day !== 'all') ? '，换关键词或切回「全部日期」试试' : ''}</div>`;
   }
+  let _globalSeq = 0;
   shownNames.forEach((c, gi) => {
     const g = groups[c];
     const _custLimit = _ordersCustExpanded[c] ? g.orders.length : ORDERS_CUST_LIMIT;
@@ -12993,6 +12998,7 @@ function renderOrdersList(){
     const _ordSorted = _visibleOrders.slice().sort((a,b) => (a.hk?1:0) - (b.hk?1:0));
     let _ordLastHk = null;
     _ordSorted.forEach(({o, idx, hk}) => {
+      _globalSeq++; const _seqNo = _globalSeq;
       if(g.hkCnt > 0 && g.orders.length > g.hkCnt && _ordLastHk !== hk){
         const _cntDir = hk ? g.hkCnt : (g.orders.length - g.hkCnt);
         h += `<div style="font-size:11px;font-weight:700;color:${hk?'#b45309':'#666'};margin:6px 0 2px;padding-top:3px;border-top:1px dashed #eee">${hk?'香港单目录':'澳门单目录'}（${_cntDir}）</div>`;
@@ -13002,6 +13008,7 @@ function renderOrdersList(){
       const isFocus = !!(o.id && o.id === window.__lastSavedOrderId);
       const isDup = !!(o.id && _dupMap[o.id]);
       h += `<div data-order-id="${esc(o.id||'')}" style="font-size:12px;padding:4px 0;border-bottom:1px solid #f5f5f5${hk ? ';background:#fffbe6' : ''}${isDup ? ';box-shadow:inset 3px 0 0 #faad14' : ''}${isFocus ? ';background:#fff7e6;box-shadow:inset 3px 0 0 #fa8c16;padding-left:6px' : ''}">`;
+      h += `<div style="font-size:10px;color:#475569;font-weight:700;margin-bottom:2px">第${_seqNo}单</div>`;
       if(isFocus){
         h += `<div style="font-size:10px;color:#d46b08;font-weight:700;margin-bottom:2px">本次订单</div>`;
       }
