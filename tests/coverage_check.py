@@ -35,7 +35,11 @@ playTag=grab(r'function playTagOf\(', optional=True) or ''
 pretty=grab(r'function prettyRawLine\(', optional=True) or ''
 stripWord=grab(r'function stripPlayWord\(', optional=True) or ''
 tagDisp=grab(r'function tagDisplayText\(', optional=True) or ''
-mixedAgg=grab(r'function _isMixedAggregate\(', optional=True) or 'function _isMixedAggregate(){return false;}'
+mixedAgg = ((grab(r'function _mixedAggInfo\(', optional=True) or '')
+          +(grab(r'function _mixReparse\(', optional=True) or '')
+          +(grab(r'function _aggCount\(', optional=True) or '')
+          +(grab(r'function _aggLabel\(', optional=True) or '')
+          +(grab(r'function _isMixedAggregate\(', optional=True) or 'function _isMixedAggregate(){return false;}'))
 escFn=grab(r'function esc\(', optional=True) or 'function esc(x){return String(x==null?"":x);}'
 lxZodVar = "var LX_ZOD = '[马蛇龙兔虎牛鼠猪狗鸡猴羊]';" if lxBlocks else ''
 hkLine=grab(r'function isHKLine\('); hkStrip=grab(r'function stripHKMark\(')

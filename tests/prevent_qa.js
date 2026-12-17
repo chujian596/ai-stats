@@ -17,21 +17,26 @@ window.__previewConfirmed=true; window.__dupConfirmed=true;
 window.__skipAmbig=true; window.__ambigAbort=false;
 window.myAlert=m=>{window.__al=(window.__al||[]).concat(String(m));};
 window.myConfirm=(m,f)=>{if(typeof f==='function')f();};
-window.myChoice=(m,t,opts,cb)=>{if(cb&&opts&&opts.length)cb(0);};
+window.myChoice=(m,t,opts,cb)=>{if(cb&&opts&&opts.length)cb(window.__mixPick||0);};
 window._texiaoChoice='perZod'; window._waveChoice=null; window._waveCanonical=null;
 window.PARSE_DEFAULTS={waveAmount:'perNum',teZod:'perZod',pingZod:'perZod',bareNumAmount:'perNum'};
 
-async function caseSave(name, text, expectSave, expAmt, expCodesLen){
+async function caseSave(name, text, expectSave, expAmt, expCodesLen, pick){
   reset();
+  window.__mixPick = pick||0;
   document.getElementById('input').value=text;
   let threw='';
   try{ doSave(); }catch(e){ threw=e.message||String(e); }
+  await WAIT(120);
+  // 波色/单双二级弹窗：按默认「各号」点选，避免二级框吞掉落账
+  let ov=document.querySelector('.ai-ov');
+  if(ov){ const btns=Array.from(ov.querySelectorAll('button')); const b=btns.find(x=>/每号|各号/.test(x.innerText||'')); if(b) b.click(); }
   await WAIT(200);
   const all=[...orders,...hkOrders];
   const n=all.length;
   add(name+' 落账张数='+(expectSave?1:0), (expectSave?n===1:n===0) && !threw, {n,threw});
   if(expectSave && all[0]){
-    if(expAmt!=null) add(name+' 金额='+expAmt, Math.abs(num(all[0].amount)-expAmt)<0.02, {amt:num(all[0].amount)});
+    if(expAmt!=null) add(name+' 金额='+expAmt, Math.abs(num(all[0].amount)-expAmt)<0.02, {amt:num(all[0].amount), codes:all[0].codes, ca:all[0].codeAmts});
     if(expCodesLen!=null) add(name+' 组数='+expCodesLen, (all[0].codes||[]).length===expCodesLen, {codes:(all[0].codes||[])});
   }
 }
@@ -56,13 +61,19 @@ await caseSave('复式-末尾语序横杠', '04-07-18-22-30三中三各组1', tr
 await caseSave('复式-裸金额每组', '三中三复式04 07 18 22 30 100', true, 1000, 10);
 await caseSave('二中二3号复式', '二中二 10,22,33 各10', true, 30, 3);
 
-// 混号拦截：非生肖聚合 + 独立特号写同一行必须整批拦下
-await caseSave('混号-单+特号', '单 09各20', false);
-await caseSave('混号-红波+特号', '红波 05各10', false);
-// 混号不误伤：纯聚合、单号、头尾、生肖混写（生肖混写降级复核，不硬退）
+// 混号弹窗：聚合词 + 独立特号写同一行不硬拦，弹窗三选一；pick 0=①按聚合各号 1=②只买独立特号
+await caseSave('混号-单+特号(选聚合)', '单 09各20', true, 500, 25);
+await caseSave('混号-马+特号(选聚合)', '马 09各10', true, 50, 5);
+await caseSave('混号-头4+特号(选聚合)', '头4 25各20', true, 200, 10);
+await caseSave('混号-尾5+特号(选聚合)', '尾5 18各100', true, 500, 5);
+await caseSave('混号-平尾+特号(选聚合)', '平尾1 09各10', true, 10, 1);
+await caseSave('混号-红波+特号(选聚合)', '红波 09各20', true, 340, 17);
+await caseSave('混号-红波单+特号(选聚合)', '红波单 05各10', true, 80, 8);
+await caseSave('混号-单+特号(选独立号)', '单 09各20', true, 20, 1, 1);
+await caseSave('混号-马+特号(选独立号)', '马 09各10', true, 10, 1, 1);
+// 混号不误伤：纯聚合、单号、头尾、生肖号在该肖号集内
 await caseSave('不误伤-单数各20', '单数各20', true, 500, 25);
 await caseSave('不误伤-尾5各100', '尾5各100', true, 500, 5);
-await caseSave('不误伤-马09混写', '马 09各10', true, 60, 6);
 
 window.__preventQA={tested:results.length,pass:results.filter(r=>r.status==='PASS').length,fail:fails.length,fails:fails.slice(0,15),results};
 })();
