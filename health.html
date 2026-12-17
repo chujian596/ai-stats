@@ -1,0 +1,63 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自检 · 资料站连通性</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#fff;color:#111;font:16px/1.6 -apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;padding:18px 16px 40px;max-width:640px;margin:0 auto}
+h1{font-size:21px;margin-bottom:4px}
+.sub{color:#666;font-size:13px;margin-bottom:16px}
+.bar{display:flex;gap:8px;margin-bottom:14px}
+button{flex:1;padding:11px;border:1px solid #111;background:#111;color:#fff;font-size:15px;border-radius:6px}
+button.ghost{background:#fff;color:#111}
+.row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #eee;font-size:14px}
+.nm{font-weight:600}
+.v{font-variant-numeric:tabular-nums;color:#555;font-size:13px}
+.ok{color:#0a7f31;font-weight:700}
+.bad{color:#b3261e;font-weight:700}
+.warn{color:#8a6d00;font-weight:700}
+.sum{margin-top:16px;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:14px;line-height:1.7}
+.big{font-size:15px;font-weight:700;margin-bottom:6px}
+.note{margin-top:14px;color:#777;font-size:12px;line-height:1.7}
+</style></head><body>
+<h1>资料站自检</h1>
+<div class="sub">在本机（手机）测 5 个关键文件的下载速度与状态</div>
+<div class="bar"><button id="go">开始检测</button></div>
+<div id="list"></div>
+<div class="sum" id="sum">点上面按钮开始。</div>
+<div class="note">判读：全部 3 秒内完成 = 网络正常，问题在页面太重；出现超时或 5xx = 链路/节点问题，需要换源。本页只发 GET，不写任何数据。</div>
+<script>
+var FILES=[["latest-period.json","期号"],["current-recommend.json","当期推荐"],["rank-position-stats.json","榜位频次"],["change-ledger.json","改料台账"],["kill3-ledger.json","杀三台账"]];
+var host=location.host;
+document.getElementById('go').onclick=run;
+async function one(name){
+  var t0=performance.now();
+  try{
+    var c=new AbortController(); var to=setTimeout(function(){c.abort();},20000);
+    var r=await fetch('data/'+name+'?t='+Date.now(),{cache:'no-store',signal:c.signal});
+    clearTimeout(to);
+    var b=await r.blob();
+    return {name:name,status:r.status,ms:Math.round(performance.now()-t0),kb:Math.round(b.size/1024)};
+  }catch(e){
+    return {name:name,status:0,ms:Math.round(performance.now()-t0),kb:0,err:(e.name==='AbortError'?'超时 20s':'网络失败')};
+  }
+}
+async function run(){
+  var box=document.getElementById('list'); box.innerHTML=''; var out=[];
+  for(var i=0;i<FILES.length;i++){
+    var f=FILES[i];
+    var d=await one(f[0]); out.push(d);
+    var cls=d.status===200?'ok':(d.status===0?'bad':'warn');
+    var st=d.status===200?('200 · '+d.ms+'ms · '+d.kb+'KB'):(d.err||('HTTP '+d.status));
+    box.innerHTML+='<div class="row"><span class="nm">'+f[1]+'<span class="v"> · '+f[0]+'</span></span><span class="v '+cls+'">'+st+'</span></div>';
+  }
+  var okN=out.filter(function(d){return d.status===200;}).length;
+  var slow=out.filter(function(d){return d.status===200&&d.ms>3000;}).length;
+  var bad=out.length-okN;
+  var verdict, cls2;
+  if(bad===0&&slow===0){verdict='链路正常（5/5 全部 3 秒内完成）→ 显示问题出在页面同时拉 25 个文件、共 2.4MB，需要瘦身与按需加载。';cls2='ok';}
+  else if(bad===0&&slow>0){verdict='能通但很慢（'+slow+' 项超过 3 秒）→ 弱网下大文件会超时，先把大台账改成按需加载。';cls2='warn';}
+  else{verdict='有 '+bad+' 项取不到（超时/5xx）→ 这个域名在你当前网络下不稳，需要备用源或换 CDN。';cls2='bad';}
+  document.getElementById('sum').innerHTML='<div class="big '+cls2+'">'+verdict+'</div>'
+    +'成功 '+okN+'/5 · 慢 '+slow+' · 失败 '+bad+'<br>'
+    +'当前域名 '+host+' · '+new Date().toLocaleString('zh-CN');
+}
+</script></body></html>
