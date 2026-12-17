@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.34</title>
+<title>录单 · v61.35</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1216,7 +1216,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.34';
+var APP_VER = 'v61.35';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -8942,22 +8942,19 @@ function carryPlayAcrossClauses(text){
       prot.push(m); return '『C'+(prot.length-1)+'』';
     });
     var parts = l.split(/[，、]/).map(function(s){ return s.trim(); }).filter(Boolean);
-    // F-315：承前连肖时，同组生肖先累积成一串（龙，狗，兔各20 → 连肖龙狗兔20），金额在末一注统一挂出
+    // F-315：承前连肖时，同组生肖先累积成一串（龙，狗，兔各20 → 连肖龙狗兔20），金额在末一注统一挂出；
+    // 平特不承前裸肖：裸肖交 parseLine 默认特肖（单肖展开全部号码）或歧义弹窗，避免上一行平特把新肖误带进平特桶。
     var rebuilt = [], bufZod = '';
     var flushBuf = function(){ if(bufZod){ rebuilt.push(lastPlay + bufZod); bufZod=''; } };
     parts.forEach(function(p){
       var pm = p.match(/(平特|连肖)/);
-      if(pm){ flushBuf(); lastPlay = pm[1]; rebuilt.push(p); return; }
+      if(pm){ flushBuf(); lastPlay = pm[1] === '连肖' ? '连肖' : ''; rebuilt.push(p); return; }
       if(new RegExp(STOP).test(p)){ flushBuf(); lastPlay = ''; rebuilt.push(p); return; }
-      if(lastPlay && new RegExp(Z).test(p)){
-        if(lastPlay === '连肖'){
-          var zod = p.replace(/[^马蛇龙兔虎牛鼠猪狗鸡猴羊]/g, '');
-          var amt = p.match(/[0-9]+(?:\.[0-9]+)?/);
-          bufZod += zod;
-          if(amt){ rebuilt.push(lastPlay + bufZod + amt[0]); bufZod=''; }
-        } else {
-          rebuilt.push(lastPlay + p);
-        }
+      if(lastPlay === '连肖' && new RegExp(Z).test(p)){
+        var zod = p.replace(/[^马蛇龙兔虎牛鼠猪狗鸡猴羊]/g, '');
+        var amt = p.match(/[0-9]+(?:\.[0-9]+)?/);
+        bufZod += zod;
+        if(amt){ rebuilt.push(lastPlay + bufZod + amt[0]); bufZod=''; }
       } else { flushBuf(); rebuilt.push(p); }
     });
     flushBuf();
@@ -9823,7 +9820,7 @@ function playTagOf(line, codes){
     if(_p.some(function(c){ return c.indexOf('二中二:') === 0; })) return '二中二';
     if(_p.some(function(c){ return c.indexOf('三中二:') === 0; })) return '三中二';
     if(_p.some(function(c){ return c.indexOf('三中三:') === 0; })) return '三中三';
-    if(_p.every(function(c){ return /^\d{2}$/.test(c); })) return '特号';
+    if(_p.every(function(c){ return /^\d{2}$/.test(c); }) && !new RegExp('[' + Z + ']').test(t)) return '特号';
     if(_p.some(function(c){ return new RegExp('^[' + Z + ']$').test(c); })) return '特肖';
   }
   if(/平尾|平特尾|平特\s*\d\s*尾/.test(t)) return '平尾';
