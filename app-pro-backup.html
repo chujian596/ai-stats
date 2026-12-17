@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.36-Pro</title>
+<title>录单Pro · v61.37-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.36-Pro';
+var APP_VER = 'v61.37-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -9134,18 +9134,91 @@ function normalizeLianxiaoText(text){
   text = text.replace(/[，,、＇'`」\s]+$/gm,'');
   return text;
 }
-// 混号检测：一行同时含非生肖聚合玩法（单双/大小/波色/合数）和独立特号 01–49。
-// 生肖、头尾、连肖、平特、组合/复式等合法复合玩法不算混号；金额先剥掉再提号，避免把金额误判成特号。
-// 注：生肖与独立特号混写（如「马 09各10」）本轮不硬退，留复核层标记，避免误杀客户混写习惯。
-function _isMixedAggregate(line){
+// 混号结构化检测：一行同时含聚合玩法（单双/大小/波色/合数/生肖/头尾/平尾）和独立特号 01–49。
+// 合法复合（连肖/平特/平肖/特肖/二中二/三中三/三中二/复式）不算混号；金额先剥掉再提号，避免把金额误判成特号。
+// 返回 { mixed, kind, agg, standalone, price }；弹窗据此让录入人选「按聚合各号 / 只买独立号 / 重新编辑」。
+function _mixedAggInfo(line){
+  var empty = { mixed:false, kind:'', agg:'', standalone:[], price:0 };
   var t = String(line || '').trim();
-  if(!t) return false;
-  if(/连肖|平特|平肖|特肖|二中二|三中三|三中二|复式/.test(t)) return false;
-  var agg = /单数|双数|单|双|大数|小数|大|小|红波|蓝波|绿波|合数/.test(t);
-  if(!agg) return false;
-  var t2 = t.replace(/(各|每)(?:数|号|码|组|个|注|只)?\s*[0-9]+(?:\.\d+)?/g, '');
-  var nums = (t2.match(/\d{1,2}/g) || []).map(Number).filter(function(n){ return n >= 1 && n <= 49; });
-  return nums.length > 0;
+  if(!t) return empty;
+  if(/连肖|平特|平肖|特肖|二中二|三中三|三中二|复式/.test(t)) return empty;
+  t = stripHKMark(t);
+  // 提取金额：各/每/号/数/码/组/个/注/只 + 金额；或冒号金额；或行尾金额
+  var price = 0;
+  var mP = t.match(/(?:各|每|号|数|码|组|个|注|只)\s*([0-9]+(?:\.[0-9]+)?)\s*(?:元|米|块|钱|圆)?\s*$/);
+  if(mP){ price = toPriceNum(mP[1]); t = t.slice(0, mP.index).trim(); }
+  else {
+    var mC = t.match(/[:：]\s*([0-9]+(?:\.[0-9]+)?)\s*$/);
+    if(mC){ price = toPriceNum(mC[1]); t = t.slice(0, mC.index).trim(); }
+    else {
+      var mT = t.match(/\s+([0-9]+(?:\.[0-9]+)?)\s*$/);
+      if(mT && toPriceNum(mT[1]) > 0){ price = toPriceNum(mT[1]); t = t.slice(0, t.length - mT[0].length).trim(); }
+      else {
+        // 兜底：玩法词紧跟金额无分隔（马10 / 红波10），剥掉行尾数字当金额，避免被误判成独立号
+        var mTail = t.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:元|米|块|钱|圆)?\s*$/);
+        if(mTail && toPriceNum(mTail[1]) > 0){ price = toPriceNum(mTail[1]); t = t.slice(0, mTail.index).trim(); }
+      }
+    }
+  }
+  // 聚合词片段（长词优先）
+  var agg = '', kind = '', rest = t;
+  var mTail = rest.match(/平特?尾\s*[0-9]/);
+  var mWave = rest.match(/(红波|蓝波|绿波)(单|双|大|小)*/);
+  var mHT = rest.match(/(头|尾)\s*[0-9]/) || rest.match(/[0-9]\s*(头|尾)/);
+  var mZod = rest.match(/[马蛇龙兔虎牛鼠猪狗鸡猴羊]/);
+  var mPar = rest.match(/单数|双数|大数|小数|合数(?:单|双)?|大|小|单|双/);
+  if(mTail){ kind = 'tail'; agg = mTail[0].replace(/\s+/g,''); rest = rest.replace(mTail[0], ' '); }
+  else if(mWave){ kind = 'wave'; agg = mWave[0]; rest = rest.replace(mWave[0], ' '); }
+  else if(mHT){ kind = 'headtail'; agg = mHT[0].replace(/\s+/g,''); rest = rest.replace(mHT[0], ' '); }
+  else if(mZod){
+    kind = 'zodiac';
+    var zs = rest.match(/[马蛇龙兔虎牛鼠猪狗鸡猴羊]+/)[0];
+    agg = zs; rest = rest.replace(zs, ' ');
+  }
+  else if(mPar){ kind = 'parity'; agg = mPar[0]; rest = rest.replace(mPar[0], ' '); }
+  if(!agg) return empty;
+  // 剩余文本里的独立特号 01–49
+  var standalone = (rest.match(/\d{1,2}/g) || []).map(function(n){ return n.padStart(2,'0'); })
+    .filter(function(n){ var v = Number(n); return v >= 1 && v <= 49; });
+  // 生肖混号：独立号必须有不属于该肖号集的才算混；整肖（号全在集内）不误伤
+  if(kind === 'zodiac'){
+    var zSet = {};
+    agg.split('').forEach(function(z){ (NUM2ZODIAC_REV[z]||[]).forEach(function(n){ zSet[String(n).padStart(2,'0')] = 1; }); });
+    standalone = standalone.filter(function(n){ return !zSet[n]; });
+  }
+  // 头尾：一位数（0–9）是头尾目标，两位数才是混入的独立特号
+  if(kind === 'headtail'){
+    standalone = standalone.filter(function(n){ return Number(n) >= 10; });
+  }
+  if(!standalone.length) return empty;
+  return { mixed:true, kind:kind, agg:agg, standalone:standalone, price:price };
+}
+function _isMixedAggregate(line){ return _mixedAggInfo(line).mixed; }
+// 混号选项①：按聚合各号重解析干净行；选项②：只买独立特号重解析。
+function _mixReparse(mix, choice){
+  var inp = (choice === 'agg') ? (mix.agg + ' 各' + mix.price) : (mix.standalone.join(' ') + ' 各' + mix.price);
+  return parseLine(inp);
+}
+// 聚合侧号数（用于弹窗金额提示）；平尾不按码数，返回 0。
+function _aggCount(mix){
+  if(mix.kind === 'tail') return 0;
+  if(mix.kind === 'zodiac'){
+    var n = 0; var seen = {};
+    mix.agg.split('').forEach(function(z){ (NUM2ZODIAC_REV[z]||[]).forEach(function(x){ if(!seen[x]){ seen[x]=1; n++; } }); });
+    return n;
+  }
+  if(mix.kind === 'headtail'){ return mix.agg.charAt(0) === '尾' ? 5 : 10; }
+  var agg = mix.agg;
+  if(mix.kind === 'parity'){ agg = { '单':'单数', '双':'双数', '大':'大数', '小':'小数' }[agg] || agg; }
+  var p = products.find(function(x){ return x.code === agg; });
+  return p && p.links ? p.links.length : 0;
+}
+function _aggLabel(mix){
+  if(mix.kind === 'parity') return '单双「' + mix.agg + '」';
+  if(mix.kind === 'wave') return '波色「' + mix.agg + '」';
+  if(mix.kind === 'zodiac') return '生肖「' + mix.agg + '」';
+  if(mix.kind === 'headtail') return '「' + mix.agg + '」';
+  return '平尾「' + mix.agg + '」';
 }
 function parseLine(text){
   var _ptTail = null;
@@ -11518,8 +11591,9 @@ function doSave(overrideText){
       const prodDef = products.find(p => p.code === canonical);
       if(!(prodDef && prodDef.links && prodDef.links.length > 1)) continue;
 
-      // 找到价格（阿拉伯数字 + 中文数字）
-      const priceM = line.match(/([0-9]+(?:\.[0-9]+)?)/);
+      // 找到价格（阿拉伯数字 + 中文数字）；优先取「各/每」后的下注额，避免行内独立特号被当成价格
+      const priceAfter = line.match(/(?:各|每)\s*[号数码]?\s*([0-9]+(?:\.[0-9]+)?)/);
+      const priceM = priceAfter || line.match(/([0-9]+(?:\.[0-9]+)?)/);
       let price = priceM ? parseFloat(priceM[1]) : 0;
       if(!price){
         // 中文数字转阿拉伯（含口语省略：一百五=150, 一千二=1200）
@@ -11795,7 +11869,7 @@ function doSave(overrideText){
   window.__lastParseTotal = mergedLines.length;
   window.__lastNoteLines = _noteLines.slice();
 
-  if(!window.__skipAmbig) window.__comboSel = {};
+  if(!window.__skipAmbig){ window.__comboSel = {}; window.__mixSel = {}; }
   const parsed = [], errors = [];
   let lastPrice = null, lastIsPer = false;
   let pendingProduct = null, pendingProductMark = '';
@@ -11871,12 +11945,39 @@ function doSave(overrideText){
       if(!_isHK){
         line = line.trim().replace(/^(澳门|澳)\s*/, '').replace(/[\s:：]*(澳门|澳)\s*$/, '').trim();
       }
-      const r = parseLine(_isHK ? stripHKMark(line) : line);
-      if(r){
-        // 混号：聚合玩法（生肖/单双/大小/波色/合数/头尾）与独立特号写在同一行，归属和金额不清，整批拦下，提示拆两行
-        if(_isMixedAggregate(line)){
-          throw new Error('这行混了两类玩法（聚合玩法 + 独立特号），请拆成两行录入，例如「单各20」「09各20」');
+      // 混号：聚合玩法（单双/大小/波色/合数/生肖/头尾/平尾）与独立特号同行，不硬拦，弹窗确认口径；选择按「行+金额+号码」记忆
+      const _mix = _mixedAggInfo(line);
+      if(_mix.mixed){
+        const _mk = line + '|' + _mix.price + '|' + _mix.standalone.join(',');
+        const _msel = (window.__mixSel || {})[_mk];
+        if(_msel){
+          let _r2 = null;
+          try{ _r2 = _mixReparse(_mix, _msel); }catch(e){ errors.push('第'+(i+1)+'行：'+e.message); }
+          if(_r2){ parsed.push({ raw: line, codes: _r2.codes, price: _r2.price, isPer: _r2.isPer, hk: _isHK }); lastPrice = _r2.price; lastIsPer = _r2.isPer; }
+        } else {
+          window.__ambigAbort = true;
+          warnBatchNotSaved();
+          const _z = _mix.standalone.join(' ');
+          const _cnt = _aggCount(_mix);
+          const _lab = _aggLabel(_mix);
+          myChoice('这行混了两类玩法', '一行里同时写了「'+_mix.agg+'」和独立特号 '+_z+'，两种算法金额差很多。请确认这行按哪个算：', [
+            '按'+_lab+'各号 '+_mix.price + (_cnt ? ('　'+_cnt+'×'+_mix.price+'='+(_cnt*_mix.price).toFixed(2)) : ''),
+            '只买独立特号 '+_z+'　'+_mix.standalone.length+'×1='+_mix.price,
+            '重新编辑'
+          ], function(pick){
+            if(pick === 2){ window.__ambigAbort = false; return; }
+            window.__mixSel = window.__mixSel || {};
+            window.__mixSel[_mk] = (pick === 0 ? 'agg' : 'standalone');
+            window.__ambigAbort = false;
+            window.__skipAmbig = true;
+            doSave();
+            window.__skipAmbig = false;
+          });
+          return;
         }
+      }
+      const r = _mix.mixed ? null : parseLine(_isHK ? stripHKMark(line) : line);
+      if(r){
         // 裸复式没写「各」：金额是每组还是总共，必须先问清
         if(r.ambiguousCombo){
           const _ck = line + '|' + r.price + '|' + r.codes.length;
