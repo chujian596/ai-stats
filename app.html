@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.30</title>
+<title>录单 · v61.31</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.30';
+var APP_VER = 'v61.31';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9182,8 +9182,17 @@ function _mixedAggInfo(line){
 function _isMixedAggregate(line){ return _mixedAggInfo(line).mixed; }
 // 混号选项①：按聚合各号重解析干净行；选项②：只买独立特号重解析。
 function _mixReparse(mix, choice){
-  var inp = (choice === 'agg') ? (mix.agg + ' 各' + mix.price) : (mix.standalone.join(' ') + ' 各' + mix.price);
-  return parseLine(inp);
+  if(choice === 'agg'){
+    var aggLine;
+    if(mix.kind === 'tail'){
+      var tnum = mix.agg.replace(/^平特?尾?/, '');
+      aggLine = '平尾' + tnum + '尾' + mix.price;
+    } else {
+      aggLine = mix.agg + '各' + mix.price;
+    }
+    return parseLine(aggLine);
+  }
+  return parseLine(mix.standalone.join(' ') + ' 各' + mix.price);
 }
 // 聚合侧号数（用于弹窗金额提示）；平尾不按码数，返回 0。
 function _aggCount(mix){
@@ -11180,6 +11189,8 @@ function scanAmbigAmount(text, from){
     if(!raw) continue;
     if(/^共\s*[0-9一二两三四五六七八九十]/.test(raw)) continue;   // 汇总行
     if(/各\s*(数|号|码)|每\s*(号|个号|码)/.test(raw)) continue;      // 用户已写明单价
+    // 聚合玩法同行混独立特号（红波 09各20 / 马 09各10 …）：交给混号弹窗三选一，不在此把独立号误当金额覆盖行
+    if(typeof _mixedAggInfo === 'function' && _mixedAggInfo(raw).mixed) continue;
     var rawN = raw.replace(/平特肖/g, '平特').replace(/平肖/g, '平特');
     var mm = rawN.match(/^(特|平特|平)?\s*([马蛇龙兔虎牛鸡猴狗猪鼠羊]{2,})(.*)$/);
     if(mm){

@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.30</title>
+<title>录单 · v61.31</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1199,7 +1199,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.30';
+var APP_VER = 'v61.31';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -8886,7 +8886,7 @@ function inheritZodTitleLines(text){
   for(var i=0;i<lines.length;i++){
     var s = lines[i];
     if(!s){ out.push(''); continue; }
-    var tm = s.match(/^((?:[二三四2-4]?)连肖|平特)\s*[:：]?\s*$/);
+    var tm = s.match(/^((?:[二三四五2-5]?)连肖|平特)\s*[:：]?\s*$/);
     if(tm){ pending = tm[1].indexOf('连肖') >= 0 ? '连肖' : '平特'; continue; }
     if(pending){
       var hasProd = new RegExp(PROD).test(s);
@@ -8949,12 +8949,50 @@ function carryPlayAcrossClauses(text){
   });
   return out.join('\n');
 }
-// F-315：连肖文本归一（预处理前置 + parseLine 兜底共用）：清连数后噪声、连数省"肖"、生肖间逗号连成一串、去行尾残留分隔符
+// 批次连肖块：连续几行裸生肖组，末尾注头行「三连各20 / 5连各10 / 五连各10」回挂到上方每组，
+// 每组各下一注；注头行本身不再入解析。仿照 normalizeComboBlocks 的暂存→补价→回写思路。
+var LX_ZOD = '[马蛇龙兔虎牛鼠猪狗鸡猴羊]';
+function lxBatchSuffixInfo(line){
+  var s = String(line||'').trim();
+  var m = s.match(/^(?:(香港|澳门|澳|港)\s*)?([二三四五2345])\s*连\s*各?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:元|米|块|钱)?$/);
+  if(!m) return null;
+  var map = {'二':2,'三':3,'四':4,'五':5,'2':2,'3':3,'4':4,'5':5};
+  return { prefix: m[1]||'', count: map[m[2]], price: parseFloat(m[3]) };
+}
+function lxBareZodGroup(line){
+  var s = String(line||'').trim();
+  var m = s.match(new RegExp('^(?:(香港|澳门|澳|港)\\s*)?(' + LX_ZOD + '{2,5})$'));
+  return m ? { prefix: m[1]||'', zods: m[2] } : null;
+}
+function normalizeLianxiaoBlocks(lines){
+  var out = lines.slice();
+  for(var i=0;i<out.length;i++){
+    var suf = lxBatchSuffixInfo(out[i]);
+    if(!suf || !(suf.price>0)) continue;
+    var members=[], j=i-1;
+    while(j>=0){
+      var b = lxBareZodGroup(out[j]);
+      if(!b) break;
+      members.unshift(j); j--;
+    }
+    if(!members.length) continue;
+    // 组肖个数必须与注头连数一致；不一致就整批放行，交正常解析报错，不擅自改口径
+    var okLen = members.every(function(k){ var bk=lxBareZodGroup(out[k]); return bk && bk.zods.length === suf.count; });
+    if(!okLen) continue;
+    for(var k=0;k<members.length;k++){
+      var bk = lxBareZodGroup(out[members[k]]);
+      out[members[k]] = (bk.prefix?bk.prefix+' ':'') + '连肖' + bk.zods + ' ' + suf.price;
+    }
+    out[i] = null;
+  }
+  return out.filter(function(x){ return x !== null; });
+}
+// F-315：连肖文本归一（预处理前置 + parseLine 兜底共用）：清连数后噪声、连数省"肖"、生肖间逗号/顿号/撇号连成一串、去行尾残留分隔符
 function normalizeLianxiaoText(text){
   var Z = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
-  text = String(text||'').replace(/([二三四2-4]连)\s*[＇'`，,、]+\s*/g, '$1');
-  text = text.replace(new RegExp('([二三四2-4])\\s*连(?!肖)(?=\\s*['+Z+'])','g'), '$1连肖');
-  text = text.replace(new RegExp('((?:[二三四2-4]连肖|连肖))\\s*(['+Z+'](?:[ \\t　，,、＇\'`」]+['+Z+'])+)','g'),
+  text = String(text||'').replace(/([二三四五2-5]连)\s*[＇'`，,、]+\s*/g, '$1');
+  text = text.replace(new RegExp('([二三四五2-5])\\s*连(?!肖)(?=\\s*['+Z+'])','g'), '$1连肖');
+  text = text.replace(new RegExp('((?:[二三四五2-5]连肖|连肖))\\s*(['+Z+'](?:[ \\t　，,、＇\'`」]+['+Z+'])+)','g'),
     function(m,h,zs){ return h + zs.replace(/[，,、＇\'`」 \t　]/g,''); });
   text = text.replace(/[，,、＇'`」\s]+$/gm,'');
   return text;
@@ -9144,8 +9182,17 @@ function _mixedAggInfo(line){
 function _isMixedAggregate(line){ return _mixedAggInfo(line).mixed; }
 // 混号选项①：按聚合各号重解析干净行；选项②：只买独立特号重解析。
 function _mixReparse(mix, choice){
-  var inp = (choice === 'agg') ? (mix.agg + ' 各' + mix.price) : (mix.standalone.join(' ') + ' 各' + mix.price);
-  return parseLine(inp);
+  if(choice === 'agg'){
+    var aggLine;
+    if(mix.kind === 'tail'){
+      var tnum = mix.agg.replace(/^平特?尾?/, '');
+      aggLine = '平尾' + tnum + '尾' + mix.price;
+    } else {
+      aggLine = mix.agg + '各' + mix.price;
+    }
+    return parseLine(aggLine);
+  }
+  return parseLine(mix.standalone.join(' ') + ' 各' + mix.price);
 }
 // 聚合侧号数（用于弹窗金额提示）；平尾不按码数，返回 0。
 function _aggCount(mix){
@@ -9467,21 +9514,21 @@ function parseLine(text){
   }
   // 5. 连肖识别：2-4个生肖（顺序：平连 → X连YZ → 连X）
   // 阿拉伯数字连数先转中文：「3连肖虎蛇马」的 3 不能留成号码 03（会多出一个假号码把金额摊成一半）
-  codeText = codeText.replace(/(^|[^\d])([2-4])\s*连肖/g, function(m, pre, n){
-    return pre + ({'2':'二','3':'三','4':'四'})[n] + '连肖';
+  codeText = codeText.replace(/(^|[^\d])([2-5])\s*连肖/g, function(m, pre, n){
+    return pre + ({'2':'二','3':'三','4':'四','5':'五'})[n] + '连肖';
   });
-  codeText = codeText.replace(/平连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/g, '连肖$1');
+  codeText = codeText.replace(/平连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/g, '连肖$1');
   // "马连龙兔"→"连肖马龙兔"（生肖+连+生肖串，必须先于下面的"连XX"规则）
-  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,4})/g, (m, a, b) => '连肖' + a + b);
-  codeText = codeText.replace(/连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/g, '连肖$1');
-  codeText = codeText.replace(/([三四])连肖\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/g, '连肖$2');
-  codeText = codeText.replace(/平特?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})([二三四])连肖?/g, (m, z, n) => '连肖' + z);
-  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})([二三四])连肖?/g, (m, z, n) => '连肖' + z);
+  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,5})/g, (m, a, b) => '连肖' + a + b);
+  codeText = codeText.replace(/连\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/g, '连肖$1');
+  codeText = codeText.replace(/([三四五])连肖\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/g, '连肖$2');
+  codeText = codeText.replace(/平特?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})([二三四五])连肖?/g, (m, z, n) => '连肖' + z);
+  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})([二三四五])连肖?/g, (m, z, n) => '连肖' + z);
   // F-314 P3：连肖数字后缀未转中文（马龙兔3连肖）→ 与前缀一样归一成「连肖+生肖」
-  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})([2-4])\s*连肖/g, (m, z) => '连肖' + z);
+  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})([2-5])\s*连肖/g, (m, z) => '连肖' + z);
   // F-314 P1：纯连肖后缀（马龙兔连肖）→ 连肖马龙兔；平特后缀既有规则已支持，这里补连肖
-  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})连肖/g, '连肖$1');
-  codeText = codeText.replace(/([二三四])连肖([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/g, '连肖$2');
+  codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})连肖/g, '连肖$1');
+  codeText = codeText.replace(/([二三四五])连肖([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/g, '连肖$2');
   codeText = codeText.replace(/^澳门|^澳/, '');   // 「澳门01.02」整词剔掉，只去「澳」会剩「门01」被当非法片段丢弃
   // "蛇数"→展开蛇的所有号码
   codeText = codeText.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])数/g, (m, z) => {
@@ -9605,8 +9652,8 @@ function parseLine(text){
         rest = rest.slice(emm[0].length);
         continue;
       }
-      // 先识别"连肖XXXX"（2-4连肖）
-      const lmM = rest.match(/^连肖([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,4})/);
+      // 先识别"连肖XXXX"（2-5连肖）
+      const lmM = rest.match(/^连肖([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,5})/);
       if(lmM){
         codes.push('连肖' + lmM[1]);
         rest = rest.slice(lmM[0].length);
@@ -11142,6 +11189,8 @@ function scanAmbigAmount(text, from){
     if(!raw) continue;
     if(/^共\s*[0-9一二两三四五六七八九十]/.test(raw)) continue;   // 汇总行
     if(/各\s*(数|号|码)|每\s*(号|个号|码)/.test(raw)) continue;      // 用户已写明单价
+    // 聚合玩法同行混独立特号（红波 09各20 / 马 09各10 …）：交给混号弹窗三选一，不在此把独立号误当金额覆盖行
+    if(typeof _mixedAggInfo === 'function' && _mixedAggInfo(raw).mixed) continue;
     var rawN = raw.replace(/平特肖/g, '平特').replace(/平肖/g, '平特');
     var mm = rawN.match(/^(特|平特|平)?\s*([马蛇龙兔虎牛鸡猴狗猪鼠羊]{2,})(.*)$/);
     if(mm){
@@ -11811,7 +11860,7 @@ function doSave(overrideText){
     if(mDef){ defaultPrice = parseFloat(mDef[1]); break; }
   }
   // 多行组合：前面几行纯号码组合，最后一行"三中三各组20"给类型和每组金额
-  let workLines = normalizeComboBlocks(mergedLines);
+  let workLines = normalizeLianxiaoBlocks(normalizeComboBlocks(mergedLines));
   let comboProduct = null, comboPrice = null;
   for(const ln of mergedLines){
     const mc = ln.match(/^(三中三|二中二|三中二)\s*(?:各(?:组|数|号|个)?\s*)?([0-9]+(?:\.[0-9]+)?)\s*$/);
@@ -12556,7 +12605,8 @@ function emHitOf(code, hasFn){
 function lxOddsOf(zs){
   var n = (zs||'').length;
   var hasMa = !!(zs && zs.indexOf('马') >= 0);
-  // 门店定稿口径：二连 4/3.5，三连 10/8，四连 30/27（含马档；客户版无五连档）
+  // 门店定稿口径：二连 4/3.5，三连 10/8，四连 30/27，五连 100/85（含马档）
+  if(n === 5) return hasMa ? 85 : 100;
   if(n === 4) return hasMa ? 27 : 30;
   if(n === 3) return hasMa ? 8 : 10;
   if(n === 2) return hasMa ? 3.5 : 4;
