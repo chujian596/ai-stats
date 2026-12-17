@@ -5,7 +5,8 @@ set -u
 SRC="/home/user/Doubao/chats/36344898080638210/ai-stats"
 MIRROR="/home/user/.mirror-luandan"
 LOG="/tmp/draw_refresh.log"
-TOKEN=$(git -C "$SRC" remote get-url origin | sed -E 's|https://([^:]*):([^@]*)@.*|\2|')
+TOKEN=$(grep oauth_token /home/user/.config/gh/hosts.yml 2>/dev/null | awk '{print $2}')
+[ -z "$TOKEN" ] && TOKEN=$(git -C "$SRC" remote get-url origin | sed -E 's|https://([^:]*):([^@]*)@.*|\2|')
 
 cd "$SRC" || exit 1
 
