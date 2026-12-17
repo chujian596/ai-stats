@@ -100,12 +100,12 @@ def append_sequence(hist, seq_path):
     return added
 
 
-def ensure_engine():
+def ensure_engine(hist=None):
     if os.path.exists(WORK):
         shutil.rmtree(WORK)
     shutil.copytree(FAMILY, WORK)
     seq = os.path.join(WORK, "01_数据", "943期序列数据.csv")
-    added = append_sequence(load_history(), seq)
+    added = append_sequence(hist if hist is not None else load_history(), seq)
     return seq, added
 
 
@@ -337,7 +337,7 @@ def main():
         print(f"draw-latest 同步 {synced} 期")
     latest = max(hist)
     target = args.check or args.target or latest + 1
-    seq, added = ensure_engine()
+    seq, added = ensure_engine(hist)
     # 取 q 期日期：上一期日期 + 1
     seqrows = list(csv.reader(open(seq, encoding="utf-8")))
     lastrow = next(r for r in seqrows if r[0] == "2026" and int(r[1]) == latest)
