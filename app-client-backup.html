@@ -1217,7 +1217,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.41';
+var APP_VER = 'v61.42';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -4105,7 +4105,8 @@ function flyBook(draw){
       }); });
       var _manualEmB = 0;
       try{ _manualEmB = Number(manualEmExtraAmt() || 0); }catch(e){ _manualEmB = 0; }
-      var _emNeed = _emCust + R.emx + _manualEmB;
+      // 自动飞关：客户单本金自留，不进已飞；只有真实多飞/手飞算飞出去。自动飞开：客户单整包飞上家，再叠加额外飞。
+      var _emNeed = (autoFlyOn ? _emCust : 0) + R.emx + _manualEmB;
       if(R.em > 0 || autoFlyOn || R.emx > 0 || _manualEmB > 0) R.em = Math.max(R.em, _emNeed);
       R.emBack += R.emxBack;
       try{ R.emBack += manualEmWinBack(d); }catch(e){}
@@ -6497,9 +6498,13 @@ function preprocessFlyComboRows(rows){
   var out = [], used = false;
   rows.forEach(function(raw, i){
     var s0 = String(raw).trim();
+    // 纯标题行及其之前的特号/平特/连肖行原样保留：标题行只作用于紧随其后的裸组合，不回溯前面的行
+    if(headIdx >= 0 && i <= headIdx){ out.push(s0); return; }
     var b = s0.match(bareRe);
     var ns = b ? (b[1].match(/\d{1,2}/g) || []) : [];
-    if(b && ns.length === need){
+    // 组合号码必须全部在 01–49；任一越界（如金额被误当号码）不当组合，交回后续解析/兜底
+    var numsOk = ns.length === need && ns.every(function(n){ var v = parseInt(n, 10); return v >= 1 && v <= 49; });
+    if(b && numsOk){
       var amt = b[2] ? parseFloat(b[2]) : price;
       if(amt > 0){
         out.push(prod + ':' + ns.join(',') + ' 各组' + amt);
@@ -6569,6 +6574,8 @@ function _applyManualFlyCore(txt, el, dry){
     let r = null;
     try { r = parseLine(normalizeComboLine(line)); } catch(e){ r = null; }
     if(r && r.codes && r.codes.length && r.price > 0){
+      var _v = validateParsedOrder(r.codes);
+      if(!_v.ok){ _v.bad.forEach(function(x){ bad.push(line + '（' + x.msg + '）'); }); return; }
       const keys = [];
       let hasEm = false, badCode = '';
       r.codes.forEach(function(c){
@@ -6599,7 +6606,11 @@ function _applyManualFlyCore(txt, el, dry){
     if(!mAll){ bad.push(line); return; }
     let head = mAll[1].trim(), amt = parseFloat(mAll[2]);
     let codes = head ? head.split(' ').map(function(x){ return x.replace(/^特/, ''); }) : [];
-    if(/^(二中二|三中二|三中三)/.test(head)) codes = ['_em_total'];
+    if(/^(二中二|三中二|三中三)/.test(head)){
+      // 兜底段里只剩裸组合名、没跟号码：不按整包收下，拦下补号
+      if(!/\d{1,2}/.test(head)){ bad.push(line + '（组合没写号码，如 二中二 01,02 50）'); return; }
+      codes = ['_em_total'];
+    }
     const keys = codes.map(_flyKeyOf).filter(Boolean);
     if(!keys.length || !(amt > 0)){ bad.push(line); return; }
     keys.forEach(function(k){ _add(k, amt, line); cnt++; sum += amt; });
@@ -7331,6 +7342,8 @@ function selfFlyAdd(){
     try{
       var r = parseLine(raw);
       if(r && r.codes && r.codes.length && Number(r.price) > 0){
+        var _v = validateParsedOrder(r.codes);
+        if(!_v.ok){ miss.push(raw + '（' + _v.bad[0].msg + '）'); return; }
         r.codes.forEach(function(c){
           if(/^(二中二|三中二|三中三):/.test(c)){ em.push(raw + '（二三玩法应走「二三多飞」）'); return; }
           list.push({p: p, code: c, amt: Number(r.price), ts: Date.now() + Math.floor(Math.random() * 900)}); added.push(c + ' ' + Number(r.price));
@@ -7458,6 +7471,8 @@ function emExtraAdd(){
     try{
       var r = parseLine(use);
       if(r && r.codes && r.codes.length && Number(r.price) > 0){
+        var _v = validateParsedOrder(r.codes);
+        if(!_v.ok){ miss.push(raw + '（' + _v.bad[0].msg + '）'); return; }
         var n = 0;
         r.codes.forEach(function(c){
           if(!/^(二中二|三中二|三中三):/.test(c)){ return; }
@@ -9275,6 +9290,46 @@ function parsePingTail(text){
   if(!tails.length) return null;
   if(tails.some(function(x){return x<0||x>9;})) return null;
   return { codes: tails.map(function(x){return '平尾'+x;}), price: price, isPer: true };
+}
+
+// ===== 录入合法性公共校验（主录单 / 手飞 / 多飞 / 手动飞单 共用）=====
+var _COMBO_PRODS = ['二中二','三中二','三中三'];
+function _comboNeedNum(prod){ return prod === '二中二' ? 2 : 3; }
+function validateParsedOrder(codes){
+  var bad = [];
+  (codes || []).forEach(function(c){
+    var s = String(c || '');
+    // 裸组合产品名：只写玩法没跟号码（如 二中二50），不按整包收下
+    if(_COMBO_PRODS.indexOf(s) >= 0){
+      var _ex = s === '二中二' ? '二中二 01,02 50' : '三中三 07,24,32 30';
+      bad.push({code:s, msg:s + ' 没写组合号码（需 ' + _comboNeedNum(s) + ' 个号，如 ' + _ex + '）'});
+      return;
+    }
+    var cm = s.match(/^(二中二|三中二|三中三):(\d{1,2}(?:,\d{1,2})*)$/);
+    if(cm){
+      var prod = cm[1], need = _comboNeedNum(prod);
+      var nums = cm[2].split(',').map(function(x){ return x.trim(); }).filter(Boolean);
+      if(nums.length !== need){
+        bad.push({code:s, msg:prod + ' 需 ' + need + ' 个号，当前 ' + nums.length + ' 个：' + s});
+        return;
+      }
+      var seen = {}, badNum = null;
+      nums.forEach(function(n){
+        var v = parseInt(n, 10);
+        if(seen[n]){ bad.push({code:s, msg:prod + ' 号码重复：' + n}); return; }
+        seen[n] = 1;
+        if(!(v >= 1 && v <= 49)) badNum = n;
+      });
+      if(badNum) bad.push({code:s, msg:'号码 ' + badNum + ' 不存在（只有 01–49）'});
+      return;
+    }
+    // 纯号码 code：必须 01–49
+    if(/^\d{1,2}$/.test(s)){
+      var v = parseInt(s, 10);
+      if(!(v >= 1 && v <= 49)) bad.push({code:s, msg:'号码 ' + s + ' 不存在（只有 01–49）'});
+    }
+  });
+  return { ok: bad.length === 0, bad: bad };
 }
 function parseLine(text){
   var _ptTail = null;
@@ -12148,22 +12203,9 @@ function doSave(overrideText){
           }
           }
         }
-        // 号码必须在 01–49：50/99/00 这类脏号永远不可能命中，直接整批拦下
-        var _badCode = (r.codes || []).filter(function(c){
-          return /^\d{1,2}$/.test(String(c)) && (Number(c) < 1 || Number(c) > 49);
-        })[0];
-        if(_badCode){ throw new Error('号码 ' + _badCode + ' 不存在（只有 01–49）'); }
-        // 组合玩法号数必须对：三中三 3 个、三中二/二中二 2 个；缺号/多号整批拦下
-        var _comboNeed = { '三中三':3, '三中二':3, '二中二':2 };
-        for(var _ci=0; _ci<(r.codes||[]).length; _ci++){
-          var _cp = String(r.codes[_ci]).split(':');
-          if(_cp.length < 2) continue;
-          var _prod = _cp[0], _nums = _cp.slice(1).join(',').split(/[,，、]/).filter(function(x){ return x!==''; });
-          if(_comboNeed[_prod] && _nums.length !== _comboNeed[_prod]){
-            throw new Error(_prod + ' 应为 ' + _comboNeed[_prod] + ' 个号，当前 ' + _nums.length + ' 个：' + r.codes[_ci]);
-          }
-          for(var _ni=0; _ni<_nums.length; _ni++){ var _nv=Number(_nums[_ni]); if(!(_nv>=1 && _nv<=49)) throw new Error('号码 ' + _nums[_ni] + ' 不存在（只有 01–49）'); }
-        }
+        // 号码/组合合法性：越界号、缺号、个数错、重复号、裸组合名整批拦下
+        var _val = validateParsedOrder(r.codes);
+        if(!_val.ok){ throw new Error(_val.bad.map(function(x){ return x.msg; }).join('；')); }
         parsed.push({ raw: (window.__txRawMap && (window.__txRawMap[line.trim().replace(/[米元块钱圆RMBrmb\s]/g,'')])) || line, codes: r.codes, price: r.price, isPer: r.isPer, hk: _isHK });
         lastPrice = r.price; lastIsPer = r.isPer;
       }

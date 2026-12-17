@@ -23,8 +23,9 @@ def boot(pg, extra=False, em=0):
         el=pg.query_selector('#'+i)
         if el and el.is_visible(): el.click(); pg.wait_for_timeout(150)
     pg.evaluate("""(o)=>{
-      flownReal={'18':60,'平特马':50,'连肖马鸡':200,'_em_total':100};
-      flownPerPos={'18':60,'平特马':50,'连肖马鸡':200,'_em_total':100};
+      // 新口径：自动飞关，客户二三本金自留，不塞 _em_total 脏值；特号/平特/连肖已飞位置保留
+      flownReal={'18':60,'平特马':50,'连肖马鸡':200};
+      flownPerPos={'18':60,'平特马':50,'连肖马鸡':200};
       localStorage.setItem(sk('flownReal'),JSON.stringify(flownReal));
       localStorage.setItem(sk('flownPerPos'),JSON.stringify(flownPerPos));
       selfFlySave([{p:'999',code:'连肖马鸡',amt:100}]);
@@ -46,11 +47,11 @@ with sync_playwright() as p:
     txt=pg.evaluate("()=>{var w=document.getElementById('upSettleOv');return w?w.innerText:''}")
     sumfly=sum(c['fly'] for c in D['cats']); sumback=sum(c['back'] for c in D['cats'])
     detfly=sum(sum(i['amt'] for i in v) for v in D['detail'].values())
-    chk('汇总四类飞额 410', sumfly==410, sumfly)
+    chk('汇总四类飞额 310', sumfly==310, sumfly)
     chk('明细逐条合计＝汇总飞额', detfly==sumfly, [detfly,sumfly])
     chk('连肖手飞标注含手飞 100', '含手飞 100' in txt, txt[:60])
     copy_txt=pg.evaluate("()=>upSettleText()")
-    chk('复制文本为发上家格式', '【999期上家结算】' in copy_txt and '特号：飞60，中0，净-60' in copy_txt and '合计：飞410，中90，净-320' in copy_txt, copy_txt)
+    chk('复制文本为发上家格式', '【999期上家结算】' in copy_txt and '特号：飞60，中0，净-60' in copy_txt and '合计：飞310，中90，净-220' in copy_txt, copy_txt)
     chk('复制文本不带净差说明和明细', ('净差' not in copy_txt) and ('已飞明细' not in copy_txt), copy_txt)
     chk('A 无 JS 报错', not errs, errs)
 
@@ -60,7 +61,7 @@ with sync_playwright() as p:
     D=pg.evaluate("()=>upSettleData()")
     txt=pg.evaluate("()=>document.getElementById('upSettleOv').innerText")
     sumfly=sum(c['fly'] for c in D['cats']); detfly=sum(sum(i['amt'] for i in v) for v in D['detail'].values())
-    chk('B 汇总飞额 510（含单独手飞）', sumfly==510, sumfly)
+    chk('B 汇总飞额 410（含单独手飞）', sumfly==410, sumfly)
     chk('B 明细合计＝汇总', detfly==sumfly, [detfly,sumfly])
     chk('B 手飞单列一行', '手飞·连肖马鸡' in txt, '')
     chk('B 无 JS 报错', not errs, errs)
@@ -71,7 +72,7 @@ with sync_playwright() as p:
     D=pg.evaluate("()=>upSettleData()")
     txt=pg.evaluate("()=>document.getElementById('upSettleOv').innerText")
     sumfly=sum(c['fly'] for c in D['cats']); detfly=sum(sum(i['amt'] for i in v) for v in D['detail'].values())
-    chk('C 汇总飞额 450（含二三多飞 40）', sumfly==450, sumfly)
+    chk('C 汇总飞额 350（含二三多飞 40）', sumfly==350, sumfly)
     chk('C 明细合计＝汇总', detfly==sumfly, [detfly,sumfly])
     chk('C 多飞逐笔列出', '多飞·' in txt and '40' in txt, '')
     chk('C 无 JS 报错', not errs, errs)
