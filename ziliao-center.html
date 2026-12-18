@@ -1482,14 +1482,11 @@
   function allRankHtml(agg,kind,total,hot,bk){
     var rows=allRows(agg);
     if(!rows.length) return '<div class="empty">本期暂无数据</div>';
-    var meta=zodiacMetaHint(rows);
+    var max=rows.reduce(function(m,r){return Math.max(m,r.n);},0)||1;
     return '<div class="rank-list">'+rows.map(function(r,i){
       var zero=r.n===0, h=matchHot(r.name,hot);
-      var pct=rankPosPct(bk,i+1);
-      var zc=zodiacCnt(r.name);
-      var hitCell=pct==null?'<span class="rank-hit zero">—</span>':'<span class="rank-hit"><b>'+pct+'%</b></span>';
-      return '<div class="rank-row'+(zero?' zero':'')+(h?' hot':'')+'"><span class="rank-no'+(i===0&&!zero?' top':'')+'">'+(i+1)+'</span><span class="rank-name">'+esc(r.name)+(zc?'<span class="zcnt">'+zc+'次</span>':'')+(h?'<span class="hot-note">开出</span>':'')+'</span>'+hitCell+'<span class="rank-count">'+r.n+'</span></div>';
-    }).join('')+'</div><div class="subhint" style="margin-top:7px">合计 '+(total||rows.reduce(function(a,r){return a+r.n;},0))+' · 12 肖全列 · 榜位命中率为历史开出占比'+(meta?' · '+meta:'')+'</div>';
+      return '<div class="rank-row'+(zero?' zero':'')+(h?' hot':'')+'"><span class="rank-no'+(i===0&&!zero?' top':'')+'">'+(i+1)+'</span><span class="rank-name">'+esc(r.name)+(h?'<span class="hot-note">开出</span>':'')+'</span><span class="rank-bar'+(kind==='kill'?' kill':'')+'"><i style="width:'+(zero?0:Math.max(3,Math.round(r.n/max*100)))+'%"></i></span><span class="rank-count">'+r.n+'</span></div>';
+    }).join('')+'</div><div class="subhint" style="margin-top:7px">合计 '+(total||rows.reduce(function(a,r){return a+r.n;},0))+' · 12 肖全列</div>';
   }
   function codeRankHtml(cnt,hot){
     var rows=Object.keys(cnt).map(function(p){return {p:p,n:cnt[p]||0};}).sort(function(a,b){return b.n-a.n||(+a.p-+b.p);});
