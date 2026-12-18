@@ -8,7 +8,7 @@
 - 名次＝开出项在固定全集票榜的 1-based 位置：仅计有票项，按票数在前；0 票项记未上榜（None）；开出项不在全集（口径外）同样记 None（未入全集）。
 - 命中判定复用台账站级 hit 字段，本脚本不另造命中口径。
 - 杀三肖为反向榜（杀＝不推），名次仅作位置参考，命中语义与正向榜相反，单独标注。
-- 平特一肖：多肖集合榜，按七肖集合(actualSet)逐肖落位累计，频次分母＝开出肖总次数(occ)；特肖名次仍单列备查。
+- 各榜统一单肖按期数口径：开出肖落在共识票榜第几名记一次落位，频次分母＝样本期数 n（不再按七肖集合逐肖叠加、不按站次计）。
 
 站池档位（与 stats.html TIERS 一致；core 恒入，added 按 grade 白名单截断）：
   100 现跑基线(core) / 139 三齐全(A) / 147 双覆盖(A,B) / 151 仅杀三(A,B,Ck)
@@ -42,7 +42,7 @@ BOARDS = [
     {"key": "seven", "title": "七肖", "file": "seven-zodiac-ledger.json",
      "pick": "zodiacs", "actual": "actual", "first_only": False, "direction": "forward", "opts": 12},
     {"key": "pingte", "title": "平特一肖", "file": "pingte-ledger.json",
-     "pick": "picks", "actual": "actual", "actual_set": "actualSet", "first_only": False,
+     "pick": "picks", "actual": "actual", "first_only": False,
      "direction": "forward", "opts": 12},
     {"key": "wave", "title": "波色", "file": "wave-ledger.json", "opts": 3,
      "pick": "picks", "actual": "actualWave", "first_only": False, "direction": "forward"},
@@ -243,43 +243,26 @@ def analyze(board):
             tt["elig"] += elig[tk]
             tt["hit"] += hit[tk]
 
-            if board.get("actual_set"):
-                # 多肖集合榜（平特七肖位）：集合内每只开出肖各记一个榜位，频次分母＝开出肖总次数。
-                set_r = [rank_of(counters[tk], a, enum) for a in (set_actual or [])]
-                for r in set_r:
-                    tt["occ"] += 1
-                    if r is not None:
-                        tt["listed"] += 1
-                        tt["ranks"].append(r)
-                        if r == 1:
-                            tt["top1"] += 1
-                        if r <= 3:
-                            tt["top3"] += 1
-                        if 1 <= r <= 12:
-                            tt["rankDist"][r] += 1
-                    else:
-                        tt["rankNone"] += 1
-                    tt["bucket"][rank_bucket(r)] += 1
+            # 单肖按期数口径：开出肖在共识票榜的 1-based 名次记一次落位，分母＝期数 n。
+            r = rank_of(counters[tk], actual, enum) if actual else None
+            if r is not None:
+                tt["listed"] += 1
+                tt["ranks"].append(r)
+                if r == 1:
+                    tt["top1"] += 1
+                if r <= 3:
+                    tt["top3"] += 1
+                if 1 <= r <= 12:
+                    tt["rankDist"][r] += 1
             else:
-                r = rank_of(counters[tk], actual, enum) if actual else None
-                if r is not None:
-                    tt["listed"] += 1
-                    tt["ranks"].append(r)
-                    if r == 1:
-                        tt["top1"] += 1
-                    if r <= 3:
-                        tt["top3"] += 1
-                    if 1 <= r <= 12:
-                        tt["rankDist"][r] += 1
-                else:
-                    tt["rankNone"] += 1
-                tt["bucket"][rank_bucket(r)] += 1
+                tt["rankNone"] += 1
+            tt["bucket"][rank_bucket(r)] += 1
 
-    tiers = {t["key"]: {"name": t["name"], "summary": build_summary(tier_tot[t["key"]], tier_periods[t["key"]], multi=bool(board.get("actual_set")))}
+    tiers = {t["key"]: {"name": t["name"], "summary": build_summary(tier_tot[t["key"]], tier_periods[t["key"]], multi=False)}
              for t in TIERS}
     return {"title": board["title"], "direction": board["direction"],
             "file": board["file"], "key": board["key"], "opts": board.get("opts", 12),
-            "rule": "名次＝开出项在跨站共识票榜的1-based位置；仅计有票项，0票项记未上榜(None)，口径外项同样记未入全集；命中复用台账hit；各档独立计票排名。平特为多肖集合榜：按七肖集合(actualSet)逐肖落位累计，频次分母＝开出肖总次数(occ)，其余榜分母＝期数。",
+            "rule": "名次＝开出项在跨站共识票榜的1-based位置；仅计有票项，0票项记未上榜(None)，口径外项同样记未入全集；命中复用台账hit；各档独立计票排名。各榜统一单肖按期数口径：开出肖落在第几名记一次落位，频次分母＝样本期数 n。",
             "tiers": tiers, "periods": periods}
 
 
