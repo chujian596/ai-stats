@@ -30,6 +30,7 @@ comboBlocks=grab(r'function normalizeComboBlocks\(', optional=True) or 'function
 lxSuffix=grab(r'function lxBatchSuffixInfo\(', optional=True) or ''
 lxBare=grab(r'function lxBareZodGroup\(', optional=True) or ''
 lxBlocks=grab(r'function normalizeLianxiaoBlocks\(', optional=True) or 'function normalizeLianxiaoBlocks(x){return x;}'
+carryPrice=grab(r'function normalizeBlockCarryPrice\(', optional=True) or 'function normalizeBlockCarryPrice(x){return x;}'
 lxText=grab(r'function normalizeLianxiaoText\(', optional=True) or ''
 mergeStandalone=grab(r'function mergeComboStandaloneLines\(', optional=True) or ''
 moveTrail=grab(r'function moveTrailingPlayToFront\(', optional=True) or ''
@@ -73,7 +74,7 @@ var shop='A';  // 店铺桩：A=澳门 B=香港，港单默认分流要用
 function saveOrders(){} function saveRoster(){} function restoreIfNeeded(){} function renderAll(){} function switchTab(){} function exportBackup(){} function autoPayout(){}
 const NUM2ZODIAC_REV={'马':[1,13,25,37,49],'蛇':[2,14,26,38],'龙':[3,15,27,39],'兔':[4,16,28,40],'虎':[5,17,29,41],'牛':[6,18,30,42],'鼠':[7,19,31,43],'猪':[8,20,32,44],'狗':[9,21,33,45],'鸡':[10,22,34,46],'猴':[11,23,35,47],'羊':[12,24,36,48]};
 const products = """ + prods + """;
-""" + norm + "\n" + comboInfo + "\n" + comboBlocks + "\n" + lxZodVar + "\n" + lxSuffix + "\n" + lxBare + "\n" + lxBlocks + "\n" + lxText + "\n" + mergeStandalone + "\n" + moveTrail + "\n" + carry + "\n" + inherit + """
+""" + norm + "\n" + comboInfo + "\n" + comboBlocks + "\n" + lxZodVar + "\n" + lxSuffix + "\n" + lxBare + "\n" + lxBlocks + "\n" + carryPrice + "\n" + lxText + "\n" + mergeStandalone + "\n" + moveTrail + "\n" + carry + "\n" + inherit + """
 function logErr(){}
 function billBookDate(){return '';} function billToday(){return '';} function billSetBookDate(){} function billSaveArchive(){}
 function showParseFailDialog(){} function _copyText(t,ok,bad){ if(ok) ok(); } function diagEnabled(){ return false; }

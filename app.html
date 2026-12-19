@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.42</title>
+<title>录单 · v61.43</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1217,7 +1217,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.42';
+var APP_VER = 'v61.43';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9029,6 +9029,57 @@ function normalizeLianxiaoBlocks(lines){
   }
   return out.filter(function(x){ return x !== null; });
 }
+
+// F-322 块内承前归一：连续同玩法块内，缺金额行由同块价格回挂（就近上行 → 块内末行价）；
+// 跨玩法不借价；块内无价的行保持原样，交主循环既有缺价拦截。其他解析错误的行不参与承前。
+function normalizeBlockCarryPrice(lines){
+  var arr = lines.slice();
+  // 纯正则提取价格；本层禁止调用有全局副作用的 parseLine，避免污染弹窗选择状态
+  function extractPrice(s){
+    var m = s.match(/各(?:组|数|号|个|肖)?\s*([0-9]+(?:\.[0-9]+)?)/);
+    if(m) return parseFloat(m[1]);
+    var mt = s.match(/([0-9]+(?:\.[0-9]+)?)\s*元?$/);
+    if(mt) return parseFloat(mt[1]);
+    return null;
+  }
+  var meta = arr.map(function(ln){
+    var s = String(ln == null ? '' : ln).trim();
+    var rec = { line: ln, empty: !s, play: '', price: null, hasPrice: false, noPrice: false, safe: true };
+    if(!s) return rec;
+    // 分段标题（香港/澳门…）只切换盘口，不参与承前分块与回挂
+    if(/^(香港|港|澳门|澳)\s*[:：]?\s*$/.test(s)){ rec.safe = false; return rec; }
+    rec.play = playTagOf(s, []);
+    var p = extractPrice(s);
+    if(p !== null && p > 0){ rec.hasPrice = true; rec.price = p; }
+    else { rec.noPrice = true; }
+    if(!rec.play) rec.play = '特号';
+    return rec;
+  });
+
+  // 第二遍：分块回挂
+  var i = 0;
+  while(i < meta.length){
+    if(meta[i].empty || !meta[i].safe){ i++; continue; }
+    var play = meta[i].play;
+    var j = i;
+    while(j+1 < meta.length && !meta[j+1].empty && meta[j+1].safe && meta[j+1].play === play) j++;
+    var block = meta.slice(i, j+1);
+    block.forEach(function(rec, idx){
+      if(rec.hasPrice || !rec.noPrice) return;
+      var above = null;
+      for(var k = idx - 1; k >= 0; k--){ if(block[k].hasPrice){ above = block[k].price; break; } }
+      var below = null;
+      for(var k = idx + 1; k < block.length; k++){ if(block[k].hasPrice){ below = block[k].price; break; } }
+      var p = above !== null ? above : below;
+      if(p > 0){
+        rec.line = String(rec.line).trim() + ' 各' + p;
+        rec.hasPrice = true; rec.price = p;
+      }
+    });
+    i = j + 1;
+  }
+  return meta.map(function(m){ return m.line; });
+}
 // F-315：连肖文本归一（预处理前置 + parseLine 兜底共用）：清连数后噪声、连数省"肖"、生肖间逗号/顿号/撇号连成一串、去行尾残留分隔符
 function normalizeLianxiaoText(text){
   var Z = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
@@ -11997,18 +12048,12 @@ function doSave(overrideText){
   if(!window.__skipAmbig){ window.__comboSel = {}; window.__mixSel = {}; }
   const parsed = [], errors = [];
   let lastPrice = null, lastIsPer = false;
+  let lastPlay = '';
   let pendingProduct = null, pendingProductMark = '';
-  // 预扫描：从所有行里找一个默认价格（各组XX格式）
-  let defaultPrice = null;
-  for(const ln of mergedLines){
-    let mDef = ln.match(/各(?:组|数|号|个|肖)?\s*([0-9]+(?:\.[0-9]+)?)/);
-    if(!mDef && /(连肖|平特|特肖|红波|蓝波|绿波|单数|双数|大数|小数)/.test(ln)){
-      mDef = ln.match(/([0-9]+(?:\.[0-9]+)?)\s*$/);
-    }
-    if(mDef){ defaultPrice = parseFloat(mDef[1]); break; }
-  }
+  // F-322：不再做整批跨玩法默认价兜底；缺价行只在同玩法块内承前（见 normalizeBlockCarryPrice），
+  // 块内无价的行直接拦截，不猜价。
   // 多行组合：前面几行纯号码组合，最后一行"三中三各组20"给类型和每组金额
-  let workLines = normalizeLianxiaoBlocks(normalizeComboBlocks(mergedLines));
+  let workLines = normalizeBlockCarryPrice(normalizeLianxiaoBlocks(normalizeComboBlocks(mergedLines)));
   let comboProduct = null, comboPrice = null;
   for(const ln of mergedLines){
     const mc = ln.match(/^(三中三|二中二|三中二)\s*(?:各(?:组|数|号|个)?\s*)?([0-9]+(?:\.[0-9]+)?)\s*$/);
@@ -12078,7 +12123,7 @@ function doSave(overrideText){
         if(_msel){
           let _r2 = null;
           try{ _r2 = _mixReparse(_mix, _msel); }catch(e){ errors.push('第'+(i+1)+'行：'+e.message); }
-          if(_r2){ parsed.push({ raw: line, codes: _r2.codes, price: _r2.price, isPer: _r2.isPer, hk: _isHK }); lastPrice = _r2.price; lastIsPer = _r2.isPer; }
+          if(_r2){ parsed.push({ raw: line, codes: _r2.codes, price: _r2.price, isPer: _r2.isPer, hk: _isHK }); lastPrice = _r2.price; lastIsPer = _r2.isPer; lastPlay = playTagOf(line, _r2.codes); }
         } else {
           window.__ambigAbort = true;
           warnBatchNotSaved();
@@ -12207,7 +12252,7 @@ function doSave(overrideText){
         var _val = validateParsedOrder(r.codes);
         if(!_val.ok){ throw new Error(_val.bad.map(function(x){ return x.msg; }).join('；')); }
         parsed.push({ raw: (window.__txRawMap && (window.__txRawMap[line.trim().replace(/[米元块钱圆RMBrmb\s]/g,'')])) || line, codes: r.codes, price: r.price, isPer: r.isPer, hk: _isHK });
-        lastPrice = r.price; lastIsPer = r.isPer;
+        lastPrice = r.price; lastIsPer = r.isPer; lastPlay = playTagOf(line, r.codes);
       }
     } catch(e) {
       // 裸生肖歧义：弹按钮让用户选 特肖/平特
@@ -12229,19 +12274,15 @@ function doSave(overrideText){
         });
         return;
       }
-      // 优先用预扫描的默认价格
-      if(defaultPrice !== null && /没找到价格/.test(e.message)){
-        try {
-          const r = parseLine(line + ' 各' + defaultPrice);
-          if(r){ parsed.push({ raw: line, codes: r.codes, price: defaultPrice, isPer: true }); return; }
-        } catch(e2){}
-      }
-      // 其次用上一行价格
-      if(lastPrice !== null && /没找到价格/.test(e.message)){
-        try {
-          const r = parseLine(line + ' 各' + lastPrice);
-          if(r){ parsed.push({ raw: line, codes: r.codes, price: lastPrice, isPer: true }); return; }
-        } catch(e2){}
+      // F-322：只允许同玩法上行价承前，跨玩法不借价；块内无价直接拦截，不猜价
+      if(/没找到价格/.test(e.message)){
+        const _curPlay = playTagOf(line, []);
+        if(lastPrice !== null && _curPlay === lastPlay){
+          try {
+            const r = parseLine(line + ' 各' + lastPrice);
+            if(r){ parsed.push({ raw: line, codes: r.codes, price: lastPrice, isPer: true }); lastPlay = _curPlay; return; }
+          } catch(e2){}
+        }
       }
       errors.push(`第${i+1}行：${e.message}`);
       if(!window.__failedLines) window.__failedLines = [];
@@ -12264,6 +12305,15 @@ function doSave(overrideText){
     if(!window.__failedLines) window.__failedLines = [];
     window.__failedLines.push({idx:1, raw:String(_rawIn || '').slice(0,500), msg:'整批没有识别到任何项目'});
   }
+  // F-322 落账前金额闸门：单价必须为正数值；缺价/0价/负价/非数值一律整批拦截，不猜价落账
+  parsed.forEach(function(p, gidx){
+    var v = Number(p.price);
+    if(!isFinite(v) || v <= 0){
+      errors.push('第' + (gidx+1) + '项：金额无效（' + String(p.price) + '），请补写单价');
+      if(!window.__failedLines) window.__failedLines = [];
+      window.__failedLines.push({idx:gidx+1, raw:String(p.raw||''), msg:'金额无效：' + String(p.price)});
+    }
+  });
   if(errors.length > 0){
     // 报错后复位：一次识别失败不再拖累下一次
     _texiaoChoice = null;
