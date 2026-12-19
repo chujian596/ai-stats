@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.44</title>
+<title>录单 · v61.45</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1217,7 +1217,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.44';
+var APP_VER = 'v61.45';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9129,6 +9129,16 @@ function normalizeComboLine(line){
     if(nums.length < need+1) return;
     line=hk+prod+'复式'+nums.join(' ')+' 各组'+amt;
   })();
+  // ②b2 号串在前、金额居中、玩法在末尾：12，02，42各10三中三 → 三中三:12,02,42 各组10
+  (function(){
+    var m = line.match(/^((?:香港|澳门|澳|港)\s*)?(\d{1,2}(?:[\s,，、.\-]+\d{1,2})+)\s*(?:各|每)?\s*([0-9]+(?:\.[0-9]+)?)\s*(二中二|三中二|三中三)\s*$/);
+    if(!m) return;
+    var hk=m[1]||'', nums=(m[2].match(/\d{1,2}/g)||[]), amt=m[3], prod=m[4];
+    var need=prod==='二中二'?2:3;
+    if(nums.length < need) return;
+    if(nums.length === need){ line=hk+prod+':'+nums.join(',')+' 各组'+amt; }
+    else { line=hk+prod+'复式'+nums.join(' ')+' 各组'+amt; }
+  })();
   // 复式冒号写法：三中三复式:09,45,... / 复式三中三:09,45,...
   // 先把“复式”挪到产品名后面，并把冒号后的整串号码用空格分开，
   // 交给下面的复式展开逻辑；否则只会匹配前 3 个号码、把“复式:”留给 parseLine 报无法识别。
@@ -9175,6 +9185,10 @@ function normalizeComboLine(line){
   line = line.replace(/^((?:\d{2}[\s,，、.\-\/]+){1,}\d{2})\s*(?:各|每|个|组)?\s*(\d+(?:\.\d+)?)\s*(二中二|三中二|三中三)\s*复(?:式)?\s*$/, function(m, nums, amt, prod){
     return prod + '复式' + nums + '各' + amt;
   });
+  // 尾词「复式+玩法」顺序：…各1复式三中三 → 三中三复式…各1
+  line = line.replace(/^((?:\d{2}[\s,，、.\-\/]+){1,}\d{2})\s*(?:各|每|个|组)?\s*(\d+(?:\.\d+)?)\s*复(?:式)?\s*(二中二|三中二|三中三)\s*$/, function(m, nums, amt, prod){
+    return prod + '复式' + nums + '各' + amt;
+  });
   return line.replace(/\s+/g, ' ').trim();
 }
 // 多行组合块：首行「三中三09-30-31」给出产品，后续几行只有纯号码组合，
@@ -9182,36 +9196,81 @@ function normalizeComboLine(line){
 // 「无法识别：-」；这里把整块补成每行「三中三:09,30,31 各组5」再交给 parseLine。
 function comboBlockInfo(line){
   var s = String(line || '').trim().replace(/[\s,，、;；.。]+$/, '');
-  var m = s.match(/^(?:(香港|澳门|澳|港)\s*)?(?:(三中三|三中二|二中二)\s*(?:复(?:式)?)?\s*[:：]?\s*)?((?:\d{2}[\s,，、.\-–—―－+·/]+){1,2}\d{2})(?:\s*(?:各|每)\s*(?:组)?\s*([0-9]+(?:\.[0-9]+)?))?$/);
+  // 纯玩法标题行：三中三 / 三中三各组10 / 三中三 各10（无号码），作为后续裸组的块头锚点
+  var hd = s.match(/^(?:(香港|澳门|澳|港)\s*)?(二中二|三中二|三中三)\s*(?:复(?:式)?)?\s*(?:各|每)?(?:组)?\s*([0-9]+(?:\.[0-9]+)?)?\s*$/);
+  if(hd) return { prefix: hd[1] || '', prod: hd[2], nums: [], price: hd[3] ? parseFloat(hd[3]) : null, head: true };
+  var m = s.match(/^(?:(香港|澳门|澳|港)\s*)?(?:(二中二|三中二|三中三)\s*(?:复(?:式)?)?\s*[:：]?\s*)?((?:\d{2}[\s,，、.\-–—―－+·/]+){1,2}\d{2})(?:\s*(?:各|每)\s*(?:组)?\s*([0-9]+(?:\.[0-9]+)?))?$/);
   if(!m) return null;
   var nums = m[3].match(/\d{2}/g) || [];
   if(nums.length < 2 || nums.length > 3) return null;
-  return { prefix: m[1] || '', prod: m[2] || '', nums: nums, price: m[4] ? parseFloat(m[4]) : null };
+  return { prefix: m[1] || '', prod: m[2] || '', nums: nums, price: m[4] ? parseFloat(m[4]) : null, head: false };
 }
 function normalizeComboBlocks(lines){
   var out = lines.slice();
-  for(var i = 0; i < out.length; i++){
+  var i = 0;
+  while(i < out.length){
     var h = comboBlockInfo(out[i]);
-    if(!h || !h.prod) continue;
+    if(!h){ i++; continue; }
     var need = h.prod === '二中二' ? 2 : 3;
-    if(h.nums.length !== need) continue;
-    var members = [i], j = i + 1, price = h.price;
-    while(j < out.length){
-      var b = comboBlockInfo(out[j]);
-      if(!b || b.prod || b.nums.length !== need) break;
-      members.push(j);
-      if(b.price && !price) price = b.price;
-      j++;
+
+    // 情形 A：纯玩法标题行（无号码）作为块头锚点，后续连续裸组归并；标题行本身不入解析
+    if(h.head){
+      var members=[], price=h.price, j=i+1;
+      while(j<out.length){
+        var b=comboBlockInfo(out[j]);
+        if(!b || b.head || b.prod || b.nums.length!==need) break;
+        members.push(j); if(b.price&&!price) price=b.price; j++;
+      }
+      if(members.length && (price>0)){
+        for(var k=0;k<members.length;k++){
+          var bk=comboBlockInfo(out[members[k]]);
+          out[members[k]]=(h.prefix?h.prefix+' ':'')+h.prod+':'+bk.nums.join(',')+' 各组'+price;
+        }
+        out[i]=null;
+      }
+      i=j; continue;
     }
-    if(members.length < 2 || !(price > 0)) continue;
-    for(var k = 0; k < members.length; k++){
-      var bk = comboBlockInfo(out[members[k]]);
-      var p = bk.price || price;
-      out[members[k]] = (h.prefix ? h.prefix + ' ' : '') + h.prod + ':' + bk.nums.join(',') + ' 各组' + p;
+
+    // 情形 B：首行已带玩法+号，后续连续裸组归并（现状链路）
+    if(h.prod && h.nums.length===need){
+      var members=[i], price=h.price, j=i+1;
+      while(j<out.length){
+        var b=comboBlockInfo(out[j]);
+        if(!b || b.prod || b.nums.length!==need) break;
+        members.push(j); if(b.price&&!price) price=b.price; j++;
+      }
+      if(members.length>=2 && (price>0)){
+        for(var k=0;k<members.length;k++){
+          var bk=comboBlockInfo(out[members[k]]);
+          var p=bk.price||price;
+          out[members[k]]=(h.prefix?h.prefix+' ':'')+h.prod+':'+bk.nums.join(',')+' 各组'+p;
+        }
+      }
+      i=j; continue;
     }
-    i = members[members.length - 1];
+
+    // 情形 C：首行裸组，末尾带玩法后缀行（prod+号+价），反向回挂上方连续裸组
+    if(!h.prod && h.nums.length===need){
+      var members=[i], j=i+1, suffixIdx=-1, suffixProd='', suffixPrefix='', suffixPrice=null;
+      while(j<out.length){
+        var b=comboBlockInfo(out[j]);
+        if(!b) break;
+        if(!b.prod && b.nums.length===need){ members.push(j); j++; continue; }
+        if(b.prod && b.nums.length===need && b.price>0){ suffixIdx=j; suffixProd=b.prod; suffixPrefix=b.prefix; suffixPrice=b.price; }
+        break;
+      }
+      if(suffixIdx>=0){
+        members.push(suffixIdx);
+        for(var k=0;k<members.length;k++){
+          var bk=comboBlockInfo(out[members[k]]);
+          out[members[k]]=(suffixPrefix?suffixPrefix+' ':'')+suffixProd+':'+bk.nums.join(',')+' 各组'+suffixPrice;
+        }
+        i=suffixIdx+1; continue;
+      }
+    }
+    i++;
   }
-  return out;
+  return out.filter(function(x){ return x !== null; });
 }
 // 混号结构化检测：一行同时含聚合玩法（单双/大小/波色/合数/生肖/头尾/平尾）和独立特号 01–49。
 // 合法复合（连肖/平特/平肖/特肖/二中二/三中三/三中二/复式）不算混号；金额先剥掉再提号，避免把金额误判成特号。
@@ -11959,13 +12018,21 @@ function doSave(overrideText){
       _keepMix.push(String(m).trim()); return '§' + (_keepMix.length-1) + '§';
     });
     // 组合码里的逗号必须保护：带冒号的，以及「二中二03,10」这种没写冒号的裸组合
-    _mix = _mix.replace(/(二中二|三中三|三中二)[ \t]*:?[ \t]*([0-9]{2}(?:[ \t]*,[ \t]*[0-9]{2}){1,2})/g, function(m, p, n){ _keepMix.push(m); return '§' + (_keepMix.length-1) + '§'; });
+    _mix = _mix.replace(/(二中二|三中三|三中二)[ \t]*:?[ \t]*([0-9]{2}(?:[ \t]*[,，][ \t]*[0-9]{2}){1,2})/g, function(m, p, n){ _keepMix.push(m); return '§' + (_keepMix.length-1) + '§'; });
     // 纯号码列表后面的「各/每」要先保护：18,30,42各20 是一个号码组，
     // 不是三笔订单，不能按逗号拆成 18 / 30 / 42各20。
     _mix = _mix.replace(/(\d{1,2}(?:[ \t]*[,，][ \t]*\d{1,2})+)[ \t]*(?:各|每)(?:[ \t]*(?:号|数|码|个|肖))?/g, function(m){ _keepMix.push(m); return '§' + (_keepMix.length-1) + '§'; });
     // 没写「各」的纯号码组也要保护：18,30,42 20 是一个待确认的号码组，
     // 先保留给解析器弹「各号/共号」，不要按逗号拆成三行。
     _mix = _mix.replace(/(\d{1,2}(?:[ \t]*[,，][ \t]*\d{1,2})+)[ \t]+([0-9]+(?:\.[0-9]+)?)(?=[ \t]*(?:$|\n))/g, function(m){ _keepMix.push(m); return '§' + (_keepMix.length-1) + '§'; });
+    // 裸 2~3 号组（无玩法词/生肖/各·每/金额）也先占位：否则逗号拆行时被拆成单号码，
+    // 组合块再也归并不回；缺玩法或缺价的交下游既有闸门拦截，不猜号猜价。4 个号以上的特号列表不命中本条。
+    _mix = _mix.replace(/(^|\n)([ \t]*\d{1,2}(?:[ \t]*[,，][ \t]*\d{1,2})+[ \t]*)(?=\n|$)/g, function(m, nl, body){
+      var nums = body.match(/\d{1,2}/g) || [];
+      if(nums.length !== 2 && nums.length !== 3) return m;
+      if(/二中二|三中二|三中三|马蛇龙兔虎牛鼠猪狗鸡猴羊|各|每|元|块|钱|号|数|肖|复|尾|头|波|单双|大小/.test(body)) return m;
+      _keepMix.push(body.trim()); return nl + '§' + (_keepMix.length-1) + '§';
+    });
     _mix = _mix.replace(/[，,]+/g, '\n');
     _mix = _mix.replace(/§(\d+)§/g, function(m, i){ return _keepMix[parseInt(i)]; });
     rawLines = _mix.split(/[\r\n。；;]+/);
