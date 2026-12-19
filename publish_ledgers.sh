@@ -10,11 +10,15 @@ python3 build_site_directory.py || exit 1
 python3 build_current_recommend.py || exit 1
 # 站方核心杀口径（可选；没有快照/校准文件时跳过，不影响主台账）
 python3 tools/build_core_view.py >/dev/null 2>&1 && echo "CORE_OK" || echo "CORE_SKIP"
+# —— 台账重建（先于统计汇总）：平特/波色/头尾/大小/单双 + 六/七肖 ——
+python3 build_extra_ledgers.py || exit 1
+python3 build_six_seven_ledgers.py || exit 1
+# 榜单基线校验（依赖上述台账；先于位次/榜位汇总，保证两稿期号同窗）
+python3 tools/zodiac_rank_validation.py || exit 1
+# —— 统计汇总 ——
 python3 build_position_stats.py || exit 1
 python3 build_rank_position_stats.py || exit 1
 python3 build_kill_rank_stats.py || exit 1
-python3 build_extra_ledgers.py || exit 1
-python3 build_six_seven_ledgers.py || exit 1
 # 全维度改料跟踪台账（父目录 change_ledger.py；去重追加 + 开奖后补结算，不回填历史）
 python3 ../change_ledger.py || exit 1
 # 刷新改料台账 markdown 视图（八维度分组汇总）
