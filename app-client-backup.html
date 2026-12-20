@@ -9189,6 +9189,13 @@ function normalizeComboLine(line){
   line = line.replace(/^((?:\d{2}[\s,，、.\-\/]+){1,}\d{2})\s*(?:各|每|个|组)?\s*(\d+(?:\.\d+)?)\s*复(?:式)?\s*(二中二|三中二|三中三)\s*$/, function(m, nums, amt, prod){
     return prod + '复式' + nums + '各' + amt;
   });
+  // 号串在前 + 复式玩法 / 玩法复式 + 各X：24，09，04，17，27，01复式三中三各2 → 三中三复式24 09 04 17 27 01 各组2
+  line = line.replace(/^((?:香港|澳门|澳|港)\s*)?(\d{1,2}(?:[\s,，、.\-]+\d{1,2})+)\s*复(?:式)?\s*(二中二|三中二|三中三)\s*((?:各|每)?(?:组)?\s*[0-9]+(?:\.\d+)?)\s*$/, function(m, hk, nums, prod, amt){
+    return (hk||'') + prod + '复式' + (nums.match(/\d{1,2}/g)||[]).join(' ') + ' 各组' + amt.replace(/^(各|每)?(组)?/, '');
+  });
+  line = line.replace(/^((?:香港|澳门|澳|港)\s*)?(\d{1,2}(?:[\s,，、.\-]+\d{1,2})+)\s*(二中二|三中二|三中三)\s*复(?:式)?\s*((?:各|每)?(?:组)?\s*[0-9]+(?:\.\d+)?)\s*$/, function(m, hk, nums, prod, amt){
+    return (hk||'') + prod + '复式' + (nums.match(/\d{1,2}/g)||[]).join(' ') + ' 各组' + amt.replace(/^(各|每)?(组)?/, '');
+  });
   return line.replace(/\s+/g, ' ').trim();
 }
 // 多行组合块：首行「三中三09-30-31」给出产品，后续几行只有纯号码组合，
