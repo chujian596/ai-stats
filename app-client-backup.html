@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.45</title>
+<title>录单 · v61.46</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1217,7 +1217,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.45';
+var APP_VER = 'v61.46';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9848,6 +9848,8 @@ function parseLine(text){
   codeText = codeText.replace(/，/g, '、');
   // 纯号码之间的横杠改空格（特号连写：09-19-29-39-49 → 09 19 29 39 49，链式横杠也要全转）
   codeText = codeText.replace(/(\d)\s*-\s*(?=\d)/g, '$1 ');
+  // 号串与"各/金额"之间多写的尾短横（33-各30、33-元、33- 行尾）一并清掉，避免残留"-"被当未知文本拦截
+  codeText = codeText.replace(/(\d)\s*-\s*(?=\D|$)/g, '$1 ');
   // 号码组后面写"各<金额>"：09 19 29 39 49 各40 → 09 40 19 40 ...（生肖"马龙兔各50"前无数字，不受影响）
   codeText = codeText.replace(/((?:\d{1,2}[\s、.。;；\-:：]+)+\d{1,2})[\s、.。;；\-:：]?\s*各(\d+(?:\.\d+)?)/g, function(_, group, amt){
     var nums = Array.from(new Set(group.split(/[\s、.。;；\-:：]+/).filter(Boolean)));
