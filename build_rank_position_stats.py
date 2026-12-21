@@ -326,28 +326,36 @@ RV_MAP = {
 
 
 def load_zodiac_count():
-    """台账样本期(MIN_ISSUE 起)内各生肖当特肖(actual)开出次数。
-    与榜位频次同窗口；数据源为主仓根 official-history.json，取不到则返回空。"""
-    hpath = os.path.join(os.path.dirname(ROOT), "official-history.json")
-    if not os.path.exists(hpath):
+    """台账样本期(MIN_ISSUE 起)内各生肖进入当期七肖集合的次数。
+    口径：六平码生肖 ∪ 特肖，同期重复生肖只计一次；数据源为主仓根 4901988-draws.json，取不到则返回空。"""
+    dpath = os.path.join(os.path.dirname(ROOT), "4901988-draws.json")
+    if not os.path.exists(dpath):
         return {}, None
-    off = json.load(open(hpath, encoding="utf-8"))
+    draws = json.load(open(dpath, encoding="utf-8"))
     cnt = Counter()
     n = 0
     first = last = None
-    for iss, rec in off.items():
+    for iss, rec in draws.items():
         if not str(iss).isdigit() or int(iss) < MIN_ISSUE:
             continue
-        z = rec.get("specialZod")
-        if not z:
+        meta = {m["n"]: m for m in rec.get("meta", [])}
+        plains = rec.get("plains", [])
+        plains_zod = [meta[x]["zodiac"] for x in plains if x in meta]
+        sp = rec.get("special")
+        sp_zod = rec.get("special_zodiac") or (meta[sp]["zodiac"] if sp in meta else None)
+        seven = {z for z in plains_zod if z}
+        if sp_zod:
+            seven.add(sp_zod)
+        if not seven:
             continue
-        cnt[str(z)] += 1
+        for z in seven:
+            cnt[str(z)] += 1
         n += 1
         first = iss if first is None else first
         last = iss
-    meta = {"periods": n, "first": first, "last": last, "field": "specialZod",
-            "note": "台账样本期内特肖(actual)开出次数，非站次命中"}
-    return dict(cnt), meta
+    meta_info = {"periods": n, "first": first, "last": last, "field": "sevenSet",
+            "note": "台账样本期内七肖集合(六平码肖∪特肖，去重)开出次数，非站次命中"}
+    return dict(cnt), meta_info
 
 
 def load_rank_validation():

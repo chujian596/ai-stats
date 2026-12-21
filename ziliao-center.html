@@ -1389,7 +1389,7 @@
     var cnt=(s.rankDist[i-1]||0);
     return Math.round(cnt/denom*1000)/10;
   }
-  // 生肖历史开出次数（台账样本期内特肖开出次数）；非生肖榜取不到返回空串
+  // 生肖历史开出次数（台账样本期内七肖集合：六平码肖∪特肖，去重）；非生肖榜取不到返回空串
   function zodiacCnt(name){
     var zc=(S.rankPos&&S.rankPos.zodiacCount)||{};
     var v=zc[String(name)];
@@ -1408,7 +1408,7 @@
     if(zodiacCnt(nm)==='') return '';
     var m=zodiacMeta();
     if(!m.periods) return '';
-    return '次数＝近'+m.periods+'期'+(m.first?('（'+m.first+'–'+m.last+'）'):'')+'特肖开出，共'+m.total+'次';
+    return '次数＝近'+m.periods+'期'+(m.first?('（'+m.first+'–'+m.last+'）'):'')+'七肖开出（六平码+特肖），共'+m.total+'次';
   }
   var RANK_POS_BOXES=['ovRankPos'];
   function renderRankPos(box){

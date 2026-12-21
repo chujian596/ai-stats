@@ -620,7 +620,7 @@ function trailHits(key,cur){
   return trailOf(key,cur).filter(function(t){return t.cls==='w';}).length;
 }
 
-// 生肖历史开出次数（台账样本期内特肖开出次数）；非生肖榜取不到返回空串
+// 生肖历史开出次数（台账样本期内七肖集合：六平码肖∪特肖，去重）；非生肖榜取不到返回空串
 function zodiacCnt(name){
   var zc=(RankPos&&RankPos.zodiacCount)||{};
   var v=zc[String(name)];
@@ -639,7 +639,7 @@ function zodiacMetaHint(rows){
   if(zodiacCnt(nm)==='') return '';
   var m=zodiacMeta();
   if(!m.periods) return '';
-  return '次数＝近'+m.periods+'期'+(m.first?('（'+m.first+'–'+m.last+'）'):'')+'特肖开出，共'+m.total+'次';
+  return '次数＝近'+m.periods+'期'+(m.first?('（'+m.first+'–'+m.last+'）'):'')+'七肖开出（六平码+特肖），共'+m.total+'次';
 }
 // 榜位历史占比：单肖榜落位期数÷总期数；多肖集合榜(平特七肖位)落位次数÷开出肖总次数(denom=occ)；无数据返回 null
 function rankPosPct(bk,i){
