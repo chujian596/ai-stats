@@ -42,8 +42,8 @@ BOARDS = [
     {"key": "seven", "title": "七肖", "file": "seven-zodiac-ledger.json",
      "pick": "zodiacs", "actual": "actual", "first_only": False, "direction": "forward", "opts": 12},
     {"key": "pingte", "title": "平特一肖", "file": "pingte-ledger.json",
-     "pick": "picks", "actual": "actual", "first_only": False,
-     "direction": "forward", "opts": 12},
+     "pick": "picks", "actual": "actual", "actual_set": "actualSet", "first_only": False,
+     "direction": "forward", "opts": 12, "multi": True},
     {"key": "wave", "title": "波色", "file": "wave-ledger.json", "opts": 3,
      "pick": "picks", "actual": "actualWave", "first_only": False, "direction": "forward"},
     {"key": "head", "title": "头数", "file": "head-ledger.json", "opts": 5,
@@ -243,26 +243,47 @@ def analyze(board):
             tt["elig"] += elig[tk]
             tt["hit"] += hit[tk]
 
-            # 单肖按期数口径：开出肖在共识票榜的 1-based 名次记一次落位，分母＝期数 n。
-            r = rank_of(counters[tk], actual, enum) if actual else None
-            if r is not None:
-                tt["listed"] += 1
-                tt["ranks"].append(r)
-                if r == 1:
-                    tt["top1"] += 1
-                if r <= 3:
-                    tt["top3"] += 1
-                if 1 <= r <= 12:
-                    tt["rankDist"][r] += 1
+            # 多肖集合榜（平特七肖位）：actualSet 已去重，每个开出肖各记一次落位，分母＝开出肖总次数 occ；
+            # 其余单肖榜：开出肖在共识票榜的 1-based 名次记一次落位，分母＝期数 n。
+            if board.get("multi"):
+                set_items = [str(a) for a in (set_actual or [])]
+                for item in set_items:
+                    r = rank_of(counters[tk], item, enum)
+                    tt["occ"] += 1
+                    if r is not None:
+                        tt["listed"] += 1
+                        tt["ranks"].append(r)
+                        if r == 1:
+                            tt["top1"] += 1
+                        if r <= 3:
+                            tt["top3"] += 1
+                        if 1 <= r <= 12:
+                            tt["rankDist"][r] += 1
+                    else:
+                        tt["rankNone"] += 1
+                    tt["bucket"][rank_bucket(r)] += 1
             else:
-                tt["rankNone"] += 1
-            tt["bucket"][rank_bucket(r)] += 1
+                r = rank_of(counters[tk], actual, enum) if actual else None
+                if r is not None:
+                    tt["listed"] += 1
+                    tt["ranks"].append(r)
+                    if r == 1:
+                        tt["top1"] += 1
+                    if r <= 3:
+                        tt["top3"] += 1
+                    if 1 <= r <= 12:
+                        tt["rankDist"][r] += 1
+                else:
+                    tt["rankNone"] += 1
+                tt["bucket"][rank_bucket(r)] += 1
 
-    tiers = {t["key"]: {"name": t["name"], "summary": build_summary(tier_tot[t["key"]], tier_periods[t["key"]], multi=False)}
+    tiers = {t["key"]: {"name": t["name"], "summary": build_summary(tier_tot[t["key"]], tier_periods[t["key"]], multi=board.get("multi", False))}
              for t in TIERS}
+    rule_multi = ("平特七肖位口径：actualSet（六平码肖∪特肖，去重）中每个开出肖各记一次落位，"
+                  "频次分母＝开出肖总次数 occ；其余单肖榜按期数口径：开出肖落在第几名记一次落位，分母＝样本期数 n。")
     return {"title": board["title"], "direction": board["direction"],
             "file": board["file"], "key": board["key"], "opts": board.get("opts", 12),
-            "rule": "名次＝开出项在跨站共识票榜的1-based位置；仅计有票项，0票项记未上榜(None)，口径外项同样记未入全集；命中复用台账hit；各档独立计票排名。各榜统一单肖按期数口径：开出肖落在第几名记一次落位，频次分母＝样本期数 n。",
+            "rule": "名次＝开出项在跨站共识票榜的1-based位置；仅计有票项，0票项记未上榜(None)，口径外项同样记未入全集；命中复用台账hit；各档独立计票排名。" + rule_multi,
             "tiers": tiers, "periods": periods}
 
 
