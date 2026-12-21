@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.46</title>
+<title>录单 · v61.47</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1217,7 +1217,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.46';
+var APP_VER = 'v61.47';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -8964,6 +8964,8 @@ function carryPlayAcrossClauses(text){
   // F-315 F/L：lastPlay 跨行走，次行裸肖也承前一注连肖/平特；遇到波色/组合/特肖等明确玩法则清空承前
   var lastPlay = '';
   var out = lines.map(function(line){
+    // F-326 A5：纯特号号串（无生肖、无玩法聚合词）不按逗号分段重建，原样交 parseLine，避免首尾号被孤立成裸号
+    if(!/[马蛇龙兔虎牛鼠猪狗鸡猴羊]|连肖|平特|平肖|特肖|红波|蓝波|绿波|单数|双数|大数|小数|合数|头|尾|二中二|三中二|三中三|复式/.test(line)) return line;
     var prot = [];
     var l = line.replace(/(二中二|三中三|三中二):(\d{2}(?:,\d{2})+)/g, function(m){
       prot.push(m); return '『C'+(prot.length-1)+'』';
@@ -9087,7 +9089,7 @@ function normalizeLianxiaoText(text){
   text = text.replace(new RegExp('([二三四五2-5])\\s*连(?!肖)(?=\\s*['+Z+'])','g'), '$1连肖');
   text = text.replace(new RegExp('((?:[二三四五2-5]连肖|连肖))\\s*(['+Z+'](?:[ \\t　，,、＇\'`」]+['+Z+'])+)','g'),
     function(m,h,zs){ return h + zs.replace(/[，,、＇\'`」 \t　]/g,''); });
-  text = text.replace(/[，,、＇'`」\s]+$/gm,'');
+  text = text.replace(/[，,、＇'`」.\s]+$/gm,'');
   return text;
 }
 function normalizeComboLine(line){
@@ -9462,6 +9464,9 @@ function parseLine(text){
   // F-315 A：口语"数字/号码/码"=号码。虎数字各20 / 虎号码各20 / 虎码各20 / 虎各数字20 → 虎各20
   text = text.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])\s*(?:数字|号码|码)\s*各/g, '$1各');
   text = text.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])\s*各\s*(?:数字|号码|码)(?=\s*[0-9零〇一二两三四五六七八九十百千万])/g, '$1各');
+  // F-326 A4：号码与金额之间的冗余「号码/号」清理（37号码200、37号200 → 37 200）；各号/号数/每号等量词号前是「各/每」，不受影响
+  text = text.replace(/(\d{1,2})\s*号码\s*(?=\d{2,})/g, '$1 ');
+  text = text.replace(/(\d{1,2})\s*号\s*(?=\d{2,})/g, '$1 ');
   text = text.replace(/连\s*肖\s*/g, '连肖');
   // F-315 H/G/行尾：连数省肖、生肖逗号合并、去行尾残留分隔符
   text = normalizeLianxiaoText(text);
@@ -9689,6 +9694,10 @@ function parseLine(text){
   codeText = codeText.replace(/(\.\d)\s+(\d\.)/g, '$1$2');
   // 统一分隔符：各种横杠/中点/加号/顿号转空格；数字间英文句点转空格（不能动逗号，三中三:02,15,28 靠它分隔）
   codeText = codeText.replace(/[–—―·+、]+/g, ' ').replace(/(\d)\.(\d)/g, '$1 $2');
+  // F-326 A1：4 位粘连号两位一组拆开（3237 → 32 37）；3 位串不拆保留拦截；金额位已在前面抽出，不受影响
+  codeText = codeText.split(/[\s、;；.。]+/).map(function(tok){
+    return /^\d{4}$/.test(tok) ? tok.slice(0,2) + ' ' + tok.slice(2) : tok;
+  }).join(' ');
   // 数字间英文逗号转空格，但先保护"产品:号码,号码"里的逗号（三中三:02,15,28）
   const keepCodes = [];
   codeText = codeText.replace(/(二中二|三中三|三中二):(\d{2}(?:,\d{2})+)/g, (m)=>{ keepCodes.push(m); return '『K'+(keepCodes.length-1)+'』'; });
@@ -11618,11 +11627,13 @@ function doSave(overrideText){
       _cp.push(m); return '『C'+(_cp.length-1)+'』';
     });
     text = text.replace(/(\d)\s*,\s*(?=(?:平特|连肖|特肖|红波|蓝波|绿波|二中二|三中二|三中三|[马蛇龙兔虎牛鼠猪狗鸡猴羊]))/g, '$1\n');
+    // F-326 A3：点号分句——仅玩法词/生肖前的点号断行，号串内部点号（35.32.各40）不动
+    text = text.replace(/(\d)\s*\.\s*(?=(?:平特|连肖|特肖|红波|蓝波|绿波|二中二|三中二|三中三|[马蛇龙兔虎牛鼠猪狗鸡猴羊]))/g, '$1\n');
     text = text.replace(/『C(\d+)』/g, function(m, i){ return _cp[+i]; });
   })();
   // 澳下：/港下： 是下注标记，不是号码；澳门行去掉标记，香港行换成「香港」
-  text = text.replace(/(^|\n)\s*[（(]?\s*(澳下|澳门下|港下|香港下)\s*[:：]?/g, function(m, nl, tag){
-    return nl + (/^(港|香港)/.test(tag) ? '香港 ' : '');
+  text = text.replace(/(^|\n)\s*[（(]?\s*(澳下|澳门下|港下|香港下|香下)\s*[:：]?/g, function(m, nl, tag){
+    return nl + (/^(港|香)/.test(tag) ? '香港 ' : '');
   });
   // 口语错字「复试」＝「复式」
   text = text.replace(/复\s*试/g, '复式');
@@ -11643,6 +11654,11 @@ function doSave(overrideText){
   // 中文金额先转，避免「各一百」在歧义检测前漏掉
   text = text.replace(/一百二十/g,'120').replace(/一百/g,'100').replace(/两百/g,'200').replace(/三百/g,'300').replace(/壹佰/g,'100').replace(/贰佰/g,'200');
   text = text.replace(/二十/g,'20').replace(/三十/g,'30').replace(/四十/g,'40').replace(/五十/g,'50').replace(/六十/g,'60').replace(/七十/g,'70').replace(/八十/g,'80').replace(/九十/g,'90');
+  // F-326 A7：先转十一~十九，再补裸「十」=10；避免「十二」被裸十规则拆成 10、2
+  text = text.replace(/十一/g,'11').replace(/十二/g,'12').replace(/十三/g,'13').replace(/十四/g,'14').replace(/十五/g,'15').replace(/十六/g,'16').replace(/十七/g,'17').replace(/十八/g,'18').replace(/十九/g,'19');
+  text = text.replace(/十/g,'10');
+  // F-326 A6：数字与尾/头之间被空格断开时先合并（9 尾各号40 → 9尾各号40），避免被切成裸号 + 缺目标尾注
+  text = text.replace(/(\d)\s+(尾|头)/g, '$1$2');
   // 尾数/头数语序统一：头0 100 / 尾0 100 → 0头100 / 0尾100（必须在分行前做）
   text = text.replace(/^(?:特)?\s*(头|尾)\s*(\d)\s+([0-9]+(?:\.[0-9]+)?)\s*$/gm, function(m, k, d, amt){
     var max = k === '尾' ? 9 : 4;
@@ -12029,8 +12045,8 @@ function doSave(overrideText){
     // 组合码里的逗号必须保护：带冒号的，以及「二中二03,10」这种没写冒号的裸组合
     _mix = _mix.replace(/(二中二|三中三|三中二)[ \t]*:?[ \t]*([0-9]{2}(?:[ \t]*[,，][ \t]*[0-9]{2}){1,2})/g, function(m, p, n){ _keepMix.push(m); return '§' + (_keepMix.length-1) + '§'; });
     // 纯号码列表后面的「各/每」要先保护：18,30,42各20 是一个号码组，
-    // 不是三笔订单，不能按逗号拆成 18 / 30 / 42各20。
-    _mix = _mix.replace(/(\d{1,2}(?:[ \t]*[,，][ \t]*\d{1,2})+)[ \t]*(?:各|每)(?:[ \t]*(?:号|数|码|个|肖))?/g, function(m){ _keepMix.push(m); return '§' + (_keepMix.length-1) + '§'; });
+    // 不是三笔订单，不能按逗号拆成 18 / 30 / 42各20。号串与各/每之间允许残留一个逗号。
+    _mix = _mix.replace(/(\d{1,2}(?:[ \t]*[,，][ \t]*\d{1,2})+)[ \t]*[.,，、]?[ \t]*(?:各|每)(?:[ \t]*(?:号|数|码|个|肖))?/g, function(m){ _keepMix.push(m); return '§' + (_keepMix.length-1) + '§'; });
     // 没写「各」的纯号码组也要保护：18,30,42 20 是一个待确认的号码组，
     // 先保留给解析器弹「各号/共号」，不要按逗号拆成三行。
     _mix = _mix.replace(/(\d{1,2}(?:[ \t]*[,，][ \t]*\d{1,2})+)[ \t]+([0-9]+(?:\.[0-9]+)?)(?=[ \t]*(?:$|\n))/g, function(m){ _keepMix.push(m); return '§' + (_keepMix.length-1) + '§'; });
