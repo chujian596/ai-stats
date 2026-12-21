@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.47</title>
+<title>录单 · v61.48</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1217,7 +1217,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.47';
+var APP_VER = 'v61.48';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9589,7 +9589,7 @@ function parseLine(text){
   var SEP0 = '[\\s\\-\\u2010-\\u2015\\uFF0D、.。+·:：]*';
   var fast = text.match(new RegExp('^((?:\\d{1,2}' + SEP + ')+\\d{1,2})' + SEP0 + '\\s*(?:各(?:数|号|个|件|样|款|肖|组|注|码|只)?|每(?:组|个|号|肖|注|码|只)?|个)\\s*([0-9]+(?:\\.[0-9]+)?)\\s*$'));
   if(fast){
-    var fnums = Array.from(new Set(fast[1].split(new RegExp(SEP)).filter(Boolean).map(function(n){ return n.padStart(2,'0'); })));    if(fnums.length >= 1) return { codes: fnums, price: parseFloat(fast[2]), isPer: true };
+    var fnums = fast[1].split(new RegExp(SEP)).filter(Boolean).map(function(n){ return n.padStart(2,'0'); });    if(fnums.length >= 1) return { codes: fnums, price: parseFloat(fast[2]), isPer: true };
   }
   // 先把常见中文金额转成阿拉伯数字
   text = text.replace(/一百/g,'100').replace(/两百/g,'200').replace(/三百/g,'300');
@@ -9868,7 +9868,7 @@ function parseLine(text){
   codeText = codeText.replace(/(\d)\s*-\s*(?=\D|$)/g, '$1 ');
   // 号码组后面写"各<金额>"：09 19 29 39 49 各40 → 09 40 19 40 ...（生肖"马龙兔各50"前无数字，不受影响）
   codeText = codeText.replace(/((?:\d{1,2}[\s、.。;；\-:：]+)+\d{1,2})[\s、.。;；\-:：]?\s*各(\d+(?:\.\d+)?)/g, function(_, group, amt){
-    var nums = Array.from(new Set(group.split(/[\s、.。;；\-:：]+/).filter(Boolean)));
+    var nums = group.split(/[\s、.。;；\-:：]+/).filter(Boolean);
     return nums.map(function(n){ return n.padStart(2,'0') + ' ' + amt; }).join(' ');
   });
   // 整行都是生肖（如"兔、龙、鸡"）→ 视为买这些肖的全部号码（特号全肖）
