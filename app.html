@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.48</title>
+<title>录单 · v61.49</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1217,7 +1217,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.48';
+var APP_VER = 'v61.49';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -1983,7 +1983,7 @@ function autoPayout(){
       }
       else if(code.indexOf('二中二:') === 0 || code.indexOf('三中三:') === 0 || code.indexOf('三中二:') === 0){
         var all7 = new Set(regularNums);
-        if(emHitOf(code, function(n){ return all7.has(n); })) mult = code.indexOf('二中二:') === 0 ? 60 : (code.indexOf('三中三:') === 0 ? 600 : 20);
+        if(emHitOf(code, function(n){ return all7.has(n); })) mult = code.indexOf('二中二:') === 0 ? payMultEr2 : (code.indexOf('三中三:') === 0 ? payMultEr3 : payMultEr23);
       }
       else if(/^\d{2}$/.test(code)){
         if(Number(code) === specialNum){
@@ -2858,7 +2858,7 @@ const PAY_MULT_KEY = sk('product_stats_pay_mult_v1');
 const PAY_MULT_SINGLE_KEY = sk('product_stats_pay_mult_single_v1');
 // 赔率可调区：统一存一个 odds JSON；缺省回退定稿默认，非法/空值兜底，禁止 NaN/Infinity
 const ODDS_KEY = sk('product_stats_odds_v1');
-const ODDS_DEFAULTS = { special:47, pteSingle:2, pteMa:1.8, tail0:2, tail19:1.8, lx:{2:[4,3.5],3:[10,8],4:[30,27],5:[100,85]} };
+const ODDS_DEFAULTS = { special:47, pteSingle:2, pteMa:1.8, tail0:2, tail19:1.8, er2:60, er3:600, er23:20, lx:{2:[4,3.5],3:[10,8],4:[30,27],5:[100,85]} };
 function _oddsNum(v, def){ var n=parseFloat(v); return (isFinite(n) && n>0) ? n : def; }
 let odds = {};
 try { odds = Object.assign({}, ODDS_DEFAULTS, JSON.parse(localStorage.getItem(ODDS_KEY) || '{}')); } catch(e){ odds = {}; }
@@ -2869,6 +2869,9 @@ let payMultSingle = _oddsNum(odds.pteSingle, 2);   // 平特普通肖
 let payMultMa = _oddsNum(odds.pteMa, 1.8);        // 平特·马
 let payTail0 = _oddsNum(odds.tail0, 2);           // 平尾·0 尾
 let payTail19 = _oddsNum(odds.tail19, 1.8);      // 平尾·1–9 尾
+let payMultEr2 = _oddsNum(odds.er2, 60);          // 二中二
+let payMultEr3 = _oddsNum(odds.er3, 600);        // 三中三
+let payMultEr23 = _oddsNum(odds.er23, 20);       // 三中二
 let lastDraw = null; // {specialNum, regularNums, period}
 let sidePaySel = '';
 try { pays = JSON.parse(localStorage.getItem(PAY_KEY) || '[]'); } catch(e){ pays = []; }
@@ -2981,13 +2984,13 @@ function showAutoPay(){
           if(z.split('').every(zz => drawZ.has(zz))) win = amt * lxOddsOf(z);
         } else if(c.indexOf('二中二:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * 60;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * payMultEr2;
         } else if(c.indexOf('三中三:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * 600;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * payMultEr3;
         } else if(c.indexOf('三中二:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * 20;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * payMultEr23;
         }
         if(win > 0){ extraPayoutTotal += win; extraLines.push(c + ' ' + win.toFixed(0)); }
       });
@@ -3054,13 +3057,13 @@ function autoPay(){
           const _m = codeWinMult(c, _draw); if(_m > 0) win = amt * _m;
         } else if(c.indexOf('二中二:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * 60;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * payMultEr2;
         } else if(c.indexOf('三中三:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * 600;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * payMultEr3;
         } else if(c.indexOf('三中二:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * 20;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) win = amt * payMultEr23;
         }
         if(win > 0){ extraPayout += win; extraNote.push(c); }
       });
@@ -3124,13 +3127,13 @@ function renderPays(){
           const _m = codeWinMult(c, _draw); if(_m > 0) realTotal += amt * _m;
         } else if(c.indexOf('二中二:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realTotal += amt * 60;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realTotal += amt * payMultEr2;
         } else if(c.indexOf('三中三:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realTotal += amt * 600;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realTotal += amt * payMultEr3;
         } else if(c.indexOf('三中二:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realTotal += amt * 20;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realTotal += amt * payMultEr23;
         }
       });
     });
@@ -3185,13 +3188,13 @@ function renderPaySide(){
           const _m = codeWinMult(c, _draw); if(_m > 0) realPayout += amt * _m;
         } else if(c.indexOf('二中二:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realPayout += amt * 60;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realPayout += amt * payMultEr2;
         } else if(c.indexOf('三中三:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realPayout += amt * 600;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realPayout += amt * payMultEr3;
         } else if(c.indexOf('三中二:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realPayout += amt * 20;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) realPayout += amt * payMultEr23;
         }
       });
     });
@@ -3689,13 +3692,13 @@ function renderSideCustPay(){
           if(z.split('').every(zz => drawZ.has(zz))) mult = lxOddsOf(z);
         } else if(c.indexOf('二中二:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) mult = 60;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) mult = payMultEr2;
         } else if(c.indexOf('三中三:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) mult = 600;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) mult = payMultEr3;
         } else if(c.indexOf('三中二:')===0){
           const nums = c.split(':')[1].split(',');
-          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) mult = 20;
+          if(emHitOf(c, function(n){ return allNums.has(Number(n)); })) mult = payMultEr23;
         }
         if(mult > 0){
           const amt = codeSalesForOrder(o, c);
@@ -3826,7 +3829,7 @@ function renderSideCustPay(){
           else if(c.startsWith('平特')){ const z=c.replace('平特',''); if(drawZ.has(z)) payPte += codeSalesForOrder(o,c)*(z==='马'?payMultMa:payMultSingle); }
           else if(c.startsWith('平尾')){ var _tw=parseInt(c.replace('平尾',''),10); var _hit=Number(d.specialNum)%10===_tw||(d.regularNums||[]).some(function(n){return Number(n)%10===_tw;}); if(_hit) payPte += codeSalesForOrder(o,c)*(_tw===0?payTail0 : payTail19); }
           else if(c.startsWith('连肖')){ const z=c.replace('连肖',''); if(z.split('').every(zz=>drawZ.has(zz))) payLx += codeSalesForOrder(o,c)*lxOddsOf(z); }
-          else if(c.indexOf('二中二:')===0||c.indexOf('三中三:')===0||c.indexOf('三中二:')===0){ if(emHitOf(c, function(n){ return allNums.has(Number(n)); })){ if(c.indexOf('二中二:')===0) payEm += codeSalesForOrder(o,c)*60; else if(c.indexOf('三中三:')===0) payEm += codeSalesForOrder(o,c)*600; else payEm += codeSalesForOrder(o,c)*20; } }
+          else if(c.indexOf('二中二:')===0||c.indexOf('三中三:')===0||c.indexOf('三中二:')===0){ if(emHitOf(c, function(n){ return allNums.has(Number(n)); })){ if(c.indexOf('二中二:')===0) payEm += codeSalesForOrder(o,c)*payMultEr2; else if(c.indexOf('三中三:')===0) payEm += codeSalesForOrder(o,c)*payMultEr3; else payEm += codeSalesForOrder(o,c)*payMultEr23; } }
         });});
       }catch(e){}
     };
@@ -4124,7 +4127,7 @@ function flyBook(draw){
           var share = emAll2 > 0 ? amt / emAll2 : 0;
           var flown = R.em * share;
           if(flown > 0 && emHitOf(c, function(n){ return allN.has(Number(n)); })){
-            R.emBack += flown * (c.indexOf('二中二:') === 0 ? 60 : (c.indexOf('三中三:') === 0 ? 600 : 20));
+            R.emBack += flown * (c.indexOf('二中二:') === 0 ? payMultEr2 : (c.indexOf('三中三:') === 0 ? payMultEr3 : payMultEr23));
           }
         }); });
       }
@@ -12947,7 +12950,7 @@ function codeWinMult(code, draw){
   if(code.indexOf('二中二:') === 0 || code.indexOf('三中三:') === 0 || code.indexOf('三中二:') === 0){
     var allNums = new Set(draw.regularNums || []);
     if(!emHitOf(code, function(n){ return allNums.has(Number(n)); })) return 0;
-    return code.indexOf('二中二:') === 0 ? 60 : (code.indexOf('三中三:') === 0 ? 600 : 20);
+    return code.indexOf('二中二:') === 0 ? payMultEr2 : (code.indexOf('三中三:') === 0 ? payMultEr3 : payMultEr23);
   }
   if(/^\d{2}$/.test(code)){
     return Number(code) === Number(draw.specialNum) ? payMult : 0;
@@ -13311,7 +13314,7 @@ function renderOrdersList(){
             const nums = c.split(':')[1].split(',');
             const allHit = allNums ? emHitOf(c, function(n){ return allNums.has(Number(n)); }) : false;
             if(allHit && amt > 0){
-              var emMult2 = c.indexOf('二中二:')===0 ? 60 : (c.indexOf('三中三:')===0 ? 600 : 20);
+              var emMult2 = c.indexOf('二中二:')===0 ? payMultEr2 : (c.indexOf('三中三:')===0 ? payMultEr3 : payMultEr23);
               flyBackTotal += amt * emMult2;
               flyBackLines.push(c.replace(/^(二中二|三中二|三中三):/, '二/三 ').replace(':',' ') + '  ' + amt.toFixed(0) + ' ×' + emMult2 + ' = ' + (amt*emMult2).toFixed(0));
             }
@@ -16414,7 +16417,7 @@ function todayReconData(){
           if(!(c.indexOf('二中二:') === 0 || c.indexOf('三中三:') === 0 || c.indexOf('三中二:') === 0)) return;
           var nums = c.split(':')[1].split(',');
           if(nums.every(function(n){ return allNums.has(Number(n)); })){
-            flyBack += amt * (c.indexOf('二中二:') === 0 ? 60 : c.indexOf('三中三:') === 0 ? 600 : 20);
+            flyBack += amt * (c.indexOf('二中二:') === 0 ? payMultEr2 : c.indexOf('三中三:') === 0 ? payMultEr3 : payMultEr23);
           }
         });
       });
@@ -16908,6 +16911,9 @@ function _syncOddsVars(){
   payMultMa = _oddsNum(odds.pteMa, 1.8);
   payTail0 = _oddsNum(odds.tail0, 2);
   payTail19 = _oddsNum(odds.tail19, 1.8);
+  payMultEr2 = _oddsNum(odds.er2, 60);
+  payMultEr3 = _oddsNum(odds.er3, 600);
+  payMultEr23 = _oddsNum(odds.er23, 20);
   [2,3,4,5].forEach(function(n){
     var def = ODDS_DEFAULTS.lx[n], row = odds.lx[n] || def.slice();
     odds.lx[n] = [ _oddsNum(row[0], def[0]), _oddsNum(row[1], def[1]) ];
@@ -16940,13 +16946,14 @@ function renderOddsPanel(){
   var box = document.getElementById('oddsPanel'); if(!box) return;
   var single = [
     ['特号', 'special'], ['平特·普通肖', 'pteSingle'], ['平特·马', 'pteMa'],
-    ['平尾·0 尾', 'tail0'], ['平尾·1–9 尾', 'tail19']
+    ['平尾·0 尾', 'tail0'], ['平尾·1–9 尾', 'tail19'],
+    ['二中二', 'er2'], ['三中三', 'er3'], ['三中二', 'er23']
   ];
   var h = '<div style="background:#fff;border:1px solid #e8e8e8;border-radius:14px;padding:12px">';
   single.forEach(function(it){
     h += `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f0f0f0">
       <span style="font-size:14px;color:#333">${it[0]}</span>
-      <span style="width:96px">${_oddsInput(odds[it[1]], `setOddsNum('${it[1]}',this.value)`, it[1]==='special'?0.5:0.1)}</span>
+      <span style="width:96px">${_oddsInput(odds[it[1]], `setOddsNum('${it[1]}',this.value)`, it[1]==='special'?0.5:(it[1]==='er2'||it[1]==='er3'||it[1]==='er23'?1:0.1))}</span>
     </div>`;
   });
   var lxRows = [[2,'二连'],[3,'三连'],[4,'四连'],[5,'五连']];
@@ -16961,7 +16968,7 @@ function renderOddsPanel(){
     </tr>`;
   });
   h += '</tbody></table></div>';
-  h += '<div style="font-size:11px;color:#888;line-height:1.7;margin-top:10px">倍数均为到手含本金口径；留空或填非法值自动回退定稿默认；设置后保存本机，刷新/重开不回默认。组合（二中二/三中三/三中二）倍数不在此调整。</div>';
+  h += '<div style="font-size:11px;color:#888;line-height:1.7;margin-top:10px">倍数均为到手含本金口径；留空或填非法值自动回退定稿默认；设置后保存本机，刷新/重开不回默认。</div>';
   h += '<button onclick="resetOdds()" style="display:block;width:100%;margin-top:10px;height:40px;border:1px solid #ddd;border-radius:10px;background:#f7f7f7;color:#333;font-size:14px;font-weight:600">恢复定稿默认</button>';
   h += '</div>';
   box.innerHTML = h;
@@ -17052,7 +17059,7 @@ function genStatement(){
         if(hitZodiacSet[z]) mult = code === '平特马' ? payMultMa : payMultSingle;  // 含特码生肖
       } else if(code.indexOf('二中二:') === 0 || code.indexOf('三中三:') === 0 || code.indexOf('三中二:') === 0){
         var all7b = new Set(regularNums);
-        if(emHitOf(code, function(n){ return all7b.has(n); })) mult = code.indexOf('二中二:') === 0 ? 60 : (code.indexOf('三中三:') === 0 ? 600 : 20);
+        if(emHitOf(code, function(n){ return all7b.has(n); })) mult = code.indexOf('二中二:') === 0 ? payMultEr2 : (code.indexOf('三中三:') === 0 ? payMultEr3 : payMultEr23);
       } else if(/^\d{2}$/.test(code)){
         if(Number(code) === specialNum) mult = payMult;
       }
