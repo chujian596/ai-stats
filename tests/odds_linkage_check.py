@@ -25,6 +25,13 @@ ORDERS_B = "\n".join([
     "平尾0 100", "平尾6 100", "平特鼠 100", "平特猪 100", "平特马 100",
     "连肖鼠猪 100", "连肖鼠猪猴 100",
 ])
+# 纯组合单：二中二 50 / 三中三 30 / 三中二 50，DRAW_A 三注均命中
+ORDERS_COMBO = "\n".join([
+    "二中二:01,05 50", "三中三:01,05,02 30", "三中二:01,05,24 50",
+])
+
+def combo_lines(pg):
+    return pg.evaluate("""()=>{const o=orders[0];return (o.codes||[]).map(c=>({code:c,bet:codeSalesForOrder(o,c),mult:codeWinMult(c,lastDraw),w:codeSalesForOrder(o,c)*codeWinMult(c,lastDraw)}));}""")
 FLY_A = {"13": 40, "平特龙": 30, "平特马": 20, "平尾3": 25, "平尾0": 15, "连肖龙马": 20}
 
 def read_exports(pg):
@@ -107,6 +114,35 @@ with sync_playwright() as p:
     pg.goto(f"http://127.0.0.1:{port}/{page}?nock=2", wait_until="load")
     pm = pg.evaluate("()=>payMult")
     check("持久化刷新后特号倍数=50", pm == 50 and stored is not None, f"got {pm}")
+
+    # 6.5) 组合倍数联动：二中二/三中三/三中二各自跟随，默认 60/600/20
+    def _by(lines, prefix):
+        return next(x for x in lines if x["code"].startswith(prefix))
+    def combo_settle(setOdds=None):
+        pg.evaluate("resetOdds()")  # 每轮回到定稿默认，避免上一轮内存态残留干扰
+        settle(pg, ORDERS_COMBO, DRAW_A, None, setOdds)
+        return combo_lines(pg)
+
+    L = combo_settle()
+    check("组合默认二中二×60=3000", _by(L, "二中二:")["mult"] == 60 and _by(L, "二中二:")["w"] == 3000, f"got {_by(L,'二中二:')}")
+    check("组合默认三中三×600=18000", _by(L, "三中三:")["mult"] == 600 and _by(L, "三中三:")["w"] == 18000, f"got {_by(L,'三中三:')}")
+    check("组合默认三中二×20=1000", _by(L, "三中二:")["mult"] == 20 and _by(L, "三中二:")["w"] == 1000, f"got {_by(L,'三中二:')}")
+
+    L = combo_settle({"er2": 80})
+    check("改二中二=80后×80=4000", _by(L, "二中二:")["mult"] == 80 and _by(L, "二中二:")["w"] == 4000, f"got {_by(L,'二中二:')}")
+    check("改二中二后三中三仍×600", _by(L, "三中三:")["mult"] == 600, f"got {_by(L,'三中三:')['mult']}")
+    check("改二中二后三中二仍×20", _by(L, "三中二:")["mult"] == 20, f"got {_by(L,'三中二:')['mult']}")
+
+    L = combo_settle({"er3": 1000})
+    check("改三中三=1000后×1000=30000", _by(L, "三中三:")["mult"] == 1000 and _by(L, "三中三:")["w"] == 30000, f"got {_by(L,'三中三:')}")
+    check("改三中三后二中二仍×60", _by(L, "二中二:")["mult"] == 60, f"got {_by(L,'二中二:')['mult']}")
+
+    L = combo_settle({"er23": 30})
+    check("改三中二=30后×30=1500", _by(L, "三中二:")["mult"] == 30 and _by(L, "三中二:")["w"] == 1500, f"got {_by(L,'三中二:')}")
+    check("改三中二后三中三仍×600", _by(L, "三中三:")["mult"] == 600, f"got {_by(L,'三中三:')['mult']}")
+
+    L = combo_settle({"er2": -1})
+    check("二中二非法值回退60", _by(L, "二中二:")["mult"] == 60, f"got {_by(L,'二中二:')['mult']}")
 
     # 7) 非法值回退默认：special 填 -1 / 空 / 非数字
     d = settle(pg, ORDERS_A, DRAW_A, FLY_A, {"special": -1})
