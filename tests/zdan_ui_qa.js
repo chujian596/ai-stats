@@ -87,5 +87,14 @@
   const fi3 = zdanLoadFilter();
   ok('交互-连肖head不切屏蔽', !(fi3.cat && fi3.cat['连肖'] === false), JSON.stringify(fi3.cat || {}));
 
+  // 7. 删除/撤销：按 id 删单笔、撤销上一条，且不碰个人账
+  const beforeDel = zdanLoadOrders();
+  zdanDelOrder(beforeDel[0].id);
+  const afterDel = zdanLoadOrders();
+  ok('删除-单笔删后剩一笔', afterDel.length === 1, '剩=' + afterDel.length);
+  ok('删除-个人账零污染', orders.length === 0 && hkOrders.length === 0, '个人=' + orders.length);
+  zdanUndoLast();
+  ok('撤销-撤销上一条后清空', zdanLoadOrders().length === 0, '剩=' + zdanLoadOrders().length);
+
   return R;
 })();

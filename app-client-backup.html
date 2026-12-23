@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.52</title>
+<title>录单 · v61.53</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -433,6 +433,8 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 /* ===== F-329 总单（合伙大盘口）样式，zd 前缀隔离现有样式 ===== */
 .zd-block{padding:12px 0 4px}
 .zd-title{font-size:12px;color:#666;font-weight:600;margin:4px 0 8px}
+.zd-title-row{display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px;gap:10px}
+.zd-title-row span{font-size:12px;color:#666;font-weight:600}
 .zd-chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .zd-chip{border:1px solid #d9dde3;background:#fff;color:#1f2329;border-radius:16px;padding:6px 12px;font-size:13px;cursor:pointer;user-select:none}
 .zd-chip.zd-on{background:#e9efff;border-color:#a9c2f5;color:#2457d6;font-weight:700}
@@ -453,25 +455,34 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 .zd-pnl{font-weight:700}
 .zd-blocked{background:#f2f2f2;border:1px dashed #d8d8d8;border-radius:14px;padding:12px 14px;margin-top:10px}
 .zd-blocked .bt-title{font-size:11px;color:#666;margin-bottom:8px}
-.zd-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e5e5;border-radius:12px;overflow:hidden;font-size:13px}
-.zd-table th,.zd-table td{padding:9px 10px;text-align:right;border-bottom:1px solid #e5e5e5}
-.zd-table th:first-child,.zd-table td:first-child{text-align:left}
+.zd-table{width:100%;table-layout:fixed;border-collapse:collapse;background:#fff;border:1px solid #e5e5e5;border-radius:12px;overflow:hidden;font-size:13px}
+.zd-table th,.zd-table td{padding:9px 8px;text-align:right;border-bottom:1px solid #e5e5e5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zd-table th:first-child,.zd-table td:first-child{text-align:left;white-space:normal;line-height:1.5}
 .zd-table th{color:#666;font-weight:600;font-size:11px;background:#fafafa}
 .zd-table tr:last-child td{border-bottom:none}
 .zd-table tr.off-row td{color:#9a9a9a}
+.zd-col-play{width:34%}
+.zd-col-num{width:13%}
+.zd-col-money{width:18%}
+.zd-col-pnl{width:17%}
 .zd-tag{display:inline-block;background:#f2f2f2;border-radius:6px;padding:1px 7px;font-size:11px;color:#666}
 .zd-tag.sub-tag{background:#eee;color:#555;margin-left:4px}
 .zd-grp{background:#fff;border:1px solid #e5e5e5;border-radius:12px;margin-bottom:10px;overflow:hidden}
-.zd-grp-head{display:flex;align-items:center;justify-content:space-between;padding:13px 14px;cursor:pointer}
+.zd-grp-head{display:flex;align-items:center;justify-content:space-between;padding:13px 14px;cursor:pointer;gap:10px}
+.zd-grp-head>div{min-width:0;flex:1}
 .zd-grp-head .name{font-size:14px;font-weight:600}
-.zd-grp-head .meta{font-size:12px;color:#666}
-.zd-grp-head .arrow{color:#9a9a9a;font-size:13px}
+.zd-grp-head .meta{font-size:12px;color:#666;line-height:1.5;overflow:hidden;text-overflow:ellipsis}
+.zd-grp-head .arrow{color:#9a9a9a;font-size:13px;flex:0 0 auto}
 .zd-grp-body{display:none;border-top:1px solid #e5e5e5;padding:6px 14px}
 .zd-grp.open .zd-grp-body{display:block}
-.zd-grp-body .row{display:flex;justify-content:space-between;font-size:12px;color:#333;padding:7px 0;border-bottom:1px dashed #e5e5e5;gap:8px}
+.zd-grp-body .row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#333;padding:7px 0;border-bottom:1px dashed #e5e5e5;gap:8px}
 .zd-grp-body .row:last-child{border-bottom:none}
-.zd-grp-body .row .amt{font-weight:600;white-space:nowrap}
+.zd-grp-body .row .raw{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zd-grp-body .row .amt{font-weight:600;white-space:nowrap;flex:0 0 auto}
 .zd-grp-body .row .hit{color:#16a34a}
+.zd-del{flex:0 0 auto;border:1px solid #e3e8f1;background:#f4f6fa;color:#7b8797;border-radius:8px;padding:3px 9px;font-size:11px;cursor:pointer;font-weight:600}
+.zd-undo-row{display:flex;justify-content:flex-end;margin-top:4px}
+.zd-undo-btn{border:1px solid #f0d3d3;background:#fdf3f3;color:#cf1322;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600}
 .zd-entry{background:#fff;border:1px solid #e5e5e5;border-radius:14px;padding:12px 14px;margin:12px 0 0}
 .zd-entry-label-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .zd-entry-label{font-size:12px;color:#666}
@@ -641,7 +652,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
     </div>
 
     <div class="zd-block">
-      <div class="zd-title">按分组（手动选堆，点开看单笔明细）</div>
+      <div class="zd-title-row"><span>按分组（手动选堆，点开看单笔明细）</span><button class="zd-undo-btn" onclick="zdanUndoLast()">撤销上一条</button></div>
       <div id="zdanGrps"></div>
     </div>
 
@@ -1119,7 +1130,8 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
         4. <b style="color:var(--modalText,#fff)">三笔对照</b>：全量总单＝所有单合计（屏蔽前）；计入总单＝没被屏蔽、算进大盘口的部分；已屏蔽部分＝被关掉的类目合计，单列金额、不计入总额<br>
         5. <b style="color:var(--modalText,#fff)">盈亏</b>：总单按开奖独立算赔付和盈亏；盈亏＝本金−赔付（庄家口径），正数盈利、负数亏损，绿盈红亏<br>
         6. <b style="color:var(--modalText,#fff)">记忆</b>：屏蔽开关和伙伴名单长期保留，关掉页面再打开沿用上次选择，不复位<br>
-        7. <b style="color:var(--modalText,#fff)">录入写法</b>：和个人账同一套词库（连肖/组合/平特/平尾/特号写法见第二节，歧义弹窗规则见第三节）；总单不走飞单、自留、返水口径，只统计单量、本金、赔付、盈亏
+        7. <b style="color:var(--modalText,#fff)">录入写法</b>：和个人账同一套词库（连肖/组合/平特/平尾/特号写法见第二节，歧义弹窗规则见第三节）；总单不走飞单、自留、返水口径，只统计单量、本金、赔付、盈亏<br>
+        8. <b style="color:var(--modalText,#fff)">删除/撤销</b>：展开分组后每笔旁边有「删除」，二次确认后删掉这笔；标题右侧「撤销上一条」撤回最近一笔；删除只动总单，不影响个人账<br>
       </div>
 
       <div style="font-size:14px;font-weight:600;margin:16px 0 8px;color:var(--modalText,#fff)">十四、常见问题</div>
@@ -1348,7 +1360,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.52';
+var APP_VER = 'v61.53';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -18118,7 +18130,7 @@ function zdanRenderCatTable(agg, filter){
     var blocked = zdanCatBlocked(k, filter);
     rows.push('<tr'+(blocked?' class="off-row"':'')+'><td>'+tag+(blocked?' 已屏蔽·不计入':'')+'</td><td>'+b.qty+'</td><td>'+zdanFmt(b.bet)+'</td><td>'+zdanFmt(b.payout)+'</td><td>'+(blocked?'—':zdanPnlHtml(b.pnl))+'</td></tr>');
   });
-  tb.innerHTML = '<thead><tr><th>玩法</th><th>注数</th><th>本金</th><th>赔付</th><th>盈亏</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
+  tb.innerHTML = '<colgroup><col class="zd-col-play"><col class="zd-col-num"><col class="zd-col-money"><col class="zd-col-money"><col class="zd-col-pnl"></colgroup><thead><tr><th>玩法</th><th>注数</th><th>本金</th><th>赔付</th><th>盈亏</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
 }
 
 function zdanRenderGrps(orders, agg, draw){
@@ -18136,7 +18148,9 @@ function zdanRenderGrps(orders, agg, draw){
       var raw = o.raw || (o.lines||[]).map(function(l){return l.r;}).join('; ');
       if(raw.length>34) raw=raw.slice(0,32)+'…';
       var hit = w>0 ? ' <span class="hit">中 '+zdanFmt(w)+'</span>' : '';
-      return '<div class="row"><span>'+esc(raw)+hit+'</span><span class="amt">'+zdanFmt(o.amount)+'</span></div>';
+      var safeId = o.id ? String(o.id).replace(/'/g,"\\'") : '';
+      var del = o.id ? '<button class="zd-del" onclick="zdanDelOrder(\''+safeId+'\')">删除</button>' : '';
+      return '<div class="row"><span class="raw">'+esc(raw)+hit+'</span><span class="amt">'+zdanFmt(o.amount)+'</span>'+del+'</div>';
     }).join('');
     var safe = esc(p).replace(/'/g,"\\'");
     html += '<div class="zd-grp'+(open?' open':'')+'">'+
@@ -18149,6 +18163,27 @@ function zdanRenderGrps(orders, agg, draw){
 }
 
 function zdanToggleGrp(p){ zdanOpenGrp[p] = !zdanOpenGrp[p]; zdanRender(); }
+
+function zdanDelOrder(id){
+  if(!id){ myAlert('这笔订单没有编号，无法删除'); return; }
+  var list = zdanLoadOrders();
+  var o = list.filter(function(x){ return x && x.id === id; })[0];
+  if(!o){ myAlert('订单已不存在，请刷新后重试'); return; }
+  myConfirm('删除这笔总单订单？\n' + (o.raw||'') + ' 金额:' + (o.amount||''), function(){
+    zdanSaveOrders(list.filter(function(x){ return !(x && x.id === id); }));
+    zdanRender();
+  });
+}
+
+function zdanUndoLast(){
+  var list = zdanLoadOrders();
+  if(!list.length){ myAlert('没有可撤销的订单'); return; }
+  var target = list[list.length-1];
+  myConfirm('撤销上一条总单订单？\n' + (target.raw||target.customer||'未分组') + ' 金额:' + (target.amount||''), function(){
+    zdanSaveOrders(list.filter(function(x){ return !(x && x.id === target.id); }));
+    zdanRender();
+  });
+}
 
 function zdanRender(){
   var orders = zdanLoadOrders();
