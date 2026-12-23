@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.51</title>
+<title>录单 · v61.52</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -604,7 +604,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
       </div>
       <div class="zd-btns">
         <button class="zd-save" onclick="zdSaveOrder()">保存到总单</button>
-        <button class="zd-manual" onclick="zdSaveOrder()">手动录入</button>
+        <button class="zd-manual" onclick="zdanManualEntry()">手动录入</button>
         <button class="zd-clear" onclick="zdanClearInput()">清空输入</button>
       </div>
     </div>
@@ -1348,7 +1348,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.51';
+var APP_VER = 'v61.52';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -2745,7 +2745,7 @@ function loadHKOrders(){
 }
 function normalizeOrder(o){
   if(typeof o !== 'object' || !o) return o;
-  if(!o.customer) o.customer = '散客';
+  if(!o.customer && !o.zdan) o.customer = '散客';
   if(!Array.isArray(o.codes)) o.codes = [];
   o.codes = o.codes.map(c => typeof c === 'number' ? String(c).padStart(2,'0') : String(c).trim());
   return o;
@@ -10477,13 +10477,10 @@ function _drawFetchIdle(){
 }
 function autoFetchDraw(){
   var btn = document.getElementById('drawFetchBtn');
-  if(!btn) return;
   if(_drawFetchBusy) return;                 // 正在取就别叠请求，按钮也已经是禁用态
   _drawFetchBusy = true;
   var seq = ++_drawFetchSeq;
-  btn.textContent = '获取中...';
-  btn.disabled = true;
-  btn.style.opacity = '.65';
+  if(btn){ btn.textContent = '获取中...'; btn.disabled = true; btn.style.opacity = '.65'; }
   try { fetchHKDrawNow(); } catch(e){}
   var finished = false;
   function done(){
@@ -11387,6 +11384,24 @@ function manualSave(ov){
   var amount = qty * unit;
   var allCodes = [], codeAmts = {};
   codes.forEach(function(c){ allCodes.push(c); codeAmts[c] = (codeAmts[c]||0) + unit; });
+  if(zdanCtx.on){
+    var zOrder={
+      id:'zd-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
+      customer:zdanCtx.partner||'', partner:zdanCtx.partner||'',
+      raw:'[手动] '+_mtLabel(_mtType)+' '+val+' '+(mode==='per'?'各':'共')+price,
+      lines:[{r:val,a:amount,hk:false,codes:codes}],
+      price:amount, qty:allCodes.length, amount:amount, codes:allCodes, codeAmts:codeAmts,
+      sig:'', createdAt:new Date().toLocaleString('zh-CN',{hour12:false}), zdan:true
+    };
+    var zList=zdanLoadOrders(); zList.push(zOrder); zdanSaveOrders(zList);
+    zdanCtx.on=false; zdanCtx.partner='';
+    if(ov) ov.remove();
+    var zmsg='已手动保存（'+_mtLabel(_mtType)+'）<br>'+allCodes.slice(0,8).join(' ')+(allCodes.length>8?' …':'')+
+      '<br>合计<span style="font-size:16px;font-weight:700">'+amount.toFixed(2)+'元</span>';
+    var zsm=document.getElementById('saveMsg'); if(zsm) zsm.innerHTML=zmsg;
+    if(typeof zdanRender==='function') zdanRender();
+    return;
+  }
   var customer = (document.getElementById('customerName').value || '').trim() || '散客';
   orders.push({
     id: String(Date.now()) + '-' + Math.random().toString(36).slice(2,7),
@@ -18059,10 +18074,17 @@ function zdSaveOrder(){
 }
 
 function zdanRefreshDraw(){
+  if(typeof autoFetchDraw === 'function'){ try{ autoFetchDraw(); }catch(e){} }
   var d = zdanDraw();
   var el = document.getElementById('zdanDrawTxt');
   if(el) el.textContent = d ? ('本期开奖：特'+(d.specialNum!=null?String(d.specialNum).padStart(2,'0'):'—') + (d.period?' · 第'+d.period+'期':'')) : '未获取开奖数据';
   zdanRender();
+}
+
+function zdanManualEntry(){
+  zdanCtx.on = true;
+  zdanCtx.partner = zdanSelPartner || '';
+  if(typeof openManualEntry === 'function') openManualEntry();
 }
 
 function zdanSummaryCard(label, b, blocked){
@@ -18148,17 +18170,18 @@ function zdanRender(){
 document.addEventListener('click', function(e){
   var chip = e.target.closest && e.target.closest('#zdanChips .zd-chip');
   if(!chip) return;
+  if(chip.querySelector('.zd-arrow')) return;   // 带箭头的类目头只展开子项，不参与整类屏蔽切换
   var cat = chip.getAttribute('data-cat');
   var sub = chip.getAttribute('data-sub');
   var f = zdanLoadFilter();
   if(sub){
     f.sub = f.sub || {};
-    f.sub[sub] = !(f.sub[sub] === false);
+    f.sub[sub] = (f.sub[sub] === false) ? true : false;
     zdanSaveFilter(f);
     zdanRender();
   } else if(cat){
     f.cat = f.cat || {};
-    f.cat[cat] = !(f.cat[cat] === false);
+    f.cat[cat] = (f.cat[cat] === false) ? true : false;
     zdanSaveFilter(f);
     zdanRender();
   }

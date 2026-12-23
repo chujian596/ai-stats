@@ -75,5 +75,17 @@
   const fr = zdanLoadFilter();
   ok('记忆-开关持久化', fr.cat && fr.cat['特号'] === false, JSON.stringify(fr.cat || {}));
 
+  // 6. 交互：类目屏蔽翻转口径（false=屏蔽），连肖/组合 head 只展开子项不切整类
+  zdanSaveFilter({ cat: {}, sub: {} });
+  document.querySelector('#zdanChips .zd-chip[data-cat="特号"]').click();
+  const fi1 = zdanLoadFilter();
+  ok('交互-类目屏蔽存false', fi1.cat['特号'] === false, JSON.stringify(fi1.cat));
+  document.querySelector('#zdanChips .zd-chip[data-cat="特号"]').click();
+  const fi2 = zdanLoadFilter();
+  ok('交互-类目恢复非false', fi2.cat['特号'] !== false, JSON.stringify(fi2.cat));
+  document.querySelector('#zdanChips .zd-chip[data-cat="连肖"]').click();
+  const fi3 = zdanLoadFilter();
+  ok('交互-连肖head不切屏蔽', !(fi3.cat && fi3.cat['连肖'] === false), JSON.stringify(fi3.cat || {}));
+
   return R;
 })();
