@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.53</title>
+<title>录单 · v61.54</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -440,37 +440,44 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 .zd-chip.zd-on{background:#e9efff;border-color:#a9c2f5;color:#2457d6;font-weight:700}
 .zd-chip.zd-off{color:#7b8797;background:#f4f6fa;border-color:#e3e8f1}
 .zd-chip .zd-arrow{font-size:10px;margin-left:2px}
-.zd-sub{width:100%;padding:2px 0 2px 14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+.zd-sub{width:100%;padding:8px 10px;margin-top:8px;background:#f7f8fa;border-radius:10px;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
 .zd-chip.zd-subitem{flex:0 0 auto;border-radius:13px;font-size:12px;padding:5px 10px;white-space:nowrap}
 .zd-hint{font-size:11px;color:#9a9a9a;margin-top:8px;line-height:1.6}
+.zd-hint-toggle{cursor:pointer;user-select:none}
 .zd-card{background:#fff;border:1px solid #e5e5e5;border-radius:14px;padding:14px}
 .zd-card.zd-mt{margin-top:10px}
 .zd-label{font-size:12px;font-weight:600;color:#111;margin-bottom:8px}
+.card-label{font-size:12px;font-weight:600;color:#111;margin-bottom:8px}
+.zd-grid .num.muted{color:#666;font-weight:600}
+.zd-blocked-inline{margin-top:12px;padding-top:10px;border-top:1px dashed #e5e5e5}
+.zd-blocked-inline .bi-title{font-size:11px;color:#666;margin-bottom:6px}
 .zd-grid{display:flex;justify-content:space-between;text-align:center}
-.zd-grid .cell{flex:1}
-.zd-grid .num{font-size:18px;font-weight:700}
+.zd-grid .cell{flex:1;min-width:0}
+.zd-grid .num{font-size:16px;font-weight:700}
 .zd-grid .lab{font-size:11px;color:#666;margin-top:2px}
 .zd-num.win,.zd-pnl.win{color:#16a34a}
 .zd-num.lose,.zd-pnl.lose{color:#cf1322}
 .zd-pnl{font-weight:700}
 .zd-blocked{background:#f2f2f2;border:1px dashed #d8d8d8;border-radius:14px;padding:12px 14px;margin-top:10px}
 .zd-blocked .bt-title{font-size:11px;color:#666;margin-bottom:8px}
-.zd-table{width:100%;table-layout:fixed;border-collapse:collapse;background:#fff;border:1px solid #e5e5e5;border-radius:12px;overflow:hidden;font-size:13px}
-.zd-table th,.zd-table td{padding:9px 8px;text-align:right;border-bottom:1px solid #e5e5e5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zd-table{width:100%;table-layout:fixed;border-collapse:collapse;background:#fff;border:1px solid #e5e5e5;border-radius:12px;overflow:hidden;font-size:12px}
+.zd-table th,.zd-table td{padding:8px 6px;text-align:right;border-bottom:1px solid #e5e5e5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zd-table th:first-child,.zd-table td:first-child{text-align:left;white-space:normal;line-height:1.5}
+.zd-table td:not(:first-child),.zd-table th:not(:first-child){font-size:12px}
 .zd-table th{color:#666;font-weight:600;font-size:11px;background:#fafafa}
 .zd-table tr:last-child td{border-bottom:none}
 .zd-table tr.off-row td{color:#9a9a9a}
-.zd-col-play{width:34%}
-.zd-col-num{width:13%}
-.zd-col-money{width:18%}
-.zd-col-pnl{width:17%}
+.zd-col-play{width:28%}
+.zd-col-num{width:11%}
+.zd-col-money{width:19%}
+.zd-col-pnl{width:23%}
 .zd-tag{display:inline-block;background:#f2f2f2;border-radius:6px;padding:1px 7px;font-size:11px;color:#666}
 .zd-tag.sub-tag{background:#eee;color:#555;margin-left:4px}
 .zd-grp{background:#fff;border:1px solid #e5e5e5;border-radius:12px;margin-bottom:10px;overflow:hidden}
 .zd-grp-head{display:flex;align-items:center;justify-content:space-between;padding:13px 14px;cursor:pointer;gap:10px}
 .zd-grp-head>div{min-width:0;flex:1}
 .zd-grp-head .name{font-size:14px;font-weight:600}
+.zd-grp-head .grp-pnl{font-size:13px;font-weight:700;margin-left:6px}
 .zd-grp-head .meta{font-size:12px;color:#666;line-height:1.5;overflow:hidden;text-overflow:ellipsis}
 .zd-grp-head .arrow{color:#9a9a9a;font-size:13px;flex:0 0 auto}
 .zd-grp-body{display:none;border-top:1px solid #e5e5e5;padding:6px 14px}
@@ -495,6 +502,13 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 .zd-btns .zd-save{flex:1;padding:11px;border:none;border-radius:10px;background:#2457d6;color:#fff;font-size:14px;font-weight:700;box-shadow:0 5px 14px rgba(36,87,214,.24)}
 .zd-manual{flex:1;padding:11px;border:1px solid #cfd9ea;background:#fff;color:#2457d6;border-radius:10px;font-size:14px;cursor:pointer;font-weight:700}
 .zd-clear{flex:1;padding:11px;border:1px solid #e3e8f1;background:#f4f6fa;color:#7b8797;border-radius:10px;font-size:14px;cursor:pointer;font-weight:700}
+.zd-btns-sub{margin-top:7px}
+.zd-balls{display:flex;flex-wrap:nowrap;gap:6px;align-items:flex-start;justify-content:center;margin-top:10px;padding:4px 0;overflow-x:auto}
+.zd-ball-wrap{flex:0 0 auto;display:flex;flex-direction:column;align-items:center}
+.zd-ball{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#fff;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.18),inset 0 -2px 4px rgba(0,0,0,.10)}
+.zd-ball-zod{margin-top:2px;font-size:10px;line-height:1.1;color:#666;font-weight:600}
+.zd-ball-plus{flex:0 0 auto;align-self:center;font-size:16px;font-weight:700;color:#333;margin:0 1px}
+@media(max-width:340px){.zd-table td:not(:first-child),.zd-table th:not(:first-child){font-size:11px}.zd-table td{padding:8px 4px}}
 
 </style>
 </head>
@@ -613,8 +627,11 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
         <span id="zdanDrawTxt">未获取开奖数据</span>
         <button class="zd-draw-btn" onclick="zdanRefreshDraw()">自动获取开奖</button>
       </div>
+      <div id="zdanBalls" class="zd-balls" style="display:none"></div>
       <div class="zd-btns">
         <button class="zd-save" onclick="zdSaveOrder()">保存到总单</button>
+      </div>
+      <div class="zd-btns zd-btns-sub">
         <button class="zd-manual" onclick="zdanManualEntry()">手动录入</button>
         <button class="zd-clear" onclick="zdanClearInput()">清空输入</button>
       </div>
@@ -656,7 +673,8 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
       <div id="zdanGrps"></div>
     </div>
 
-    <div class="zd-hint">说明：连肖按肖个数分二连/三连/四连/五连；组合分二中二/三中二/三中三（现有无四中四）。分组名由录单员自己选，可改组、可改回未分组；分组只在总单内分堆看小计与单笔，不回灌个人单。</div>
+    <div class="zd-hint zd-hint-toggle" onclick="zdanToggleHint()"><span id="zdanHintArrow">▾</span> 口径说明（点击展开）</div>
+    <div id="zdanHintBody" class="zd-hint" style="display:none">说明：连肖按肖个数分二连/三连/四连/五连；组合分二中二/三中二/三中三（现有无四中四）。分组名由录单员自己选，可改组、可改回未分组；分组只在总单内分堆看小计与单笔，不回灌个人单。</div>
   </section>
 
   <div class="tabs pro-tabs">
@@ -1360,7 +1378,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.53';
+var APP_VER = 'v61.54';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -10482,10 +10500,13 @@ var _drawFetchSeq = 0;
 var _drawFetchWatch = null;
 function _drawFetchIdle(){
   var btn = document.getElementById('drawFetchBtn');
-  if(!btn) return;
-  btn.disabled = false;
-  btn.style.opacity = '1';
-  btn.textContent = '自动获取开奖';
+  if(btn){
+    btn.disabled = false;
+    btn.style.opacity = '1';
+    btn.textContent = '自动获取开奖';
+  }
+  var zbtn = document.querySelector('.zd-draw-btn');
+  if(zbtn){ zbtn.disabled = false; zbtn.style.opacity = '1'; zbtn.textContent = '自动获取开奖'; }
 }
 function autoFetchDraw(){
   var btn = document.getElementById('drawFetchBtn');
@@ -10551,6 +10572,7 @@ function autoFetchDraw(){
       try{ saveLastDraw(); }catch(e){}   // 同期重复获取也要落盘，否则刷新页面开奖记录就没了
       updateDrawInfoBar();
       if(typeof renderOrdersList==='function') renderOrdersList();
+      try{ _refreshZdanDraw(); }catch(e){}
       done();
       return;
     }
@@ -10558,6 +10580,7 @@ function autoFetchDraw(){
     document.getElementById('input').value = drawStr;
     localStorage.setItem(sk('lastDrawPeriod'), String(incoming));
     try { autoPayout(); } finally { done(); }
+    try{ _refreshZdanDraw(); }catch(e){}
   }
 
   // 依次尝试：同源快照 → 主站远程 → 备用站远程（离线 APK 靠后两个拿开奖）
@@ -10603,6 +10626,7 @@ function autoFetchDraw(){
           try { renderHKDraw(); } catch(e){}
           renderLiveBalls(snap.numbers.map(Number), true);
           updateDrawInfoBar();
+          try{ _refreshZdanDraw(); }catch(e){}
           var _hkLine = '开' + snap.draw + ' ' + snap.numbers.map(function(n){ return String(n).padStart(2,'0'); }).join('.');
           var _hkSettled = parseInt(localStorage.getItem(sk('lastDrawPeriod')) || '0');
           var _hkDrawNo = parseInt(snap.draw) || 0;
@@ -18011,7 +18035,7 @@ setInterval(function(){
 /* ===== F-329 总单交互与渲染 ===== */
 var zdanSelPartner = '';
 var zdanOpenGrp = {};
-function zdanFmt(n){ return Number(n||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function zdanFmt(n){ return (Number(n||0)).toFixed(2); }
 function zdanPnlHtml(pnl){
   var v = Number(pnl||0);
   var cls = v >= 0 ? 'win' : 'lose';
@@ -18085,12 +18109,38 @@ function zdSaveOrder(){
   doSave(text);
 }
 
-function zdanRefreshDraw(){
-  if(typeof autoFetchDraw === 'function'){ try{ autoFetchDraw(); }catch(e){} }
+function renderZdanBalls(d){
+  var box = document.getElementById('zdanBalls'); if(!box) return;
+  if(!d || !d.regularNums || !d.regularNums.length){ box.style.display='none'; box.innerHTML=''; return; }
+  var nums = (d.regularNums||[]).map(Number);
+  if(d.specialNum!=null && !isNaN(Number(d.specialNum))) nums.push(Number(d.specialNum));
+  var html='';
+  for(var i=0;i<nums.length;i++){
+    var n=nums[i];
+    var isSp = d.specialNum!=null && i===nums.length-1;
+    if(isSp) html+='<span class="zd-ball-plus">+</span>';
+    var c=(typeof ballColor==='function')?ballColor(n):'#666';
+    var z=(typeof NUM2ZODIAC!=='undefined'&&NUM2ZODIAC[n])?NUM2ZODIAC[n]:'';
+    html+='<span class="zd-ball-wrap"><span class="zd-ball" style="background:'+c+'">'+String(n).padStart(2,'0')+'</span><span class="zd-ball-zod">'+esc(z)+'</span></span>';
+  }
+  box.innerHTML=html; box.style.display='flex';
+}
+
+function _refreshZdanDraw(){
   var d = zdanDraw();
   var el = document.getElementById('zdanDrawTxt');
   if(el) el.textContent = d ? ('本期开奖：特'+(d.specialNum!=null?String(d.specialNum).padStart(2,'0'):'—') + (d.period?' · 第'+d.period+'期':'')) : '未获取开奖数据';
-  zdanRender();
+  renderZdanBalls(d);
+  var zbtn = document.querySelector('.zd-draw-btn');
+  if(zbtn){ zbtn.disabled = false; zbtn.style.opacity='1'; zbtn.textContent='自动获取开奖'; }
+  if(typeof zdanRender === 'function') zdanRender();
+}
+
+function zdanRefreshDraw(){
+  var zbtn = document.querySelector('.zd-draw-btn');
+  if(zbtn){ zbtn.textContent='获取中...'; zbtn.disabled=true; zbtn.style.opacity='.65'; }
+  if(typeof autoFetchDraw === 'function'){ try{ autoFetchDraw(); }catch(e){} }
+  _refreshZdanDraw();   // 同步兜底：已有缓存立即显示；异步回来由 autoFetchDraw 内钩子再刷一次
 }
 
 function zdanManualEntry(){
@@ -18099,18 +18149,29 @@ function zdanManualEntry(){
   if(typeof openManualEntry === 'function') openManualEntry();
 }
 
-function zdanSummaryCard(label, b, blocked){
-  var headCls = blocked ? 'zd-blocked' : 'zd-card';
-  var titleCls = blocked ? 'bt-title' : 'card-label';
-  var gridCls = blocked ? 'blocked-grid' : 'zd-grid';
-  return '<div class="'+headCls+(blocked?'':' zd-mt')+'">'+
-    '<div class="'+titleCls+'">'+label+'</div>'+
-    '<div class="'+gridCls+'">'+
-    '<div class="cell"><div class="num">'+b.qty+'</div><div class="lab">注数</div></div>'+
-    '<div class="cell"><div class="num">'+zdanFmt(b.bet)+'</div><div class="lab">本金</div></div>'+
-    '<div class="cell"><div class="num">'+zdanFmt(b.payout)+'</div><div class="lab">赔付</div></div>'+
+function _zdanCellGrid(b, muted){
+  return '<div class="zd-grid">'+
+    '<div class="cell"><div class="num'+(muted?' muted':'')+'">'+b.qty+'</div><div class="lab">注数</div></div>'+
+    '<div class="cell"><div class="num'+(muted?' muted':'')+'">'+zdanFmt(b.bet)+'</div><div class="lab">本金</div></div>'+
+    '<div class="cell"><div class="num'+(muted?' muted':'')+'">'+zdanFmt(b.payout)+'</div><div class="lab">赔付</div></div>'+
     '<div class="cell"><div class="zd-pnl '+(b.pnl>=0?'win':'lose')+'">'+(b.pnl>=0?'+':'−')+zdanFmt(Math.abs(b.pnl))+'</div><div class="lab">盈亏</div></div>'+
+    '</div>';
+}
+
+function zdanSummaryBlock(agg){
+  var full=agg.full, inc=agg.included, blk=agg.blocked;
+  var html='<div class="zd-card"><div class="card-label">全量总单（所有单合计）</div>'+_zdanCellGrid(full,false)+'</div>';
+  html+='<div class="zd-card zd-mt"><div class="card-label">计入总单（未屏蔽部分）</div>'+_zdanCellGrid(inc,false);
+  html+='<div class="zd-blocked-inline">'+
+    '<div class="bi-title">已屏蔽（不计入总额）· '+blk.qty+' 注</div>'+
+    '<div class="zd-grid">'+
+      '<div class="cell"><div class="num muted">'+zdanFmt(blk.bet)+'</div><div class="lab">本金</div></div>'+
+      '<div class="cell"><div class="num muted">'+zdanFmt(blk.payout)+'</div><div class="lab">赔付</div></div>'+
+      '<div class="cell"><div class="zd-pnl '+(blk.pnl>=0?'win':'lose')+'">'+(blk.pnl>=0?'+':'−')+zdanFmt(Math.abs(blk.pnl))+'</div><div class="lab">盈亏</div></div>'+
+      '<div class="cell"></div>'+
     '</div></div>';
+  html+='</div>';
+  return html;
 }
 
 function zdanCatBlocked(k, f){
@@ -18155,7 +18216,7 @@ function zdanRenderGrps(orders, agg, draw){
     var safe = esc(p).replace(/'/g,"\\'");
     html += '<div class="zd-grp'+(open?' open':'')+'">'+
       '<div class="zd-grp-head" onclick="zdanToggleGrp(\''+safe+'\')">'+
-      '<div><div class="name">'+esc(p)+'</div><div class="meta">'+b.qty+' 注 · 本金 '+zdanFmt(b.bet)+' · 赔付 '+zdanFmt(b.payout)+' · 盈亏 '+zdanPnlHtml(b.pnl)+'</div></div>'+
+      '<div><div class="name">'+esc(p)+' <span class="grp-pnl">'+zdanPnlHtml(b.pnl)+'</span></div><div class="meta">'+b.qty+' 注 · 本金 '+zdanFmt(b.bet)+'</div></div>'+
       '<div class="arrow">'+(open?'▼':'▶')+'</div></div>'+
       '<div class="zd-grp-body">'+rows+'</div></div>';
   });
@@ -18185,6 +18246,14 @@ function zdanUndoLast(){
   });
 }
 
+function zdanToggleHint(){
+  var b=document.getElementById('zdanHintBody'), a=document.getElementById('zdanHintArrow');
+  if(!b) return;
+  var open=b.style.display!=='none';
+  b.style.display=open?'none':'block';
+  if(a) a.textContent=open?'▾':'▴';
+}
+
 function zdanRender(){
   var orders = zdanLoadOrders();
   var filter = zdanLoadFilter();
@@ -18192,9 +18261,7 @@ function zdanRender(){
   var agg = zdanAggregate(orders, filter, draw);
   var sm = document.getElementById('zdanSummary');
   if(sm){
-    sm.innerHTML = zdanSummaryCard('全量总单（所有单合计）', agg.full, false)
-      + zdanSummaryCard('计入总单（未屏蔽部分）', agg.included, false)
-      + zdanSummaryCard('已屏蔽部分（被屏蔽类目合计，不计入总额）', agg.blocked, true);
+    sm.innerHTML = zdanSummaryBlock(agg);
   }
   zdanRenderCatTable(agg, filter);
   zdanRenderGrps(orders, agg, draw);

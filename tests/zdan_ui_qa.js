@@ -96,5 +96,20 @@
   zdanUndoLast();
   ok('撤销-撤销上一条后清空', zdanLoadOrders().length === 0, '剩=' + zdanLoadOrders().length);
 
+  // 8. 开奖号码球 / 汇总卡结构 / 金额格式 / 说明折叠
+  lastDraw = draw;
+  _refreshZdanDraw();
+  const balls = [...document.querySelectorAll('#zdanBalls .zd-ball')];
+  ok('开奖-号码球7个', balls.length === 7, 'balls=' + balls.length);
+  ok('开奖-特码加号', !!document.querySelector('#zdanBalls .zd-ball-plus'), 'plus');
+  ok('开奖-号码球可见', document.getElementById('zdanBalls').style.display === 'flex', 'display=' + document.getElementById('zdanBalls').style.display);
+  const labels = [...document.querySelectorAll('#zdanSummary .card-label')].map(x => x.textContent.trim());
+  ok('汇总-两张卡标题', labels.some(t => t.includes('全量总单')) && labels.some(t => t.includes('计入总单')), labels.join('|'));
+  ok('汇总-已屏蔽内嵌区', !!document.querySelector('#zdanSummary .zd-blocked-inline'), 'inline');
+  ok('金额-无千分位逗号', zdanFmt(1100.5) === '1100.50', zdanFmt(1100.5));
+  ok('说明-默认收起', document.getElementById('zdanHintBody').style.display === 'none', 'display=' + document.getElementById('zdanHintBody').style.display);
+  zdanToggleHint();
+  ok('说明-展开后可见', document.getElementById('zdanHintBody').style.display === 'block', 'display=' + document.getElementById('zdanHintBody').style.display);
+
   return R;
 })();
