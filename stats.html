@@ -370,7 +370,7 @@
       </div>
     </div>
     <div class="top-actions">
-      <span class="version">v59.16</span>
+      <span class="version">v59.17</span>
       <button class="icon-btn" onclick="loadBase()" aria-label="刷新">↻</button>
       <button class="icon-btn" onclick="openHelp()" aria-label="说明">?</button>
     </div>
@@ -446,11 +446,13 @@
 var ZOD = ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
 var state = {
   current:null, latest:null, periods:[], official:{}, draws:null,
-  ratio:null, core:null, forum:null, intensityLoading:false, intensitySeq:0,
+  ratio:null, core:null, forum:null, intensityLoading:false, intensityPending:false, intensitySeq:0,
   ledgers:{}, ledgerPending:{}, closure:null, closureView:null, closureSel:null, activeTab:'now', dim:'nine',
   stationQuery:'', stationLimit:30, openSite:'', expanded:{},
   rankPos:null, rankTier:'100', rvWindow:'all',
-  forumVal:null, forumWeight:null, forumFreeze:null, forumSel:null, forumSeq:0
+  forumVal:null, forumWeight:null, forumFreeze:null, forumSel:null, forumSeq:0,
+  loaded:{rank:false, draws:false, dir:false, forum:false},
+  inflight:{}
 };
 
 // ===== 站池筛选档位：基线=core 站，全量=全部在册站；计数随目录动态计算；作用于站点列表收窄 =====
@@ -632,7 +634,7 @@ function rankValidationBlock(rv){
 function rankPosSection(){
   var rp=state.rankPos;
   if(!rp||!rp.boards||!Object.keys(rp.boards).length){
-    return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">03</span><h3>历史开出位置频次</h3></div></div><div class="card-note">位置频次统计未加载。</div></section>';
+    return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">03</span><h3>历史开出位置频次</h3></div></div><div class="loading">正在读取位置频次统计…</div></section>';
   }
   var keys=Object.keys(rp.boards);
   var tk=state.rankTier||'100';
@@ -677,33 +679,50 @@ function loadBase(){
   state.ledgers={}; state.ledgerPending={};
   state.ratio=null; state.core=null; state.forum=null; state.intensityLoading=true;
   var nowP=$('panel-now'); if(nowP) nowP.innerHTML='<div class="loading">正在读取本期资料…</div>';
+  // 首屏只拉本期页必需的小件；其余数据（逐站目录/开奖记录/论坛共识/名次频次）按需 ensure，切到对应 tab 再取
   return Promise.all([
     safe(fetchJson('data/current-recommend.json',9000)),
     safe(fetchJson('data/latest-period.json',6000)),
     safe(fetchJson('data/periods.json',6000)),
     safe(fetchJson('official-history.json',8000)),
-    safe(fetchJson('data/draws-recent.json',8000)),
-    safe(fetchJson('data/closure-report.json',8000)),
-    safe(fetchJson('data/rank-position-stats.json',9000)),
-    safe(fetchJson('data/crowd-validation.json',9000)),
-    safe(fetchJson('data/weight-validation.json',9000)),
-    loadDir()
+    safe(fetchJson('data/closure-report.json',8000))
   ]).then(function(r){
     state.current=r[0]; state.latest=r[1]||{}; state.periods=(r[2]&&r[2].periods)||[];
-    state.official=r[3]||{}; state.draws=r[4]; state.closure=r[5]||null;
-    state.rankPos=r[6];
-    state.forumVal=r[7]; state.forumWeight=r[8];
+    state.official=r[3]||{}; state.closure=r[4]||null;
     var intensityPer=(state.current&&state.current.period)||(state.latest&&state.latest.period)||'';
     if(intensityPer) loadIntensity(intensityPer);
     renderNow();
-    if(state.activeTab==='stations') renderStations();
-    if(state.activeTab==='history') loadHistory();
-    if(state.activeTab==='draws') renderDraws();
-    if(state.activeTab==='forum') renderForum();
+    ensureRankPos();
     renderTierBar();
   }).catch(function(e){
     if(nowP) nowP.innerHTML='<div class="error">本期资料读取失败：'+esc(e.message||e)+'</div>';
   });
+}
+
+// ===== 按需加载：各数据源只在用到时拉取，in-flight Promise 缓存防重复并发 =====
+function ensureData(key, fetcher, apply){
+  if(state.loaded[key]) return Promise.resolve();
+  if(state.inflight[key]) return state.inflight[key];
+  state.inflight[key]=fetcher().then(function(){ state.loaded[key]=true; delete state.inflight[key]; apply(); }).catch(function(){ delete state.inflight[key]; });
+  return state.inflight[key];
+}
+function ensureRankPos(){
+  return ensureData('rank', function(){ return safe(fetchJson('data/rank-position-stats.json',9000)).then(function(d){ state.rankPos=d; }); },
+    function(){ if(state.activeTab==='now') renderNow(); });
+}
+function ensureDraws(){
+  return ensureData('draws', function(){ return safe(fetchJson('data/draws-recent.json',8000)).then(function(d){ state.draws=d; }); },
+    function(){ if(state.activeTab==='draws') renderDraws(); });
+}
+function ensureDir(){
+  return ensureData('dir', function(){ return loadDir(); },
+    function(){ if(state.activeTab==='stations'){ renderStations(); renderTierBar(); } });
+}
+function ensureForum(){
+  return ensureData('forum', function(){
+    return Promise.all([safe(fetchJson('data/crowd-validation.json',9000)), safe(fetchJson('data/weight-validation.json',9000))])
+      .then(function(r){ state.forumVal=r[0]; state.forumWeight=r[1]; });
+  }, function(){ if(state.activeTab==='forum') renderForum(); });
 }
 
 var TIER_DEFS=[
@@ -729,15 +748,23 @@ function coreLineFor(z){
 }
 function loadIntensity(per){
   var seq=++state.intensitySeq;
-  state.intensityLoading=true;
-  Promise.all([
-    safe(fetchJson('data/ratio-'+per+'.json',9000)),
-    safe(fetchJson('data/core-'+per+'.json',9000)),
-    safe(fetchJson('data/forum-'+per+'.json',9000))
-  ]).then(function(r){
+  state.intensityLoading=true; state.intensityPending=false;
+  // 先探测 ratio-{per}：封存段才生成；待开期缺失就不发 core/forum 两个无效请求
+  safe(fetchJson('data/ratio-'+per+'.json',9000)).then(function(rt){
     if(seq!==state.intensitySeq) return;
-    state.ratio=r[0]; state.core=r[1]; state.forum=r[2]; state.intensityLoading=false;
-    if(state.activeTab==='now') renderNow();
+    if(!rt || !rt.rows || !rt.rows.length){
+      state.ratio=null; state.core=null; state.forum=null;
+      state.intensityLoading=false; state.intensityPending=true;
+      if(state.activeTab==='now') renderNow();
+      return;
+    }
+    state.ratio=rt;
+    Promise.all([safe(fetchJson('data/core-'+per+'.json',9000)), safe(fetchJson('data/forum-'+per+'.json',9000))])
+      .then(function(r){
+        if(seq!==state.intensitySeq) return;
+        state.core=r[0]; state.forum=r[1]; state.intensityLoading=false;
+        if(state.activeTab==='now') renderNow();
+      });
   });
 }
 function retryIntensity(){
@@ -747,8 +774,15 @@ function retryIntensity(){
 function intensitySection(per){
   var rt=state.ratio, f=state.forum, c=state.core;
   var h='<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">01</span><h3>本期数据 · 推杀强度</h3></div><span class="card-note">论坛推杀 × 站方核心杀</span></div>';
-  if(state.intensityLoading||!rt){
+  if(state.intensityLoading){
     h+='<div class="loading">正在读取第 '+esc(per)+' 期推杀强度…</div>';
+    h+='<div class="method"><b>这一节是什么：</b>旧版“本期数据”里的相对强度，把论坛推票和杀票归一后分四档；不是开奖概率。</div>';
+    h+='</section>'; return h;
+  }
+  if(!rt){
+    h += state.intensityPending
+      ? '<div class="pending-tag" style="display:inline-block;margin:4px 0">本期待封存，推杀强度数据封存后更新。</div>'
+      : '<div class="error">这一期还没有推杀强度数据（ratio-'+esc(per)+'.json）。</div><button class="retry" onclick="retryIntensity()">重新读取</button>';
     h+='<div class="method"><b>这一节是什么：</b>旧版“本期数据”里的相对强度，把论坛推票和杀票归一后分四档；不是开奖概率。</div>';
     h+='</section>'; return h;
   }
@@ -1254,7 +1288,12 @@ function setDim(k){ state.dim=k; renderHistory(); }
 
 function renderDraws(){
   var p=$('panel-draws'), d=state.draws;
-  if(!d || !d.periods || !d.periods.length){ p.innerHTML='<div class="card"><div class="error">还没有开奖记录。</div></div>'; return; }
+  if(!d || !d.periods || !d.periods.length){
+    p.innerHTML = state.loaded.draws
+      ? '<div class="card"><div class="error">还没有开奖记录。</div></div>'
+      : '<div class="card"><div class="loading">正在读取开奖记录…</div></div>';
+    return;
+  }
   var list=d.periods.slice().sort(function(a,b){ return b.issue-a.issue; }).slice(0,30);
   var h='<div class="card"><div class="card-head"><div class="card-title"><span class="sec-no">01</span><h3>最近开奖</h3></div><span class="card-note">最近 '+list.length+' 期</span></div>';
   list.forEach(function(x){
@@ -1466,10 +1505,10 @@ function switchTab(t){
   ['now','stations','history','draws','forum'].forEach(function(k){
     var el=$('panel-'+k); if(el) el.classList.toggle('active', k===t);
   });
-  if(t==='stations') renderStations();
+  if(t==='stations'){ ensureDir(); renderStations(); }
   if(t==='history') loadHistory();
-  if(t==='draws') renderDraws();
-  if(t==='forum') renderForum();
+  if(t==='draws'){ ensureDraws(); renderDraws(); }
+  if(t==='forum'){ ensureForum(); renderForum(); }
   renderTierBar();
 }
 document.getElementById('tabs').addEventListener('click',function(e){
