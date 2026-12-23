@@ -13,6 +13,12 @@ DATA = os.path.join(ROOT, 'data')
 ZODIACS = list('鼠牛虎兔龙蛇马羊猴鸡狗猪')
 START = 325
 ARMS = ('equal', 'full_cap', 'dim_cap')
+ARM_LABELS = {'equal': '等权', 'full_cap': '全指纹封顶', 'dim_cap': '九肖/杀三/尾数封顶'}
+ARM_DESCS = {
+    'equal': '基准 · 全站 8 维等权，不封顶',
+    'full_cap': '同 8 维全指纹只算一票（结构口径）',
+    'dim_cap': '九肖/杀三/尾数同值封顶，其余等权；压力测试，失败就撤',
+}
 
 
 def load(name):
@@ -223,6 +229,8 @@ def aggregate():
         ranks = [x.get('rank') for x in rows if x.get('rank')]
         pbs = [x.get('pointBiserial') for x in rows if x.get('pointBiserial') is not None]
         stats[arm] = {
+            'label': ARM_LABELS[arm],
+            'desc': ARM_DESCS[arm],
             'n': len(rows),
             'top3': {'hits': t3, 'rate': round(t3 / len(rows), 4) if rows else None},
             'top1': {'hits': t1, 'rate': round(t1 / len(rows), 4) if rows else None},

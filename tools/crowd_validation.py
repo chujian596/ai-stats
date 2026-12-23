@@ -239,6 +239,19 @@ def aggregate():
                 scores.append(d)
     scores.sort(key=lambda x: x['period'])
     freeze_ps = sorted(freeze_periods())
+    per_period = [{
+        'period': x['period'],
+        'actual': x.get('actual'),
+        'specialNum': x.get('specialNum'),
+        'rank': x.get('rank'),
+        'top3': x.get('top3'),
+        'bottom3': x.get('bottom3'),
+        'top3Hit': bool(x.get('top3Hit')),
+        'top1Hit': bool(x.get('top1Hit')),
+        'bottom3Avoid': bool(x.get('bottom3Avoid')),
+        'pointBiserial': x.get('pointBiserial'),
+        'crowdScore': x.get('crowdScore'),
+    } for x in scores]
     n = len(scores)
     top3 = sum(1 for x in scores if x.get('top3Hit'))
     top1 = sum(1 for x in scores if x.get('top1Hit'))
@@ -274,6 +287,7 @@ def aggregate():
         },
         'meanRank': round(sum(ranks) / len(ranks), 3) if ranks else None,
         'meanPointBiserial': round(sum(pbs) / len(pbs), 4) if pbs else None,
+        'perPeriod': per_period,
         'milestones': [
             {'period': 330, 'label': '6期验证样本 · 完整性检查'},
             {'period': 335, 'label': '11期验证样本 · 首次样本外观察'},
