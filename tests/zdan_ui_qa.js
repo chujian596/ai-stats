@@ -1,0 +1,79 @@
+/* F-329 总单（合伙大盘口）浏览器层 QA：隔离、分堆、三笔勾稽、两级屏蔽、开关记忆。
+   用法：页面内 fetch 本文件后 eval，返回 {pass,fail,cases:[]}。 */
+(async () => {
+  const R = { pass: 0, fail: 0, cases: [] };
+  const ok = (name, cond, detail) => {
+    R.cases.push({ name, pass: !!cond, detail: detail || '' });
+    cond ? R.pass++ : R.fail++;
+  };
+
+  window.prompt = () => null;
+  window.confirm = () => true;
+  window.myAlert = () => {};
+  window.myConfirm = (m, fn) => { if (fn) fn(); };
+
+  // 关闭保存前预览，避免弹窗阻塞；清个人账与总单
+  try { localStorage.setItem(PREVIEW_KEY, '0'); } catch (e) {}
+  orders = []; hkOrders = [];
+  zdanSaveOrders([]);
+  zdanSavePartners([]);
+
+  const draw = { regularNums: [1, 2, 3, 4, 5, 6], specialNum: 7, period: 'QA' };
+
+  // 1. 隔离：总单保存不写个人账
+  zdanCtx.on = true; zdanCtx.partner = '阿明';
+  doSave('16 各10');
+  const zd1 = zdanLoadOrders();
+  ok('隔离-个人账零污染', orders.length === 0 && hkOrders.length === 0 && zd1.length === 1,
+    '个人单=' + orders.length + ' 港单=' + hkOrders.length + ' 总单=' + zd1.length);
+  ok('隔离-首单本金10', Math.abs((zd1[0] ? zd1[0].amount : 0) - 10) < 1e-9,
+    'amount=' + (zd1[0] && zd1[0].amount));
+  ok('隔离-归属伙伴', zd1[0] && zd1[0].customer === '阿明' && zd1[0].zdan === true,
+    'customer=' + (zd1[0] && zd1[0].customer));
+
+  // 2. 成员分堆
+  zdanCtx.on = true; zdanCtx.partner = '阿强';
+  doSave('09 各20');
+  const zd2 = zdanLoadOrders();
+  const agg = zdanAggregate(zd2, {}, draw);
+  const by = agg.byPartner;
+  ok('分堆-两堆各一注', !!by['阿明'] && by['阿明'].qty === 1 && !!by['阿强'] && by['阿强'].qty === 1,
+    Object.keys(by).map(k => k + ':' + by[k].qty).join(','));
+  ok('分堆-本金合计30', Math.abs(agg.full.bet - 30) < 1e-9, 'bet=' + agg.full.bet);
+
+  // 3. 三笔勾稽：未屏蔽时 blocked 全 0，full = included
+  const bal = (a, b) => Math.abs(a - b) < 1e-9;
+  ok('勾稽-全量=计入(未屏蔽)', bal(agg.full.bet, agg.included.bet) && bal(agg.full.payout, agg.included.payout) && bal(agg.full.qty, agg.included.qty),
+    'full.bet=' + agg.full.bet + ' inc.bet=' + agg.included.bet);
+
+  // 4. 两级屏蔽：屏蔽特号 → 特号 30 进 blocked，included 为 0
+  const f = { cat: { '特号': false }, sub: {} };
+  const agg2 = zdanAggregate(zd2, f, draw);
+  ok('屏蔽-计入本金0', bal(agg2.included.bet, 0), 'inc.bet=' + agg2.included.bet);
+  ok('屏蔽-屏蔽本金30', bal(agg2.blocked.bet, 30), 'blk.bet=' + agg2.blocked.bet);
+  ok('勾稽-全量=计入+屏蔽',
+    bal(agg2.full.bet, agg2.included.bet + agg2.blocked.bet) &&
+    bal(agg2.full.payout, agg2.included.payout + agg2.blocked.payout) &&
+    bal(agg2.full.qty, agg2.included.qty + agg2.blocked.qty),
+    'bet ' + agg2.full.bet + '=' + agg2.included.bet + '+' + agg2.blocked.bet);
+
+  // 4b. 聚合层构造连肖/组合订单，验二级子项分类与屏蔽（不经过解析，避开写法歧义）
+  const synth = [
+    { customer: '阿明', amount: 20, codes: ['连肖虎猴龙'], codeAmts: { '连肖虎猴龙': 20 } },
+    { customer: '阿强', amount: 30, codes: ['三中三:1,2,3'], codeAmts: { '三中三:1,2,3': 30 } }
+  ];
+  const agg3 = zdanAggregate(synth, {}, draw);
+  ok('分类-连肖三连', !!agg3.byCat['连肖/三连'], Object.keys(agg3.byCat).join(','));
+  ok('分类-组合三中三', !!agg3.byCat['组合/三中三'], Object.keys(agg3.byCat).join(','));
+  const f3 = { cat: {}, sub: { '三连': false, '三中三': false } };
+  const agg3b = zdanAggregate(synth, f3, draw);
+  ok('屏蔽-二级子项进屏蔽', bal(agg3b.blocked.bet, 50) && bal(agg3b.included.bet, 0),
+    'blk.bet=' + agg3b.blocked.bet + ' inc.bet=' + agg3b.included.bet);
+
+  // 5. 开关记忆：写回后重载一致
+  zdanSaveFilter(f);
+  const fr = zdanLoadFilter();
+  ok('记忆-开关持久化', fr.cat && fr.cat['特号'] === false, JSON.stringify(fr.cat || {}));
+
+  return R;
+})();

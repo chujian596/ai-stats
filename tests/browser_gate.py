@@ -111,6 +111,27 @@ def main():
             fresh()
             page.evaluate(
                 """() => {
+                window.__zdanQA=null;
+                fetch('/tests/zdan_ui_qa.js?t='+Date.now()).then(r=>r.text()).then(t=>{
+                    try{ eval(t).then(R=>{window.__zdanQA=R;}); }catch(e){window.__zdanQA={err:String(e)}}
+                });
+                return true;
+            }"""
+            )
+            page.wait_for_function("window.__zdanQA !== null", timeout=120000)
+            zd = page.evaluate(
+                """() => window.__zdanQA ? {
+                pass:window.__zdanQA.pass,fail:window.__zdanQA.fail,
+                cases:window.__zdanQA.cases,err:window.__zdanQA.err||''
+            } : null"""
+            )
+            checks["zdan_ui"] = zd
+            if not zd or zd.get("err") or zd["fail"] != 0:
+                errors.append("zdan_ui: %s" % json.dumps(zd, ensure_ascii=False))
+
+            fresh()
+            page.evaluate(
+                """() => {
                 window.__orderAmtQA=null;
                 fetch('/tests/order_amount_qa.js?t='+Date.now()).then(r=>r.text()).then(t=>{
                     try{eval(t)}catch(e){window.__orderAmtQA={err:String(e)}}
