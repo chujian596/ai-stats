@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.55</title>
+<title>录单 · v61.56</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -442,6 +442,18 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 .zd-chip .zd-arrow{font-size:10px;margin-left:2px}
 .zd-sub{width:100%;padding:8px 10px;margin-top:8px;background:#f7f8fa;border-radius:10px;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
 .zd-chip.zd-subitem{flex:0 0 auto;border-radius:13px;font-size:12px;padding:5px 10px;white-space:nowrap}
+/* 总单屏蔽：两行两列开关单元 */
+.tog-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tog-cell{display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:nowrap;border:1px solid #d9dde3;background:#fff;border-radius:16px;padding:10px 12px;font-size:14px;cursor:pointer;user-select:none}
+.tog-cell.on{background:#e9efff;border-color:#a9c2f5;color:#2457d6;font-weight:700}
+.tog-cell.off{background:#f4f6fa;border-color:#e3e8f1;color:#7b8797}
+.tog-cell .arrow{font-size:10px}
+.mini-sw{position:relative;width:36px;height:21px;border-radius:11px;background:#d4d9e1;flex:0 0 auto}
+.mini-sw .knob{position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
+.tog-cell.on .mini-sw{background:#2457d6}
+.tog-cell.on .mini-sw .knob{left:17.5px}
+.tog-sub{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;padding:10px;background:#f7f8fa;border-radius:10px}
+.tog-sub .tog-cell{border-radius:13px;font-size:13px;padding:7px 10px}
 .zd-hint{font-size:11px;color:#9a9a9a;margin-top:8px;line-height:1.6}
 .zd-hint-toggle{cursor:pointer;user-select:none}
 .zd-card{background:#fff;border:1px solid #e5e5e5;border-radius:14px;padding:14px}
@@ -646,24 +658,22 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 
     <div class="zd-block">
       <div class="zd-title">玩法屏蔽（两级：类目 → 子玩法；关闭的不计入本总单，底账保留）</div>
-      <div class="zd-chips" id="zdanChips">
-        <div class="zd-chip zd-on" data-cat="特号">特号</div>
-        <div class="zd-chip zd-on" data-cat="特肖">特肖</div>
-        <div class="zd-chip zd-on" data-cat="平特">平特</div>
-        <div class="zd-chip zd-on" data-cat="平尾">平尾</div>
-        <div class="zd-chip zd-on" data-cat="连肖" onclick="zdanToggleSub(this,'zdanSubLx')">连肖 <span class="zd-arrow">▸</span></div>
-        <div class="zd-sub" id="zdanSubLx" style="display:none">
-          <div class="zd-chip zd-on zd-subitem" data-sub="二连">二连</div>
-          <div class="zd-chip zd-on zd-subitem" data-sub="三连">三连</div>
-          <div class="zd-chip zd-on zd-subitem" data-sub="四连">四连</div>
-          <div class="zd-chip zd-on zd-subitem" data-sub="五连">五连</div>
-        </div>
-        <div class="zd-chip zd-on" data-cat="组合" onclick="zdanToggleSub(this,'zdanSubZh')">组合 <span class="zd-arrow">▸</span></div>
-        <div class="zd-sub" id="zdanSubZh" style="display:none">
-          <div class="zd-chip zd-on zd-subitem" data-sub="二中二">二中二</div>
-          <div class="zd-chip zd-on zd-subitem" data-sub="三中二">三中二</div>
-          <div class="zd-chip zd-on zd-subitem" data-sub="三中三">三中三</div>
-        </div>
+      <div class="tog-grid" id="zdanChips">
+        <div class="tog-cell on" data-cat="连肖" data-subid="zdanSubLx"><span>连肖 <span class="arrow">▸</span></span><span class="mini-sw"><span class="knob"></span></span></div>
+        <div class="tog-cell on" data-cat="组合" data-subid="zdanSubZh"><span>组合 <span class="arrow">▸</span></span><span class="mini-sw"><span class="knob"></span></span></div>
+        <div class="tog-cell on" data-cat="平特"><span>平特</span><span class="mini-sw"><span class="knob"></span></span></div>
+        <div class="tog-cell on" data-cat="平尾"><span>平尾</span><span class="mini-sw"><span class="knob"></span></span></div>
+      </div>
+      <div class="tog-sub" id="zdanSubLx" style="display:none">
+        <div class="tog-cell on" data-sub="二连"><span>二连</span><span class="mini-sw"><span class="knob"></span></span></div>
+        <div class="tog-cell on" data-sub="三连"><span>三连</span><span class="mini-sw"><span class="knob"></span></span></div>
+        <div class="tog-cell on" data-sub="四连"><span>四连</span><span class="mini-sw"><span class="knob"></span></span></div>
+        <div class="tog-cell on" data-sub="五连"><span>五连</span><span class="mini-sw"><span class="knob"></span></span></div>
+      </div>
+      <div class="tog-sub" id="zdanSubZh" style="display:none">
+        <div class="tog-cell on" data-sub="二中二"><span>二中二</span><span class="mini-sw"><span class="knob"></span></span></div>
+        <div class="tog-cell on" data-sub="三中二"><span>三中二</span><span class="mini-sw"><span class="knob"></span></span></div>
+        <div class="tog-cell on" data-sub="三中三"><span>三中三</span><span class="mini-sw"><span class="knob"></span></span></div>
       </div>
       <div class="zd-hint">波色、单双大小不进屏蔽体系，照常计入大盘口。</div>
     </div>
@@ -1151,7 +1161,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
       <div style="font-size:13px;line-height:1.9;color:var(--modalLabel,#8E8E93)">
         1. <b style="color:var(--modalText,#fff)">入口</b>：底部导航「总」，单独一本账，和个人客户账互不串号——总单录的单不进个人订单，个人账的单也不进总单<br>
         2. <b style="color:var(--modalText,#fff)">合作伙伴分堆</b>：先在总单顶部点「+」添加伙伴名字并保存；录单前点一下这笔是谁的，就归到谁名下；下方按伙伴分组列，点组名展开看单笔明细<br>
-        3. <b style="color:var(--modalText,#fff)">两级玩法屏蔽</b>：先点类目（特号/特肖/平特/平尾/连肖/组合），再点子玩法（二连/三连/四连/五连、二中二/三中二/三中三）；关掉的类目不计入本总单合计，底账仍保留；波色、单双大小不进屏蔽，照常计入大盘口<br>
+        3. <b style="color:var(--modalText,#fff)">两级玩法屏蔽</b>：特号、特肖不参与屏蔽、恒计入总单；可屏蔽类目为 连肖/组合/平特/平尾，用开关控制（蓝开=计入、灰关=屏蔽），连肖/组合点标题展开子玩法（二连/三连/四连/五连、二中二/三中二/三中三）；关掉的类目不计入本总单合计，底账仍保留；波色、单双大小不进屏蔽，照常计入大盘口<br>
         4. <b style="color:var(--modalText,#fff)">三笔对照</b>：全量总单＝所有单合计（屏蔽前）；计入总单＝没被屏蔽、算进大盘口的部分；已屏蔽部分＝被关掉的类目合计，单列金额、不计入总额<br>
         5. <b style="color:var(--modalText,#fff)">盈亏</b>：总单按开奖独立算赔付和盈亏；盈亏＝本金−赔付（庄家口径），正数盈利、负数亏损，绿盈红亏<br>
         6. <b style="color:var(--modalText,#fff)">记忆</b>：屏蔽开关和伙伴名单长期保留，关掉页面再打开沿用上次选择，不复位<br>
@@ -1386,7 +1396,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.55';
+var APP_VER = 'v61.56';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -13199,6 +13209,7 @@ function zdanClassify(code){
 function zdanIsBlocked(code, f){
   var c = zdanClassify(code);
   if(c.cat === '其他') return false;
+  if(c.cat === '特号' || c.cat === '特肖') return false;  // 不进屏蔽体系，恒计入总单
   if(f.cat && f.cat[c.cat] === false) return true;
   if(c.sub !== c.cat && f.sub && f.sub[c.sub] === false) return true;
   return false;
@@ -18075,14 +18086,14 @@ function zdanRenderPartners(){
 
 function zdanRenderChips(){
   var f = zdanLoadFilter();
-  document.querySelectorAll('#zdanChips .zd-chip').forEach(function(el){
+  document.querySelectorAll('.tog-cell').forEach(function(el){
     var cat = el.getAttribute('data-cat');
     var sub = el.getAttribute('data-sub');
     var blocked = false;
     if(cat){ blocked = f.cat && f.cat[cat] === false; }
     else if(sub){ blocked = f.sub && f.sub[sub] === false; }
-    el.classList.toggle('zd-on', !blocked);
-    el.classList.toggle('zd-off', blocked);
+    el.classList.toggle('on', !blocked);
+    el.classList.toggle('off', blocked);
   });
 }
 
@@ -18090,7 +18101,7 @@ function zdanToggleSub(head, id){
   var box = document.getElementById(id); if(!box) return;
   var open = box.style.display === 'none';
   box.style.display = open ? 'flex' : 'none';
-  var ar = head.querySelector('.zd-arrow'); if(ar) ar.textContent = open ? '▾' : '▸';
+  var ar = head.querySelector('.arrow'); if(ar) ar.textContent = open ? '▾' : '▸';
 }
 
 function zdanToggleAddPartner(){
@@ -18194,6 +18205,7 @@ function zdanSummaryBlock(agg){
 
 function zdanCatBlocked(k, f){
   var parts=k.split('/');
+  if(parts[0]==='特号' || parts[0]==='特肖') return false;  // 不进屏蔽体系
   if(parts[1]) return !!(f.sub && f.sub[parts[1]]===false);
   return !!(f.cat && f.cat[parts[0]]===false);
 }
@@ -18288,18 +18300,22 @@ function zdanRender(){
 }
 
 document.addEventListener('click', function(e){
-  var chip = e.target.closest && e.target.closest('#zdanChips .zd-chip');
-  if(!chip) return;
-  if(chip.querySelector('.zd-arrow')) return;   // 带箭头的类目头只展开子项，不参与整类屏蔽切换
-  var cat = chip.getAttribute('data-cat');
-  var sub = chip.getAttribute('data-sub');
+  var cell = e.target.closest && e.target.closest('.tog-cell');
+  if(!cell) return;
+  var cat = cell.getAttribute('data-cat');
+  var sub = cell.getAttribute('data-sub');
   var f = zdanLoadFilter();
   if(sub){
     f.sub = f.sub || {};
     f.sub[sub] = (f.sub[sub] === false) ? true : false;
     zdanSaveFilter(f);
     zdanRender();
-  } else if(cat){
+    return;
+  }
+  if(cat){
+    var hasArrow = cell.querySelector('.arrow');
+    var hitSw = e.target.closest('.mini-sw');
+    if(hasArrow && !hitSw){ zdanToggleSub(cell, cell.getAttribute('data-subid')); return; }  // 父格点文字/箭头只展开；点开关才切整类
     f.cat = f.cat || {};
     f.cat[cat] = (f.cat[cat] === false) ? true : false;
     zdanSaveFilter(f);
