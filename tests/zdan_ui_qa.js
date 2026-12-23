@@ -103,6 +103,9 @@
   ok('开奖-号码球7个', balls.length === 7, 'balls=' + balls.length);
   ok('开奖-特码加号', !!document.querySelector('#zdanBalls .zd-ball-plus'), 'plus');
   ok('开奖-号码球可见', document.getElementById('zdanBalls').style.display === 'flex', 'display=' + document.getElementById('zdanBalls').style.display);
+  const ubtnShown = document.getElementById('zdanUndoDraw');
+  ok('撤销-有开奖显示撤销按钮', ubtnShown && ubtnShown.style.display !== 'none', 'display=' + (ubtnShown && ubtnShown.style.display));
+  ok('撤销-按钮绑定总单撤销入口', ubtnShown && /zdanClearDraw/.test((ubtnShown.onclick && ubtnShown.onclick.toString()) || ''), 'onclick');
   const labels = [...document.querySelectorAll('#zdanSummary .card-label')].map(x => x.textContent.trim());
   ok('汇总-两张卡标题', labels.some(t => t.includes('全量总单')) && labels.some(t => t.includes('计入总单')), labels.join('|'));
   ok('汇总-已屏蔽内嵌区', !!document.querySelector('#zdanSummary .zd-blocked-inline'), 'inline');
@@ -110,6 +113,15 @@
   ok('说明-默认收起', document.getElementById('zdanHintBody').style.display === 'none', 'display=' + document.getElementById('zdanHintBody').style.display);
   zdanToggleHint();
   ok('说明-展开后可见', document.getElementById('zdanHintBody').style.display === 'block', 'display=' + document.getElementById('zdanHintBody').style.display);
+
+  // 9. 撤销开奖：清掉开奖记录后，撤销按钮隐藏、文字与号码球回到未获取
+  lastDraw = null;
+  try { localStorage.removeItem(sk('lastDraw')); localStorage.removeItem(sk('lastDrawPeriod')); } catch (e) {}
+  _refreshZdanDraw();
+  const ubtnHidden = document.getElementById('zdanUndoDraw');
+  ok('撤销-无开奖隐藏撤销按钮', ubtnHidden && ubtnHidden.style.display === 'none', 'display=' + (ubtnHidden && ubtnHidden.style.display));
+  ok('撤销-文字回未获取', document.getElementById('zdanDrawTxt').textContent === '未获取开奖数据', document.getElementById('zdanDrawTxt').textContent);
+  ok('撤销-号码球隐藏', document.getElementById('zdanBalls').style.display === 'none', document.getElementById('zdanBalls').style.display);
 
   return R;
 })();

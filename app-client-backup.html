@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.54</title>
+<title>录单 · v61.55</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -497,7 +497,11 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 .zd-input{width:100%;border:1px solid #d9dde3;border-radius:8px;padding:9px 10px;font-size:14px;box-sizing:border-box;margin-bottom:8px;background:#fafbfc;color:#111}
 .zd-ta{width:100%;min-height:80px;border:1px solid #dfe6f0;border-radius:8px;padding:9px 10px;font-size:14px;box-sizing:border-box;resize:vertical;background:#fff;color:#111}
 .zd-draw-bar{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:#666}
+.zd-draw-acts{display:flex;gap:6px;align-items:center}
 .zd-draw-btn{border:1px solid #dfe6f0;background:#fff;border-radius:8px;padding:5px 8px;font-size:12px;color:#2457d6;cursor:pointer;white-space:nowrap;font-weight:700}
+.zd-undo{border:1px solid #f0d3d3;background:#fdf3f3;color:#cf1322;border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer;white-space:nowrap;font-weight:700}
+.zd-spin{display:inline-block;width:12px;height:12px;border:2px solid #dfe6f0;border-top-color:#2457d6;border-radius:50%;animation:zdan-rot .8s linear infinite;vertical-align:-1px;margin-right:5px}
+@keyframes zdan-rot{to{transform:rotate(360deg)}}
 .zd-btns{display:flex;gap:7px;margin-top:8px}
 .zd-btns .zd-save{flex:1;padding:11px;border:none;border-radius:10px;background:#2457d6;color:#fff;font-size:14px;font-weight:700;box-shadow:0 5px 14px rgba(36,87,214,.24)}
 .zd-manual{flex:1;padding:11px;border:1px solid #cfd9ea;background:#fff;color:#2457d6;border-radius:10px;font-size:14px;cursor:pointer;font-weight:700}
@@ -625,7 +629,10 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
       <textarea class="zd-ta" id="zdanTA" placeholder="输入订单，识别与录单页共用一套词库"></textarea>
       <div class="zd-draw-bar">
         <span id="zdanDrawTxt">未获取开奖数据</span>
-        <button class="zd-draw-btn" onclick="zdanRefreshDraw()">自动获取开奖</button>
+        <span class="zd-draw-acts">
+          <button class="zd-undo" id="zdanUndoDraw" style="display:none" onclick="zdanClearDraw()">撤销</button>
+          <button class="zd-draw-btn" onclick="zdanRefreshDraw()">自动获取开奖</button>
+        </span>
       </div>
       <div id="zdanBalls" class="zd-balls" style="display:none"></div>
       <div class="zd-btns">
@@ -1150,6 +1157,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
         6. <b style="color:var(--modalText,#fff)">记忆</b>：屏蔽开关和伙伴名单长期保留，关掉页面再打开沿用上次选择，不复位<br>
         7. <b style="color:var(--modalText,#fff)">录入写法</b>：和个人账同一套词库（连肖/组合/平特/平尾/特号写法见第二节，歧义弹窗规则见第三节）；总单不走飞单、自留、返水口径，只统计单量、本金、赔付、盈亏<br>
         8. <b style="color:var(--modalText,#fff)">删除/撤销</b>：展开分组后每笔旁边有「删除」，二次确认后删掉这笔；标题右侧「撤销上一条」撤回最近一笔；删除只动总单，不影响个人账<br>
+        9. <b style="color:var(--modalText,#fff)">开奖获取/撤销</b>：点「自动获取开奖」，按钮转圈表示正在拉取，拿到号码后下方出号码球；若误拉到上一期，点开奖行右侧红色「撤销」撤掉这一期开奖（订单不删，可重新录），撤完号码球与统计回到未获取状态<br>
       </div>
 
       <div style="font-size:14px;font-weight:600;margin:16px 0 8px;color:var(--modalText,#fff)">十四、常见问题</div>
@@ -1378,7 +1386,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.54';
+var APP_VER = 'v61.55';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -10513,7 +10521,7 @@ function autoFetchDraw(){
   if(_drawFetchBusy) return;                 // 正在取就别叠请求，按钮也已经是禁用态
   _drawFetchBusy = true;
   var seq = ++_drawFetchSeq;
-  if(btn){ btn.textContent = '获取中...'; btn.disabled = true; btn.style.opacity = '.65'; }
+  if(btn){ btn.innerHTML='<span class="zd-spin"></span>获取中...'; btn.disabled = true; btn.style.opacity = '.65'; }
   try { fetchHKDrawNow(); } catch(e){}
   var finished = false;
   function done(){
@@ -17410,6 +17418,7 @@ function clearDrawRecordAll(){
     }
     try{ renderAll(); }catch(e){}
     try{ if(typeof billRefreshBar === 'function') billRefreshBar(); }catch(e){}
+    try{ _refreshZdanDraw(); }catch(e){}
     myAlert('开奖记录已撤销');
   });
 }
@@ -17429,6 +17438,7 @@ function clearDrawRecordLegacy(){
       try{ renderLiveBalls([]); }catch(e){}
       updateDrawInfoBar();
       renderAll();
+      try{ _refreshZdanDraw(); }catch(e){}
       myAlert('香港开奖记录已撤销');
     });
     return;
@@ -17462,6 +17472,7 @@ function clearDrawRecordLegacy(){
   closeSettings();
   renderAll();
   if(typeof billRefreshBar === 'function') billRefreshBar();
+  try{ _refreshZdanDraw(); }catch(e){}
   myAlert('已撤销开奖记录');
   });
 }
@@ -18132,15 +18143,22 @@ function _refreshZdanDraw(){
   if(el) el.textContent = d ? ('本期开奖：特'+(d.specialNum!=null?String(d.specialNum).padStart(2,'0'):'—') + (d.period?' · 第'+d.period+'期':'')) : '未获取开奖数据';
   renderZdanBalls(d);
   var zbtn = document.querySelector('.zd-draw-btn');
-  if(zbtn){ zbtn.disabled = false; zbtn.style.opacity='1'; zbtn.textContent='自动获取开奖'; }
+  if(zbtn && !_drawFetchBusy){ zbtn.disabled = false; zbtn.style.opacity='1'; zbtn.innerHTML='自动获取开奖'; }
+  var ubtn = document.getElementById('zdanUndoDraw');
+  if(ubtn) ubtn.style.display = d ? '' : 'none';
   if(typeof zdanRender === 'function') zdanRender();
 }
 
 function zdanRefreshDraw(){
   var zbtn = document.querySelector('.zd-draw-btn');
-  if(zbtn){ zbtn.textContent='获取中...'; zbtn.disabled=true; zbtn.style.opacity='.65'; }
+  if(zbtn){ zbtn.innerHTML='<span class="zd-spin"></span>获取中...'; zbtn.disabled=true; zbtn.style.opacity='.65'; }
   if(typeof autoFetchDraw === 'function'){ try{ autoFetchDraw(); }catch(e){} }
   _refreshZdanDraw();   // 同步兜底：已有缓存立即显示；异步回来由 autoFetchDraw 内钩子再刷一次
+}
+
+function zdanClearDraw(){
+  if(typeof clearDrawRecord === 'function'){ try{ clearDrawRecord(); }catch(e){} }
+  try{ _refreshZdanDraw(); }catch(e){}
 }
 
 function zdanManualEntry(){
@@ -18297,6 +18315,7 @@ function proGo(name, el){
       if(entrySec) entrySec.style.display = 'none';
       document.querySelectorAll('.tab-panel').forEach(function(s){ s.style.display = 'none'; });
       if(zdanSec) zdanSec.style.display = 'block';
+      if(typeof _refreshZdanDraw === 'function') _refreshZdanDraw();
       if(typeof zdanRender === 'function') zdanRender();
     } else {
       if(zdanSec) zdanSec.style.display = 'none';
