@@ -79,6 +79,7 @@ function zdanClassify(code) {
 function zdanIsBlocked(code, f) {
   const c = zdanClassify(code);
   if (c.cat === '其他') return false;
+  if (c.cat === '特号' || c.cat === '特肖') return false;  // 不进屏蔽体系
   if (f.cat && f.cat[c.cat] === false) return true;
   if (c.sub !== c.cat && f.sub && f.sub[c.sub] === false) return true;
   return false;
@@ -160,6 +161,8 @@ const blockedCodes = ['连肖鼠牛', '二中二:1,2'];
 check('屏蔽-连肖整类', zdanIsBlocked('连肖鼠牛', f1) === true);
 check('屏蔽-二中二子项', zdanIsBlocked('二中二:1,2', f1) === true);
 check('屏蔽-特号不被连肖带屏蔽', zdanIsBlocked('07', f1) === false);
+check('屏蔽-特号即使cat=false仍计入', zdanIsBlocked('07', { cat: { '特号': false }, sub: {} }) === false);
+check('屏蔽-特肖即使cat=false仍计入', zdanIsBlocked('鼠', { cat: { '特肖': false }, sub: {} }) === false);
 check('屏蔽-波色永不屏蔽', zdanIsBlocked('红波', f1) === false);
 check('屏蔽-缺键默认计入', zdanIsBlocked('平特鼠', { cat: {}, sub: {} }) === false);
 

@@ -46,11 +46,10 @@
   ok('勾稽-全量=计入(未屏蔽)', bal(agg.full.bet, agg.included.bet) && bal(agg.full.payout, agg.included.payout) && bal(agg.full.qty, agg.included.qty),
     'full.bet=' + agg.full.bet + ' inc.bet=' + agg.included.bet);
 
-  // 4. 两级屏蔽：屏蔽特号 → 特号 30 进 blocked，included 为 0
+  // 4. 特号/特肖不进屏蔽：即使 filter 标 false，特号仍恒计入 included
   const f = { cat: { '特号': false }, sub: {} };
   const agg2 = zdanAggregate(zd2, f, draw);
-  ok('屏蔽-计入本金0', bal(agg2.included.bet, 0), 'inc.bet=' + agg2.included.bet);
-  ok('屏蔽-屏蔽本金30', bal(agg2.blocked.bet, 30), 'blk.bet=' + agg2.blocked.bet);
+  ok('屏蔽-特号恒计入', bal(agg2.included.bet, 30) && bal(agg2.blocked.bet, 0), 'inc.bet=' + agg2.included.bet + ' blk.bet=' + agg2.blocked.bet);
   ok('勾稽-全量=计入+屏蔽',
     bal(agg2.full.bet, agg2.included.bet + agg2.blocked.bet) &&
     bal(agg2.full.payout, agg2.included.payout + agg2.blocked.payout) &&
@@ -71,19 +70,19 @@
     'blk.bet=' + agg3b.blocked.bet + ' inc.bet=' + agg3b.included.bet);
 
   // 5. 开关记忆：写回后重载一致
-  zdanSaveFilter(f);
+  zdanSaveFilter({ cat: { '平特': false }, sub: {} });
   const fr = zdanLoadFilter();
-  ok('记忆-开关持久化', fr.cat && fr.cat['特号'] === false, JSON.stringify(fr.cat || {}));
+  ok('记忆-开关持久化', fr.cat && fr.cat['平特'] === false, JSON.stringify(fr.cat || {}));
 
   // 6. 交互：类目屏蔽翻转口径（false=屏蔽），连肖/组合 head 只展开子项不切整类
   zdanSaveFilter({ cat: {}, sub: {} });
-  document.querySelector('#zdanChips .zd-chip[data-cat="特号"]').click();
+  document.querySelector('.tog-cell[data-cat="平特"]').click();
   const fi1 = zdanLoadFilter();
-  ok('交互-类目屏蔽存false', fi1.cat['特号'] === false, JSON.stringify(fi1.cat));
-  document.querySelector('#zdanChips .zd-chip[data-cat="特号"]').click();
+  ok('交互-类目屏蔽存false', fi1.cat['平特'] === false, JSON.stringify(fi1.cat));
+  document.querySelector('.tog-cell[data-cat="平特"]').click();
   const fi2 = zdanLoadFilter();
-  ok('交互-类目恢复非false', fi2.cat['特号'] !== false, JSON.stringify(fi2.cat));
-  document.querySelector('#zdanChips .zd-chip[data-cat="连肖"]').click();
+  ok('交互-类目恢复非false', fi2.cat['平特'] !== false, JSON.stringify(fi2.cat));
+  document.querySelector('.tog-cell[data-cat="连肖"]').click();
   const fi3 = zdanLoadFilter();
   ok('交互-连肖head不切屏蔽', !(fi3.cat && fi3.cat['连肖'] === false), JSON.stringify(fi3.cat || {}));
 
@@ -122,6 +121,52 @@
   ok('撤销-无开奖隐藏撤销按钮', ubtnHidden && ubtnHidden.style.display === 'none', 'display=' + (ubtnHidden && ubtnHidden.style.display));
   ok('撤销-文字回未获取', document.getElementById('zdanDrawTxt').textContent === '未获取开奖数据', document.getElementById('zdanDrawTxt').textContent);
   ok('撤销-号码球隐藏', document.getElementById('zdanBalls').style.display === 'none', document.getElementById('zdanBalls').style.display);
+
+  // 10. 特肖三态开关：记忆持久化 + 渲染选中态
+  try {
+    zdanSaveTzod('perZod');
+    ok('三态-记忆perZod', zdanLoadTzod() === 'perZod', zdanLoadTzod());
+    zdanRenderTzod();
+    const tzOpts = [...document.querySelectorAll('#zdanTzodOpts .zd-tzod-opt')];
+    const selZod = tzOpts.filter(o => o.getAttribute('data-mode') === 'perZod');
+    ok('三态-三选项齐全', tzOpts.length === 3, 'opts=' + tzOpts.length);
+    ok('三态-选中perZod高亮', selZod.length === 1 && selZod[0].classList.contains('sel'), 'sel=' + selZod.length);
+    zdanSaveTzod('unrecog');
+    ok('三态-记忆unrecog', zdanLoadTzod() === 'unrecog', zdanLoadTzod());
+    zdanSaveTzod('perNum');
+    zdanRenderTzod();
+  } catch (e) { ok('三态-无异常', false, String(e)); }
+
+  // 11. 未识别区：入区/渲染/勾选/删除/改文案重录
+  try {
+    zdanSaveUnrecog([]);
+    zdanPushUnrecog('阿明', '特虎猴猪各5', '归属待选择');
+    const u1 = zdanLoadUnrecog();
+    ok('未识别-入区一条', u1.length === 1 && u1[0].raw === '特虎猴猪各5', 'n=' + u1.length);
+    zdanRenderUnrecog();
+    const uNodes = [...document.querySelectorAll('#zdanUnrecog .zd-unrecog-item')];
+    ok('未识别-渲染一条', uNodes.length === 1, 'nodes=' + uNodes.length);
+    ok('未识别-渲染勾选框', !!document.querySelector('.zd-unrecog-chk'), 'chk');
+    const uid = u1[0].id;
+    // 改文案为可识别裸号 16各10，重录后应落总单并从未识别移除
+    const edit = document.querySelector('.zd-unrecog-edit[data-id="' + uid + '"]');
+    if (edit) edit.value = '16各10';
+    zdanRecheckUnrecog(uid);
+    const u2 = zdanLoadUnrecog();
+    ok('未识别-重录后移除', u2.length === 0, '剩=' + u2.length);
+    ok('未识别-重录落总单', zdanLoadOrders().some(o => Math.abs((o.amount || 0) - 10) < 1e-9), 'orders=' + zdanLoadOrders().length);
+    // 再入两条测全选删除
+    zdanPushUnrecog('阿强', '特鼠马各8', '待选');
+    zdanPushUnrecog('阿强', '特龙兔各8', '待选');
+    zdanRenderUnrecog();
+    const u3 = zdanLoadUnrecog();
+    ok('未识别-再入两条', u3.length === 2, 'n=' + u3.length);
+    zdanToggleAllUnrecog(true);
+    ok('未识别-全选勾选', [...document.querySelectorAll('.zd-unrecog-chk')].every(c => c.checked), 'all checked');
+    u3.forEach(x => zdanDelUnrecog(x.id));
+    zdanRenderUnrecog();
+    ok('未识别-删除后清空', zdanLoadUnrecog().length === 0, '剩=' + zdanLoadUnrecog().length);
+  } catch (e) { ok('未识别-无异常', false, String(e)); }
 
   return R;
 })();
