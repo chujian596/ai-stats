@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.59</title>
+<title>录单 · v61.60</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -440,6 +440,18 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 .zd-tzod-opt.sel .zd-tzod-radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:#2457d6}
 .zd-tzod-main{font-size:14px;font-weight:700;color:#1a1a1a}
 .zd-tzod-sub{font-size:11px;color:#666;margin-left:auto;text-align:right;line-height:1.5}
+/* F-333 单内分段标注（一单=一笔，段只做标注，不改笔数） */
+.zd-segs{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0}
+.zd-seg{display:inline-flex;align-items:center;gap:4px;background:#f2f5f9;border:1px solid #e3e8f1;border-radius:999px;padding:1px 8px;font-size:11px;color:#334155;white-space:nowrap}
+.zd-seg .n{font-weight:700;color:#64748b;font-size:10px}
+.zd-seg .pl{font-weight:700;color:#1e3a8a}
+.zd-seg .am{font-weight:700;color:#111}
+.zd-segd{border-top:1px dashed #e5e5e5;margin-top:5px;padding-top:5px}
+.zd-segd .li{display:flex;align-items:baseline;gap:6px;font-size:12px;color:#333;padding:2px 0}
+.zd-segd .no{flex:0 0 30px;color:#94a3b8;font-weight:700;font-size:11px}
+.zd-segd .pl{flex:0 0 auto;background:#eef2ff;color:#3730a3;border-radius:5px;padding:0 5px;font-size:11px;font-weight:700}
+.zd-segd .calc{flex:0 0 auto;margin-left:auto;font-weight:700;color:#111;white-space:nowrap}
+.zd-segd .nums{color:#556;line-height:1.5;word-break:break-all;padding:0 0 3px 36px;font-size:11.5px}
 .zd-unrecog-item{border:1px solid #eee;border-radius:12px;padding:10px;margin:8px 0;background:#fafbfc}
 .zd-unrecog-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .zd-unrecog-head input[type=checkbox]{width:18px;height:18px;flex:0 0 18px}
@@ -741,7 +753,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
     </div>
 
     <div class="zd-hint zd-hint-toggle" onclick="zdanToggleHint()"><span id="zdanHintArrow">▾</span> 口径说明（点击展开）</div>
-    <div id="zdanHintBody" class="zd-hint" style="display:none">说明：连肖按肖个数分二连/三连/四连/五连；组合分二中二/三中二/三中三（现有无四中四）。；群消息批量粘贴会先出一张左右对照表（左边原文、右边玩法与金额），每一笔都能改，确认一次全部落账；没写金额的自动进未识别区，不猜价。分组名由录单员自己选，可改组、可改回未分组；分组只在总单内分堆看小计与单笔，不回灌个人单。</div>
+    <div id="zdanHintBody" class="zd-hint" style="display:none">说明：连肖按肖个数分二连/三连/四连/五连；组合分二中二/三中二/三中三（现有无四中四）。；群消息批量粘贴会先出一张左右对照表（左边原文、右边玩法与金额），每一笔都能改，确认一次全部落账；没写金额的自动进未识别区，不猜价。分组名由录单员自己选，可改组、可改回未分组；分组只在总单内分堆看小计与单笔，不回灌个人单。一次粘贴只算一笔（订单数不变），若这一笔里混了不同玩法或不同单价，单内会按「段一 特号／段二 特肖／段三 平特」标出每段的玩法、单价与金额，合计仍是整笔金额，赔付按每号单价算。</div>
   </section>
 
   <div class="tabs pro-tabs">
@@ -1446,7 +1458,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.59';
+var APP_VER = 'v61.60';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -11919,6 +11931,21 @@ function doSave(overrideText){
   var _isOverride = (overrideText !== undefined && overrideText !== null);
   var _rawIn = (document.getElementById('input') || {}).value || '';
   let text = _isOverride ? String(overrideText) : document.getElementById('input').value;
+  // F-333：在归一/展开之前按原文记下「特肖」段展开后的形态（特肖→号码后原文丢失玩法，只能在这记）
+  (function(){
+    try{
+      window.__teZodKeys = {};
+      var _src = String(_rawIn || (overrideText || ''));
+      var _re = /(?<!平)特肖?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,})\s*(?:各|数|号|个|肖|位)*\s*([0-9]+(?:\.[0-9]+)?)/g, _m;
+      while((_m = _re.exec(_src)) !== null){
+        var _ns = [];
+        _m[1].split('').forEach(function(z){ (NUM2ZODIAC_REV[z]||[]).forEach(function(n){ _ns.push(String(n).padStart(2,'0')); }); });
+        if(!_ns.length) continue;
+        window.__teZodKeys[_ns.join(' ') + '各' + _m[2]] = '特肖';
+        window.__teZodKeys[_ns.join(' ')] = '特肖';
+      }
+    }catch(e){ window.__teZodKeys = {}; }
+  })();
   // 混搭/多类：分号先拆行；同一行不同玩法前缀前也拆行，避免组合词互相吞并；句号作注末分隔，不进号串/金额
   text = text.replace(/[；;]/g, '\n').replace(/。/g, '\n');
   // F-315 K：括号加注（8：44各200）拆成独立行解析，避免括号导致整行/整批阻断
@@ -12631,6 +12658,8 @@ function doSave(overrideText){
       }
       const r = _mix.mixed ? null : parseLine(_isHK ? stripHKMark(line) : line);
       if(r){
+        // F-333：段玩法必须在生肖展开/原文改写之前取，否则特肖会被误标成特号
+        try{ r.__play = (typeof playTagOf === 'function') ? playTagOf(line, r.codes) : ''; }catch(e){ r.__play = ''; }
         // 裸复式没写「各」：金额是每组还是总共，必须先问清
         if(r.ambiguousCombo){
           const _ck = line + '|' + r.price + '|' + r.codes.length;
@@ -12863,9 +12892,9 @@ function doSave(overrideText){
   };
   // 只有一套逻辑：号码 01-49 原样保留，玩法词（红波/单数/大/合数/自定义组合）一律按 links 展开成号码。
   // 原来「套餐模式/单品模式」两个分支已合并——模式只影响录入时的语法糖，账本里从来只有号码。
-  // F-332 对照核账：展开前先记住玩法标签与原始 code（生肖会在这里被展开成号码）
+  // F-333：解析循环里已按原文取过 __play 的，不再被规范化的数字原文覆盖（否则特肖会退成特号）
   parsed.forEach(function(p){
-    try{ p.__play = (typeof playTagOf === 'function') ? playTagOf(p.raw, p.codes) : ''; p.__codes0 = (p.codes||[]).slice(); }catch(e){ p.__play = ''; p.__codes0 = []; }
+    try{ p.__play = p.__play || ((typeof playTagOf === 'function') ? playTagOf(p.raw, p.codes) : ''); p.__codes0 = (p.codes||[]).slice(); }catch(e){ p.__play = p.__play || ''; p.__codes0 = []; }
   });
   parsed.forEach(function(p){
     var expanded = [];
@@ -12892,7 +12921,14 @@ function doSave(overrideText){
       var q=(p.codes||[]).length; if(!q) return;
       var u=p.isPer?p.price:(p.price/q); var amt=q*u;
       p.codes.forEach(function(c){ zAll.push(c); zAmt[c]=(zAmt[c]||0)+u; });
-      zLines.push({r:p.raw,a:amt,hk:!!p.hk,codes:p.codes}); zTotal+=amt;
+      // F-333 段级信息随单存下：玩法/单价/是否每号各X/号数/段金额，供单内分段标注与按段核对
+      var _segPlay=''; try{
+        var _pk=String(p.raw||'').trim();
+        _segPlay=(window.__teZodKeys||{})[_pk] || (window.__teZodKeys||{})[_pk.replace(/\s+/g,' ')] || '';
+        if(!_segPlay) _segPlay = p.__play || playTagOf(p.raw, p.__codes0 || p.codes) || '';
+      }catch(e){ _segPlay=''; }
+      zLines.push({r:p.raw,a:amt,hk:!!p.hk,codes:p.codes,
+        play:_segPlay, unit:u, isPer:!!p.isPer, qty:q, price:Number(p.price)||0}); zTotal+=amt;
     });
     if(zAll.length){
       var zOrder={
@@ -18534,6 +18570,20 @@ function zdanRenderCatTable(agg, filter){
   tb.innerHTML = '<colgroup><col class="zd-col-play"><col class="zd-col-num"><col class="zd-col-money"><col class="zd-col-money"><col class="zd-col-pnl"></colgroup><thead><tr><th>玩法</th><th>注数</th><th>本金</th><th>赔付</th><th>盈亏</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
 }
 
+// F-333 单内分段标注辅助：段序号 / 段玩法 / 段单价 / 段号码
+function _zdCnNum(n){ var a=['零','一','二','三','四','五','六','七','八','九','十','十一','十二']; return a[n]||String(n); }
+function _zdSegPlay(l){ try{ return (l && l.play) || playTagOf((l && l.r) || '', (l && l.codes) || []); }catch(e){ return ''; } }
+function _zdSegUnit(l){
+  if(l && l.unit != null && isFinite(l.unit)) return Number(l.unit) || 0;
+  var q = ((l && l.codes) || []).length; if(!q) return 0;
+  return (Number(l && l.a) || 0) / q;
+}
+function _zdSegNums(l){
+  var cs = ((l && l.codes) || []).map(function(c){ return String(c).replace(/^(二中二|三中二|三中三|连肖|平特|平尾|特肖|特号):?/, ''); });
+  var more = cs.length > 16, show = more ? cs.slice(0, 16) : cs;
+  return esc(show.join(' ')) + (more ? ' …共' + cs.length + ' 个' : '');
+}
+
 function zdanRenderGrps(orders, agg, draw){
   var box = document.getElementById('zdanGrps'); if(!box) return;
   var partners = Object.keys(agg.byPartner);
@@ -18546,11 +18596,28 @@ function zdanRenderGrps(orders, agg, draw){
     var rows = list.map(function(o){
       var w = 0;
       try{ var d=calcOrderWinDetail(o,draw); w=d.total||0; }catch(e){ w=0; }
-      var raw = o.raw || (o.lines||[]).map(function(l){return l.r;}).join('; ');
-      if(raw.length>34) raw=raw.slice(0,32)+'…';
-      var hit = w>0 ? ' <span class="hit">中 '+zdanFmt(w)+'</span>' : '';
       var safeId = o.id ? String(o.id).replace(/'/g,"\\'") : '';
       var del = o.id ? '<button class="zd-del" onclick="zdanDelOrder(\''+safeId+'\')">删除</button>' : '';
+      var hit = w>0 ? ' <span class="hit">中 '+zdanFmt(w)+'</span>' : '';
+      // F-333：一笔里多段（混玩法/混单价）时按段标注，笔数不变；单段单保持原样
+      var _lines = (o.lines||[]).filter(function(l){ return l && (((l.codes||[]).length) || Number(l.a)); });
+      if(_lines.length >= 2){
+        var chips = _lines.map(function(l,i){
+          var pl=_zdSegPlay(l)||'—';
+          return '<span class="zd-seg"><span class="n">段'+_zdCnNum(i+1)+'</span><span class="pl">'+esc(pl)+(l.hk?'·港':'')+'</span><span class="am">'+zdanFmt(l.a)+'</span></span>';
+        }).join('');
+        var dets = '<div class="zd-segd">'+_lines.map(function(l,i){
+          var pl=_zdSegPlay(l)||'—';
+          return '<div class="li"><span class="no">段'+_zdCnNum(i+1)+'</span><span class="pl">'+esc(pl)+(l.hk?'·港':'')+'</span><span class="calc">×'+zdanFmt(_zdSegUnit(l))+' = '+zdanFmt(l.a)+'</span></div>'+
+                 '<div class="nums">'+_zdSegNums(l)+'</div>';
+        }).join('')+'</div>';
+        return '<div class="row" style="display:block"><div style="display:flex;align-items:center;gap:8px">'+
+          '<div class="zd-segs">'+chips+'</div>'+
+          (w>0?'<span class="hit" style="font-size:11px;white-space:nowrap">中'+zdanFmt(w)+'</span>':'')+
+          '<span class="amt">'+zdanFmt(o.amount)+'</span>'+del+'</div>'+dets+'</div>';
+      }
+      var raw = o.raw || (o.lines||[]).map(function(l){return l.r;}).join('; ');
+      if(raw.length>34) raw=raw.slice(0,32)+'…';
       return '<div class="row"><span class="raw">'+esc(raw)+hit+'</span><span class="amt">'+zdanFmt(o.amount)+'</span>'+del+'</div>';
     }).join('');
     var safe = esc(p).replace(/'/g,"\\'");
