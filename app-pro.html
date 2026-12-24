@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.63-Pro</title>
+<title>录单Pro · v61.64-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1447,7 +1447,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.63-Pro';
+var APP_VER = 'v61.64-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -9240,6 +9240,39 @@ function carryPlayAcrossClauses(text){
   });
   return out.join('\n');
 }
+// F-330 生肖复式：N 肖选 k → C(N,k) 注 k 连肖；非复式返回 null
+function _zhNumZod(s){ if(/^\d+$/.test(s)) return parseInt(s,10); var Z={一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10}; return Z[s]||null; }
+function _parseFushiTagZod(s){
+  var t=String(s||'');
+  var m=t.match(/([二三四五六七八九十\d])\s*肖?\s*复\s*式?\s*([二三四五六七八九十\d])/);
+  if(m) return {total:_zhNumZod(m[1]), pick:_zhNumZod(m[2])};
+  m=t.match(/复\s*([二三四五六七八九十\d])/);
+  if(m) return {total:null, pick:_zhNumZod(m[1])};
+  m=t.match(/([二三四五六七八九十\d])\s*肖?\s*复/);
+  if(m) return {total:null, pick:_zhNumZod(m[1])};
+  return null;
+}
+function _zodiacFushiComb(arr, k){
+  var res=[];
+  (function walk(start, picked){
+    if(picked.length===k){ res.push(picked.slice()); return; }
+    for(var i=start;i<arr.length;i++){ picked.push(arr[i]); walk(i+1,picked); picked.pop(); }
+  })(0,[]);
+  return res;
+}
+function expandZodiacFushi(line){
+  var s=String(line||'').trim(), Z='马蛇龙兔虎牛鼠猪狗鸡猴羊';
+  var zm=s.match(new RegExp('^(['+Z+']{2,})'));
+  if(!zm) return null;
+  var zs=zm[1], tag=_parseFushiTagZod(s);
+  if(!tag||!tag.pick) return null;
+  var amtM=s.match(/(?:各|每|个|组)?\s*([0-9]+(?:\.[0-9]+)?)\s*$/);
+  if(!amtM) return null;
+  var amt=amtM[1], pick=tag.pick;
+  if(pick<2||pick>5||pick>zs.length) return null;
+  var comb=_zodiacFushiComb(zs.split(''),pick);
+  return comb.map(function(c){ return '连肖'+c.join('')+'各'+amt; }).join('\n');
+}
 // F-330：行内多段特肖/裸肖「生肖各X」分句——两段及以上生肖段时拆成独立行；
 // 仅认生肖段，号串/波色/组合/平特/连肖不参与，避免拆残号码串。
 function splitMultiZodSegments(line){
@@ -11923,8 +11956,8 @@ function doSave(overrideText){
   var _isOverride = (overrideText !== undefined && overrideText !== null);
   var _rawIn = (document.getElementById('input') || {}).value || '';
   let text = _isOverride ? String(overrideText) : document.getElementById('input').value;
-  // 混搭/多类：分号先拆行；同一行不同玩法前缀前也拆行，避免组合词互相吞并
-  text = text.replace(/[；;]/g, '\n');
+  // 混搭/多类：分号先拆行；同一行不同玩法前缀前也拆行，避免组合词互相吞并；句号作注末分隔，不进号串/金额
+  text = text.replace(/[；;]/g, '\n').replace(/。/g, '\n');
   // F-315 K：括号加注（8：44各200）拆成独立行解析，避免括号导致整行/整批阻断
   text = text.replace(/[（(]([^（）()]*)[）)]/g, '\n$1\n');
   // F-314 P6：英文逗号当注分隔（100,连肖… / 100,马龙…）；组合码「产品:号码,号码」先保护，号码逗号不动。
@@ -11933,9 +11966,11 @@ function doSave(overrideText){
     text = text.replace(/(二中二|三中三|三中二):(\d{2}(?:,\d{2})+)/g, function(m){
       _cp.push(m); return '『C'+(_cp.length-1)+'』';
     });
-    text = text.replace(/(\d)\s*,\s*(?=(?:平特|连肖|特肖|红波|蓝波|绿波|二中二|三中二|三中三|[马蛇龙兔虎牛鼠猪狗鸡猴羊]))/g, '$1\n');
+    text = text.replace(/(\d)\s*[，,]\s*(?=(?:平特|连肖|特肖|红波|蓝波|绿波|二中二|三中二|三中三|[马蛇龙兔虎牛鼠猪狗鸡猴羊]))/g, '$1\n');
     // F-330：逗号后紧跟「号串+组合词」的下一注断行（31.43二中二40，19.46二中二30）；裸「各」号串不断，避免号串被逗号拆残
     text = text.replace(/(\d)\s*[，,]\s*(?=\d{2}(?:\.\d{2})*(?:二中二|三中三|三中二))/g, '$1\n');
+    // F-330：组合段金额后逗号接点号分隔裸号串+各/每价时断行（…30，15.36.19.12各15）；号串内部逗号后非点号串，不误拆
+    text = text.replace(/(\d)\s*[，,]\s*(?=\d{2}(?:\.\d{2})+\s*(?:各|每|个))/g, '$1\n');
     // F-326 A3：点号分句——仅玩法词/生肖前的点号断行，号串内部点号（35.32.各40）不动
     text = text.replace(/(\d)\s*\.\s*(?=(?:平特|连肖|特肖|红波|蓝波|绿波|二中二|三中二|三中三|[马蛇龙兔虎牛鼠猪狗鸡猴羊]))/g, '$1\n');
     text = text.replace(/『C(\d+)』/g, function(m, i){ return _cp[+i]; });
@@ -12011,10 +12046,15 @@ function doSave(overrideText){
   text = text.split('\n').map(line => {
     line = line.trim();
     if(!line) return ''; // 空行保留作分隔
+    // F-330 生肖复式：N肖选k 展开成 C(N,k) 注 k 连肖，须在连肖/裸肖归一之前
+    var _fz = expandZodiacFushi(line);
+    if(_fz) return _fz;
     if(/^共\s*[0-9]/.test(line)) return ''; // 跳过汇总行
     // F-330 群消息归一：剥行首孤立盘口标记「新」(新澳门)；剥行尾孤立口语/量词标记
     line = line.replace(/^新\s*[、，,：:]?\s*/, '');
     line = line.replace(/[、，,．.]?\s*(这样|那样|新|澳|个)\s*$/g, '').trim();
+    // F-330 行末斜杠金额归一：号串/价（07 18 34/80、…45./5）→ 各价；样本斜杠不作号串内分隔
+    line = line.replace(/\/\s*([0-9]+(?:\.\d+)?)\s*$/, '各$1');
     // F-330「X有」→ 连肖归一：二有/三有/四有/五有（生肖在前或在后）
     var _youMap = {二:'二连肖',三:'三连肖',四:'四连肖',五:'五连肖'};
     var _youM = line.match(/^([二三四五])有\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]+)(.*)$/);
@@ -12023,10 +12063,14 @@ function doSave(overrideText){
       var _youM2 = line.match(/^([马蛇龙兔虎牛鼠猪狗鸡猴羊]+)([二三四五])有(.*)$/);
       if(_youM2){ line = _youMap[_youM2[2]] + _youM2[1] + _youM2[3]; }
     }
+    // F-330 生肖异体别名归一：㺅（猴异体）→ 猴，须在生肖正则之前先做
+    line = line.replace(/㺅/g, '猴');
     // F-330 杂字剥除：平特肖后冗余「一」（平特肖狗一200 → 平特肖狗200）；生肖/号码与「各」之间冗余「号」（虎号各5 / 02.23号各15）；不动「各号/每号」
     line = line.replace(/(平特肖?)([马蛇龙兔虎牛鼠猪狗鸡猴羊])一(\d)/g, '$1$2$3');
     line = line.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])号各/g, '$1各');
     line = line.replace(/(\d{2})号各/g, '$1各');
+    // F-330 叠量词去重：各数各数→各数、各号各号→各号、各各→各、量词尾字重复只留一个；不动号码
+    line = line.replace(/各数各数/g, '各数').replace(/各号各号/g, '各号').replace(/各各/g, '各').replace(/([数号个肖位码])\1+/g, '$1');
     // F-330 包尾归一：包1.2.3尾 → 尾1.2.3（复用现有多尾链路）；剥行首孤立「特，/特、」前缀（特肖/特马/特鼠保留）
     line = line.replace(/包\s*([0-9](?:\s*[.、,，/]\s*[0-9])+)\s*尾/g, '尾$1');
     line = line.replace(/^特[，,、]\s*/, '');
@@ -12054,8 +12098,8 @@ function doSave(overrideText){
       _ambHit = scanAmbigAmount(text, _ambHit.idx + 1);
     }
     if(_ambHit && !window._multiAnswered){
-      // F-330：总单批量语境的特肖多肖歧义交给后面三态默认档分支处理，不在此弹窗/吸收
-      if(!(zdanCtx && zdanCtx.on && _ambHit.kind === 'zod')){
+      // F-330：总单批量语境的特肖多肖/波色歧义交给后面三态默认档分支处理，不在此弹窗/吸收
+      if(!(zdanCtx && zdanCtx.on && (_ambHit.kind === 'zod' || _ambHit.kind === 'wave'))){
         if(!_zdanAbortAbsorb(text,'玩法归属待选择（各肖/各数）')) showAmbigAmountDlg(_ambHit, text);
         return;
       }
@@ -12267,6 +12311,11 @@ function doSave(overrideText){
           window._waveChoice = PARSE_DEFAULTS.waveAmount;
           window._waveCanonical = canonical;
           if(PARSE_DEFAULTS.waveAmount === 'perNum') window._waveLastPerNum = true;
+        } else if(zdanCtx && zdanCtx.on){
+          // F-330：总单批量语境波色默认各号各 X（不弹窗、不吸收）；个人账仍走下面弹窗
+          window._waveChoice = 'perNum';
+          window._waveCanonical = canonical;
+          window._waveLastPerNum = true;
         } else {
           const numCount = prodDef.links.length;
           window.__ambigAbort = true;
