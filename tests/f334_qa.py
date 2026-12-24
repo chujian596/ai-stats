@@ -91,14 +91,26 @@ def main():
                       "01 02 03 07 11 13 14 15 19 20 21 24 26 27 28 31 32 33 34 38 39 42 43 45/10\n"
                       "01 02 03 04 07 09 11 13 14 15 19 20 21 24 25 26 27 28 30 31 32 33 34 38 39 40 42 43 45 49/35"), "F7")
         amts = sorted([l["a"] for l in r["lines"]])
-        chk("C7 49/20 认作价：6 笔 3870 元", len(r["lines"]) == 6 and r["amt"] == 3870, str(r)[:200])
+        chk("C7 49/20 认作价 + 生肖/价按每肖：2380 元 15 注（4肖+7肖+4段）", len(r["lines"]) == 15 and r["amt"] == 2380, str(r)[:200])
         chk("C7b 四段号串金额 100/520/240/1050 都在", all(x in amts for x in (100, 520, 240, 1050)), str(amts))
         chk("C7c 一笔二段 26 号、二笔一段 24 号", any(l["a"] == 520 and len(l["codes"]) == 26 for l in r["lines"])
             and any(l["a"] == 240 and len(l["codes"]) == 24 for l in r["lines"]), str(r["lines"])[:200])
 
+        # C8 生肖串 + 「/价」= 每肖价：蛇马羊虎/30 → 4 肖各 30 = 120（不是 17 号×30=510）
+        r = save(pg, "蛇马羊虎/30", "F8")
+        chk("C8 生肖/价按每肖：120 元 4 笔", r["amt"] == 120 and len(r["lines"]) == 4, str(r))
+        r = save(pg, "马虎狗蛇猪鼠鸡/50", "F8b")
+        chk("C8b 七肖/50 = 350 元", r["amt"] == 350 and len(r["lines"]) == 7, str(r))
+        # C8c 写明了「各数/各号」仍按每号算，不被每肖覆盖
+        r = save(pg, "特虎各数30", "F8c")
+        chk("C8c 特虎各数30 仍按每号 120 元", r["amt"] == 120 and len(r["lines"]) == 1, str(r))
+        # C8d 显式「各肖」写法同样按每肖
+        r = save(pg, "蛇马羊虎各肖30", "F8d")
+        chk("C8d 显式各肖 120 元 4 笔", r["amt"] == 120 and len(r["lines"]) == 4, str(r))
+
         br.close()
     httpd.shutdown()
-    print("\n%d/%d 通过" % (9 + 3 - len(fails), 12))
+    print("\n%d/%d 通过" % (13 + 3 - len(fails), 16))
     sys.exit(1 if fails else 0)
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.61</title>
+<title>录单 · v61.62</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1458,7 +1458,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.61';
+var APP_VER = 'v61.62';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -12050,7 +12050,12 @@ function doSave(overrideText){
     line = line.replace(/^新\s*[、，,：:]?\s*/, '');
     line = line.replace(/[、，,．.]?\s*(这样|那样|新|澳|个)\s*$/g, '').trim();
     // F-330 行末斜杠金额归一：号串/价（07 18 34/80、…45./5）→ 各价；样本斜杠不作号串内分隔
-    line = line.replace(/\/\s*([0-9]+(?:\.\d+)?)\s*$/, '各$1');
+    // F-334：纯生肖串 + 「/价」时价是「每肖」价（蛇马羊虎/30 = 4 肖各 30 = 120），标「各肖」走每肖档，不当号码摊
+    if(/^(?:特肖?)?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,})\s*\/\s*([0-9]+(?:\.\d+)?)\s*$/.test(line)){
+      line = line.replace(/^特肖?/, '').replace(/^(\s*)([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,})\s*\/\s*([0-9]+(?:\.\d+)?)\s*$/, '特$2各肖$3');
+    } else {
+      line = line.replace(/\/\s*([0-9]+(?:\.\d+)?)\s*$/, '各$1');
+    }
     // F-330「X有」→ 连肖归一：二有/三有/四有/五有（生肖在前或在后）
     var _youMap = {二:'二连肖',三:'三连肖',四:'四连肖',五:'五连肖'};
     var _youM = line.match(/^([二三四五])有\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]+)(.*)$/);
@@ -12073,9 +12078,10 @@ function doSave(overrideText){
     line = line.replace(/包\s*([0-9](?:\s*[.、,，/]\s*[0-9])+)\s*尾/g, '尾$1');
     line = line.replace(/^特[，,、]\s*/, '');
     // 裸生肖+量词(各/数/号 任意顺序)+金额 → 自动加"特"；「数各/各数/数」按各号归一为「各数」；量词空的裸肖交回既有歧义链路
-    var _bzM = line.match(/^([马蛇龙兔虎牛鼠猪狗鸡猴羊]+)\s*([各数号]{1,2})\s*([0-9]+(?:\.[0-9]+)?)(.*)$/);
+    var _bzM = line.match(/^([马蛇龙兔虎牛鼠猪狗鸡猴羊]+)\s*([各数号肖位个]{1,2})\s*([0-9]+(?:\.[0-9]+)?)(.*)$/);
     if(_bzM){
-      var _bzQ = _bzM[2], _bzQN = /[数号]/.test(_bzQ) ? '各数' : '各';
+      // F-334：裸生肖带「各肖/每肖」保持每肖语义（不能压成「各」被当每号摊）
+      var _bzQ = _bzM[2], _bzQN = /肖/.test(_bzQ) ? '各肖' : (/[数号]/.test(_bzQ) ? '各数' : '各');
       line = '特' + _bzM[1] + _bzQN + _bzM[3] + _bzM[4];
     }
     return line;
@@ -12200,7 +12206,10 @@ function doSave(overrideText){
       const hasEach = /各|每/.test(txMatch[2]);
       // F-330：总单批量语境按三态默认档自动处理（每号各X/每肖各X/存未识别区）；个人账仍走原弹窗
       if(zdanCtx && zdanCtx.on){
-        var _tz = zdanLoadTzod();
+        // F-334：写明了「各肖/每肖」按每肖，「各数/各号/每个/每位」按每号；只有没写清时才看三态默认档
+        var _tz = /肖/.test(txMatch[2]) ? 'perZod'
+                : /[数号个位]/.test(txMatch[2]) ? 'perNum'
+                : zdanLoadTzod();
         if(_tz === 'unrecog'){ _zdanAbortAbsorb(text,'特肖多肖归属待选择（各肖/各数）'); return; }
         if(_tz === 'perNum'){
           window.__txRawMap = window.__txRawMap || {};
