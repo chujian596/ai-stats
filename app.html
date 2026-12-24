@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.60</title>
+<title>录单 · v61.61</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1458,7 +1458,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.60';
+var APP_VER = 'v61.61';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9332,6 +9332,8 @@ function normalizeBlockCarryPrice(lines){
   var arr = lines.slice();
   // 纯正则提取价格；本层禁止调用有全局副作用的 parseLine，避免污染弹窗选择状态
   function extractPrice(s){
+    // F-334：整行只有号码（≥3 个数字块、无各/每/元与玩法词）时，末块不当金额
+    if(!/[各每元平特连肖波中头尾号数复]/.test(s) && (String(s).replace(/\D/g,' ').trim().split(/\s+/).length) >= 3) return null;
     var m = s.match(/各(?:组|数|号|个|肖)?\s*([0-9]+(?:\.[0-9]+)?)/);
     if(m) return parseFloat(m[1]);
     var mt = s.match(/([0-9]+(?:\.[0-9]+)?)\s*元?$/);
@@ -9367,6 +9369,8 @@ function normalizeBlockCarryPrice(lines){
       var below = null;
       for(var k = idx + 1; k < block.length; k++){ if(block[k].hasPrice){ below = block[k].price; break; } }
       var p = above !== null ? above : below;
+      // F-334：号串尾部有粘连长数字（…48 4920）时价不明，不承前，留未识别让人工补
+      if(/\d{3,}/.test(String(rec.line))) p = null;
       if(p > 0){
         rec.line = String(rec.line).trim() + ' 各' + p;
         rec.hasPrice = true; rec.price = p;
@@ -11961,6 +11965,8 @@ function doSave(overrideText){
     text = text.replace(/(\d)\s*[，,]\s*(?=\d{2}(?:\.\d{2})*(?:二中二|三中三|三中二))/g, '$1\n');
     // F-330：组合段金额后逗号接点号分隔裸号串+各/每价时断行（…30，15.36.19.12各15）；号串内部逗号后非点号串，不误拆
     text = text.replace(/(\d)\s*[，,]\s*(?=\d{2}(?:\.\d{2})+\s*(?:各|每|个))/g, '$1\n');
+    // F-334：某段已带价后，逗号接「裸号+各价」另起一段（…各5，27各20）→ 断行，避免后段价套到前段所有号
+    text = text.replace(/((?:各|每)\s*[号数肖位个码]?\s*[0-9]+(?:\.[0-9]+)?)\s*[，,]\s*(?=\d{2}\s*(?:各|每)\s*[0-9])/g, '$1\n');
     // F-326 A3：点号分句——仅玩法词/生肖前的点号断行，号串内部点号（35.32.各40）不动
     text = text.replace(/(\d)\s*\.\s*(?=(?:平特|连肖|特肖|红波|蓝波|绿波|二中二|三中二|三中三|[马蛇龙兔虎牛鼠猪狗鸡猴羊]))/g, '$1\n');
     text = text.replace(/『C(\d+)』/g, function(m, i){ return _cp[+i]; });
@@ -12059,6 +12065,8 @@ function doSave(overrideText){
     line = line.replace(/(平特肖?)([马蛇龙兔虎牛鼠猪狗鸡猴羊])一(\d)/g, '$1$2$3');
     line = line.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])号各/g, '$1各');
     line = line.replace(/(\d{2})号各/g, '$1各');
+    // F-334：号串末段被空格拆开（44.4 5各10 → 44.45各10），只并「点号串+单数字 空格 单数字+各/每/行尾」
+    line = line.replace(/(\d{2}\.\d)\s+(\d)(?=\s*(?:各|每|$))/g, '$1$2');
     // F-330 叠量词去重：各数各数→各数、各号各号→各号、各各→各、量词尾字重复只留一个；不动号码
     line = line.replace(/各数各数/g, '各数').replace(/各号各号/g, '各号').replace(/各各/g, '各').replace(/([数号个肖位码])\1+/g, '$1');
     // F-330 包尾归一：包1.2.3尾 → 尾1.2.3（复用现有多尾链路）；剥行首孤立「特，/特、」前缀（特肖/特马/特鼠保留）
@@ -12072,6 +12080,23 @@ function doSave(overrideText){
     }
     return line;
   }).filter(l => l !== '').join('\n');
+  // F-334：长号串被微信/手打断成多行——连续纯号串行接到带价行，合并成一注（价在末行也认）
+  (function(){
+    var _pure = function(x){ return !/\d{3,}/.test(x) && /^\d{1,2}(?:[\s,，、.]+\d{1,2})+$/.test(x); };
+    var _wp   = function(x){ return /^\d/.test(x) && /(?:各|每)\s*[号数肖位个]?\s*[0-9]+(?:\.[0-9]+)?\s*$/.test(x) && /[\s,，、.]\d/.test(x); };
+    var _ls = text.split('\n'), _out = [];
+    for(var _i=0; _i<_ls.length; _i++){
+      var _cur = _ls[_i];
+      if(!_pure(_cur)){ _out.push(_cur); continue; }
+      var _buf = _cur, _j = _i;
+      while(_j+1 < _ls.length && (_pure(_ls[_j+1]) || _wp(_ls[_j+1]))){
+        _j++; _buf += ' ' + _ls[_j];
+        if(_wp(_ls[_j])) break;
+      }
+      _out.push(_buf); _i = _j;
+    }
+    text = _out.join('\n');
+  })();
   if(!_isOverride) document.getElementById('input').value = text;
   // 一行里出现多个"多号产品+金额" → 一次弹窗全选完，不用弹多次
   try {
