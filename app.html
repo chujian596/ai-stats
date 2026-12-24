@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.56</title>
+<title>录单 · v61.57</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -433,6 +433,22 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 /* ===== F-329 总单（合伙大盘口）样式，zd 前缀隔离现有样式 ===== */
 .zd-block{padding:12px 0 4px}
 .zd-title{font-size:12px;color:#666;font-weight:600;margin:4px 0 8px}
+.zd-tzod-opt{display:flex;align-items:center;gap:10px;border:1px solid #d9dde3;background:#fff;border-radius:12px;padding:11px 12px;margin-bottom:10px;cursor:pointer;user-select:none}
+.zd-tzod-opt.sel{border-color:#2457d6;background:#f3f7ff}
+.zd-tzod-radio{width:18px;height:18px;border-radius:50%;border:2px solid #c4c8cf;flex:0 0 18px;position:relative}
+.zd-tzod-opt.sel .zd-tzod-radio{border-color:#2457d6}
+.zd-tzod-opt.sel .zd-tzod-radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:#2457d6}
+.zd-tzod-main{font-size:14px;font-weight:700;color:#1a1a1a}
+.zd-tzod-sub{font-size:11px;color:#666;margin-left:auto;text-align:right;line-height:1.5}
+.zd-unrecog-item{border:1px solid #eee;border-radius:12px;padding:10px;margin:8px 0;background:#fafbfc}
+.zd-unrecog-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.zd-unrecog-head input[type=checkbox]{width:18px;height:18px;flex:0 0 18px}
+.zd-unrecog-partner{flex:1;font-size:14px;font-weight:700;color:#111}
+.zd-unrecog-raw{font-size:13px;color:#333;background:#fff;border:1px dashed #d9dde3;border-radius:8px;padding:7px 9px;margin-bottom:6px;line-height:1.5;word-break:break-all}
+.zd-unrecog-msg{font-size:12px;color:#b4551f;margin-bottom:6px}
+.zd-unrecog-edit{margin-bottom:8px}
+.zd-unrecog-acts{display:flex;gap:8px}
+.zd-unrecog-acts .zd-save{flex:1;padding:8px;font-size:13px}
 .zd-title-row{display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px;gap:10px}
 .zd-title-row span{font-size:12px;color:#666;font-weight:600}
 .zd-chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -656,6 +672,28 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
       </div>
     </div>
 
+    <div class="zd-block" id="zdanTzodBlock">
+      <div class="zd-title">特肖多肖默认算法</div>
+      <div class="zd-hint" style="margin-bottom:8px">只对没写「各号/各数」的特肖多肖生效；写了各号/各数的照旧按号。仅总单生效，个人账仍弹窗选择。</div>
+      <div id="zdanTzodOpts">
+        <div class="zd-tzod-opt" data-mode="perNum" onclick="zdanPickTzod('perNum')">
+          <span class="zd-tzod-radio"></span>
+          <span class="zd-tzod-main">每号各 X</span>
+          <span class="zd-tzod-sub">生肖展开全部号码，每个号各 X；本金 = 号数 × X</span>
+        </div>
+        <div class="zd-tzod-opt" data-mode="perZod" onclick="zdanPickTzod('perZod')">
+          <span class="zd-tzod-radio"></span>
+          <span class="zd-tzod-main">每肖各 X</span>
+          <span class="zd-tzod-sub">每个肖收一笔 X；本金 = 肖数 × X</span>
+        </div>
+        <div class="zd-tzod-opt" data-mode="unrecog" onclick="zdanPickTzod('unrecog')">
+          <span class="zd-tzod-radio"></span>
+          <span class="zd-tzod-main">存未识别区</span>
+          <span class="zd-tzod-sub">不自动落账，整块进未识别区，人工改选 / 改文案</span>
+        </div>
+      </div>
+    </div>
+
     <div class="zd-block">
       <div class="zd-title">玩法屏蔽（两级：类目 → 子玩法；关闭的不计入本总单，底账保留）</div>
       <div class="tog-grid" id="zdanChips">
@@ -688,6 +726,18 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
     <div class="zd-block">
       <div class="zd-title-row"><span>按分组（手动选堆，点开看单笔明细）</span><button class="zd-undo-btn" onclick="zdanUndoLast()">撤销上一条</button></div>
       <div id="zdanGrps"></div>
+    </div>
+
+    <div class="zd-block" id="zdanUnrecogBlock" style="display:none">
+      <div class="zd-title-row">
+        <span>无法识别（<span id="zdanUnrecogCount">0</span>）</span>
+        <div style="display:flex;gap:10px;align-items:center">
+          <label style="font-size:12px;color:#666;display:flex;align-items:center;gap:6px"><input type="checkbox" id="zdanUnrecogAll" onchange="zdanToggleAllUnrecog(this.checked)">全选</label>
+          <button class="zd-undo-btn" onclick="zdanRecheckSelectedUnrecog()">勾选重录</button>
+        </div>
+      </div>
+      <div class="zd-hint">这些单子没认出来，不计入本金 / 赔付 / 盈亏；改好文案重新录入，成功后自动移出本区。</div>
+      <div id="zdanUnrecog"></div>
     </div>
 
     <div class="zd-hint zd-hint-toggle" onclick="zdanToggleHint()"><span id="zdanHintArrow">▾</span> 口径说明（点击展开）</div>
@@ -1396,7 +1446,7 @@ var OWNER_FP = ['780a7275fbd28a02', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.56';
+var APP_VER = 'v61.57';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9190,6 +9240,56 @@ function lxBareZodGroup(line){
   var m = s.match(new RegExp('^(?:(香港|澳门|澳|港)\\s*)?(' + LX_ZOD + '{2,5})$'));
   return m ? { prefix: m[1]||'', zods: m[2] } : null;
 }
+function _zhNumZod(s){ if(/^\d+$/.test(s)) return parseInt(s,10); var Z={一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10}; return Z[s]||null; }
+function _parseFushiTagZod(s){
+  var t=String(s||'');
+  var m=t.match(/([二三四五六七八九十\d])\s*肖?\s*复\s*式?\s*([二三四五六七八九十\d])/);
+  if(m) return {total:_zhNumZod(m[1]), pick:_zhNumZod(m[2])};
+  m=t.match(/复\s*([二三四五六七八九十\d])/);
+  if(m) return {total:null, pick:_zhNumZod(m[1])};
+  m=t.match(/([二三四五六七八九十\d])\s*肖?\s*复/);
+  if(m) return {total:null, pick:_zhNumZod(m[1])};
+  return null;
+}
+function _zodiacFushiComb(arr, k){
+  var res=[];
+  (function walk(start, picked){
+    if(picked.length===k){ res.push(picked.slice()); return; }
+    for(var i=start;i<arr.length;i++){ picked.push(arr[i]); walk(i+1,picked); picked.pop(); }
+  })(0,[]);
+  return res;
+}
+function expandZodiacFushi(line){
+  var s=String(line||'').trim(), Z='马蛇龙兔虎牛鼠猪狗鸡猴羊';
+  var zm=s.match(new RegExp('^(['+Z+']{2,})'));
+  if(!zm) return null;
+  var zs=zm[1], tag=_parseFushiTagZod(s);
+  if(!tag||!tag.pick) return null;
+  var amtM=s.match(/(?:各|每|个|组)?\s*([0-9]+(?:\.[0-9]+)?)\s*$/);
+  if(!amtM) return null;
+  var amt=amtM[1], pick=tag.pick;
+  if(pick<2||pick>5||pick>zs.length) return null;
+  var comb=_zodiacFushiComb(zs.split(''),pick);
+  return comb.map(function(c){ return '连肖'+c.join('')+'各'+amt; }).join('\n');
+}
+// F-330：行内多段特肖/裸肖「生肖各X」分句——两段及以上生肖段时拆成独立行；
+// 仅认生肖段，号串/波色/组合/平特/连肖不参与，避免拆残号码串。
+function splitMultiZodSegments(line){
+  var L = String(line || '').trim();
+  if(!L) return L;
+  var zod = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
+  var segRe = new RegExp('特?[' + zod + ']+\\s*(?:各|数|号|个|肖|位)?\\s*[0-9]+(?:\\.[0-9]+)?', 'g');
+  var matches = [], m;
+  while((m = segRe.exec(L)) !== null) matches.push({ s: m.index, e: m.index + m[0].length });
+  if(matches.length < 2) return L;
+  var out = L.slice(0, matches[1].s).trim();
+  for(var i = 1; i < matches.length; i++){
+    out += '\n' + L.slice(matches[i].s, matches[i].e).trim();
+  }
+  var tail = L.slice(matches[matches.length - 1].e).trim();
+  if(tail) out += tail;
+  return out;
+}
 function normalizeLianxiaoBlocks(lines){
   var out = lines.slice();
   for(var i=0;i<out.length;i++){
@@ -11819,8 +11919,8 @@ function doSave(overrideText){
   var _isOverride = (overrideText !== undefined && overrideText !== null);
   var _rawIn = (document.getElementById('input') || {}).value || '';
   let text = _isOverride ? String(overrideText) : document.getElementById('input').value;
-  // 混搭/多类：分号先拆行；同一行不同玩法前缀前也拆行，避免组合词互相吞并
-  text = text.replace(/[；;]/g, '\n');
+  // 混搭/多类：分号先拆行；同一行不同玩法前缀前也拆行，避免组合词互相吞并；句号作注末分隔，不进号串/金额
+  text = text.replace(/[；;]/g, '\n').replace(/。/g, '\n');
   // F-315 K：括号加注（8：44各200）拆成独立行解析，避免括号导致整行/整批阻断
   text = text.replace(/[（(]([^（）()]*)[）)]/g, '\n$1\n');
   // F-314 P6：英文逗号当注分隔（100,连肖… / 100,马龙…）；组合码「产品:号码,号码」先保护，号码逗号不动。
@@ -11829,7 +11929,11 @@ function doSave(overrideText){
     text = text.replace(/(二中二|三中三|三中二):(\d{2}(?:,\d{2})+)/g, function(m){
       _cp.push(m); return '『C'+(_cp.length-1)+'』';
     });
-    text = text.replace(/(\d)\s*,\s*(?=(?:平特|连肖|特肖|红波|蓝波|绿波|二中二|三中二|三中三|[马蛇龙兔虎牛鼠猪狗鸡猴羊]))/g, '$1\n');
+    text = text.replace(/(\d)\s*[，,]\s*(?=(?:平特|连肖|特肖|红波|蓝波|绿波|二中二|三中二|三中三|[马蛇龙兔虎牛鼠猪狗鸡猴羊]))/g, '$1\n');
+    // F-330：逗号后紧跟「号串+组合词」的下一注断行（31.43二中二40，19.46二中二30）；裸「各」号串不断，避免号串被逗号拆残
+    text = text.replace(/(\d)\s*[，,]\s*(?=\d{2}(?:\.\d{2})*(?:二中二|三中三|三中二))/g, '$1\n');
+    // F-330：组合段金额后逗号接点号分隔裸号串+各/每价时断行（…30，15.36.19.12各15）；号串内部逗号后非点号串，不误拆
+    text = text.replace(/(\d)\s*[，,]\s*(?=\d{2}(?:\.\d{2})+\s*(?:各|每|个))/g, '$1\n');
     // F-326 A3：点号分句——仅玩法词/生肖前的点号断行，号串内部点号（35.32.各40）不动
     text = text.replace(/(\d)\s*\.\s*(?=(?:平特|连肖|特肖|红波|蓝波|绿波|二中二|三中二|三中三|[马蛇龙兔虎牛鼠猪狗鸡猴羊]))/g, '$1\n');
     text = text.replace(/『C(\d+)』/g, function(m, i){ return _cp[+i]; });
@@ -11846,7 +11950,23 @@ function doSave(overrideText){
   // 只在平特单肖带价后面紧跟组合玩法时拆行，拆完各自按自己的价算。
   text = text.replace(/(平(?:特)?[马蛇龙兔虎牛鼠猪狗鸡猴羊]\s*(?:各\s*)?[0-9]+(?:\.[0-9]+)?)\s*(?=(?:三中三|三中二|二中二))/g, '$1\n');
   text = text.replace(/(红波|蓝波|绿波)\s*(大|小)\s*(单|双)/g, '$1$3$2');
+  // F-330：多色并列（蓝绿波/红蓝波…）先拆成每色一行；必须在歧义扫描/特肖分支之前完成，否则会被当成生肖歧义拦下
+  (function(){
+    var _lines = text.split('\n');
+    for(var _i=0; _i<_lines.length; _i++){
+      var _L = _lines[_i];
+      var _ch = [...new Set((_L.match(/[红蓝绿]波?/g)||[]).map(function(x){return x[0];}))];
+      if(_ch.length < 2) continue;
+      var _sd = (_L.match(/单数|双数|单|双/)||[''])[0];
+      var _dx = (_L.match(/大数|小数|大|小/)||[''])[0];
+      var _price = (_L.match(/(?:各|每)\s*[号数码]?\s*[0-9零一二两三四五六七八九十百]+/)||[''])[0];
+      _lines.splice(_i, 1, ..._ch.map(function(c){ return c+'波'+_sd+_dx+(_price?(' '+_price):''); }));
+    }
+    text = _lines.join('\n');
+  })();
   text = text.replace(/\s+(?=(?:特号|特肖|特马|平特|平肖|连肖|二中二|三中二|三中三|红波|蓝波|绿波|合数|头|尾))(?![^\n]*复式)/g, '\n');
+  // 行内多段生肖「各X」拆成独立行（须在生肖空格合并之前，避免两段被连成一串）
+  text = text.split('\n').map(splitMultiZodSegments).join('\n');
   // 生肖之间的空格先合并，避免「特肖 龙 虎 兔 各100」被当成单个肖而漏问
   var _zchars0 = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
   text = text.replace(new RegExp('(['+_zchars0+'])[ \\t　]+(?=['+_zchars0+'])', 'g'), '$1');
@@ -11855,11 +11975,18 @@ function doSave(overrideText){
   // 「每肖」明确是每生肖；「每」单写等同于「各」，走歧义确认
   text = text.replace(/每肖/g, '各肖').replace(/每位/g, '每个').replace(/每(?=\s*[0-9])/g, '各');
   // 中文金额先转，避免「各一百」在歧义检测前漏掉
+  // F-330：号码粘连中文金额先补「各」（16二十→16各二十 / 29九十→29各九十），避免转金额后并进号码成 1620/2990
+  (function(){
+    var _amt = '二十|三十|四十|五十|六十|七十|八十|九十|十|[一二三四五六七八九]';
+    text = text.replace(new RegExp('(\\d{2})\\s*('+_amt+')(?=[，,。、\\s]|米|斤|个|新|澳|$)','g'), '$1各$2');
+  })();
   text = text.replace(/一百二十/g,'120').replace(/一百/g,'100').replace(/两百/g,'200').replace(/三百/g,'300').replace(/壹佰/g,'100').replace(/贰佰/g,'200');
   text = text.replace(/二十/g,'20').replace(/三十/g,'30').replace(/四十/g,'40').replace(/五十/g,'50').replace(/六十/g,'60').replace(/七十/g,'70').replace(/八十/g,'80').replace(/九十/g,'90');
   // F-326 A7：先转十一~十九，再补裸「十」=10；避免「十二」被裸十规则拆成 10、2
   text = text.replace(/十一/g,'11').replace(/十二/g,'12').replace(/十三/g,'13').replace(/十四/g,'14').replace(/十五/g,'15').replace(/十六/g,'16').replace(/十七/g,'17').replace(/十八/g,'18').replace(/十九/g,'19');
   text = text.replace(/十/g,'10');
+  // F-330：单字中文金额「各五/各三…」→ 各数字（各号/各数语境不动）
+  text = text.replace(/各([一二三四五六七八九])(?=[，,。、\s]|米|斤|个|新|澳|$)/g, function(m,z){ var _zm={一:1,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9}; return '各'+_zm[z]; });
   // F-326 A6：数字与尾/头之间被空格断开时先合并（9 尾各号40 → 9尾各号40），避免被切成裸号 + 缺目标尾注
   text = text.replace(/(\d)\s+(尾|头)/g, '$1$2');
   // 尾数/头数语序统一：头0 100 / 尾0 100 → 0头100 / 0尾100（必须在分行前做）
@@ -11882,10 +12009,39 @@ function doSave(overrideText){
   text = text.split('\n').map(line => {
     line = line.trim();
     if(!line) return ''; // 空行保留作分隔
+    // F-330 生肖复式：N肖选k 展开成 C(N,k) 注 k 连肖，须在连肖/裸肖归一之前
+    var _fz = expandZodiacFushi(line);
+    if(_fz) return _fz;
     if(/^共\s*[0-9]/.test(line)) return ''; // 跳过汇总行
-    // 裸生肖+各+金额 → 自动加"特"（支持各号/各数/各）
-    if(/^[马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,}\s*各\s*(?:号|数)?\s*[0-9]/.test(line)){
-      line = '特' + line;
+    // F-330 群消息归一：剥行首孤立盘口标记「新」(新澳门)；剥行尾孤立口语/量词标记
+    line = line.replace(/^新\s*[、，,：:]?\s*/, '');
+    line = line.replace(/[、，,．.]?\s*(这样|那样|新|澳|个)\s*$/g, '').trim();
+    // F-330 行末斜杠金额归一：号串/价（07 18 34/80、…45./5）→ 各价；样本斜杠不作号串内分隔
+    line = line.replace(/\/\s*([0-9]+(?:\.\d+)?)\s*$/, '各$1');
+    // F-330「X有」→ 连肖归一：二有/三有/四有/五有（生肖在前或在后）
+    var _youMap = {二:'二连肖',三:'三连肖',四:'四连肖',五:'五连肖'};
+    var _youM = line.match(/^([二三四五])有\s*([马蛇龙兔虎牛鼠猪狗鸡猴羊]+)(.*)$/);
+    if(_youM){ line = _youMap[_youM[1]] + _youM[2] + _youM[3]; }
+    else {
+      var _youM2 = line.match(/^([马蛇龙兔虎牛鼠猪狗鸡猴羊]+)([二三四五])有(.*)$/);
+      if(_youM2){ line = _youMap[_youM2[2]] + _youM2[1] + _youM2[3]; }
+    }
+    // F-330 生肖异体别名归一：㺅（猴异体）→ 猴，须在生肖正则之前先做
+    line = line.replace(/㺅/g, '猴');
+    // F-330 杂字剥除：平特肖后冗余「一」（平特肖狗一200 → 平特肖狗200）；生肖/号码与「各」之间冗余「号」（虎号各5 / 02.23号各15）；不动「各号/每号」
+    line = line.replace(/(平特肖?)([马蛇龙兔虎牛鼠猪狗鸡猴羊])一(\d)/g, '$1$2$3');
+    line = line.replace(/([马蛇龙兔虎牛鼠猪狗鸡猴羊])号各/g, '$1各');
+    line = line.replace(/(\d{2})号各/g, '$1各');
+    // F-330 叠量词去重：各数各数→各数、各号各号→各号、各各→各、量词尾字重复只留一个；不动号码
+    line = line.replace(/各数各数/g, '各数').replace(/各号各号/g, '各号').replace(/各各/g, '各').replace(/([数号个肖位码])\1+/g, '$1');
+    // F-330 包尾归一：包1.2.3尾 → 尾1.2.3（复用现有多尾链路）；剥行首孤立「特，/特、」前缀（特肖/特马/特鼠保留）
+    line = line.replace(/包\s*([0-9](?:\s*[.、,，/]\s*[0-9])+)\s*尾/g, '尾$1');
+    line = line.replace(/^特[，,、]\s*/, '');
+    // 裸生肖+量词(各/数/号 任意顺序)+金额 → 自动加"特"；「数各/各数/数」按各号归一为「各数」；量词空的裸肖交回既有歧义链路
+    var _bzM = line.match(/^([马蛇龙兔虎牛鼠猪狗鸡猴羊]+)\s*([各数号]{1,2})\s*([0-9]+(?:\.[0-9]+)?)(.*)$/);
+    if(_bzM){
+      var _bzQ = _bzM[2], _bzQN = /[数号]/.test(_bzQ) ? '各数' : '各';
+      line = '特' + _bzM[1] + _bzQN + _bzM[3] + _bzM[4];
     }
     return line;
   }).filter(l => l !== '').join('\n');
@@ -11893,9 +12049,9 @@ function doSave(overrideText){
   // 一行里出现多个"多号产品+金额" → 一次弹窗全选完，不用弹多次
   try {
     var _mzItems = scanMultiZodPairs(text);
-    if(_mzItems.length >= 2){ showMultiDlg(_mzItems, text); return; }
+    if(_mzItems.length >= 2){ if(!_zdanAbortAbsorb(text,'多注配对待选择')) showMultiDlg(_mzItems, text); return; }
     var _miItems = scanMultiItems(text);
-    if(_miItems.length >= 2){ showMultiDlg(_miItems, text); return; }
+    if(_miItems.length >= 2){ if(!_zdanAbortAbsorb(text,'多注配对待选择')) showMultiDlg(_miItems, text); return; }
   } catch(e){}
   // 多肖 / 波色 只要没写「各数/各号」，一律先问算法（含中文金额、光写「各100」）
   try {
@@ -11905,8 +12061,11 @@ function doSave(overrideText){
       _ambHit = scanAmbigAmount(text, _ambHit.idx + 1);
     }
     if(_ambHit && !window._multiAnswered){
-      showAmbigAmountDlg(_ambHit, text);
-      return;
+      // F-330：总单批量语境的特肖多肖/波色歧义交给后面三态默认档分支处理，不在此弹窗/吸收
+      if(!(zdanCtx && zdanCtx.on && (_ambHit.kind === 'zod' || _ambHit.kind === 'wave'))){
+        if(!_zdanAbortAbsorb(text,'玩法归属待选择（各肖/各数）')) showAmbigAmountDlg(_ambHit, text);
+        return;
+      }
     }
     window._multiAnswered = false;
   } catch(e){}
@@ -11925,6 +12084,7 @@ function doSave(overrideText){
       document.getElementById('input').value = text;
     } else if(pingMatch && !/[数号]/.test(pingMatch[2])){
       const pz = pingMatch[1], pp = parseFloat(pingMatch[3]);
+      if(_zdanAbortAbsorb(text,'平特多肖归属待选择（每肖/平分）')) return;
       const ov = document.createElement('div');
       ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
       ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:340px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
@@ -11986,7 +12146,30 @@ function doSave(overrideText){
       const zods = txMatch[1];
       const price = parseFloat(txMatch[3]);
       const hasEach = /各|每/.test(txMatch[2]);
-      {
+      // F-330：总单批量语境按三态默认档自动处理（每号各X/每肖各X/存未识别区）；个人账仍走原弹窗
+      if(zdanCtx && zdanCtx.on){
+        var _tz = zdanLoadTzod();
+        if(_tz === 'unrecog'){ _zdanAbortAbsorb(text,'特肖多肖归属待选择（各肖/各数）'); return; }
+        if(_tz === 'perNum'){
+          window.__txRawMap = window.__txRawMap || {};
+          text = text.replace(/(?<!平)特肖?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,})\s*(?:各|数|号|个|肖|位)*\s*([0-9]+(?:\.[0-9]+)?)/g,
+            (m, zm, amtM) => {
+              const _nums3 = [];
+              zm.split('').forEach(z => (NUM2ZODIAC_REV[z]||[]).forEach(n => _nums3.push(String(n).padStart(2,'0'))));
+              const bare = _nums3.join(' ') + '各' + amtM;
+              window.__txRawMap[bare.replace(/[米元块钱圆RMBrmb\s]/g,'')] = m;
+              return bare;
+            });
+          document.getElementById('input').value = text;
+          _texiaoChoice = 'perNum';
+        } else {
+          text = text.replace(/(?<!平)特肖?([马蛇龙兔虎牛鼠猪狗鸡猴羊]{1,})\s*(?:各|数|号|个|肖|位)*\s*([0-9]+(?:\.[0-9]+)?)/g,
+            (m, zm, amtM) => zm.split('').map(z => '特' + z + amtM).join('\n'));
+          document.getElementById('input').value = text;
+          _texiaoChoice = 'perZod';
+        }
+      } else if(_zdanAbortAbsorb(text,'特肖多肖归属待选择（各肖/各数）')) return;
+      else {
         let numCount = 0;
         zods.split('').forEach(z => { numCount += ((NUM2ZODIAC_REV[z] || []).length); });
         const ov = document.createElement('div');
@@ -12092,6 +12275,11 @@ function doSave(overrideText){
           window._waveChoice = PARSE_DEFAULTS.waveAmount;
           window._waveCanonical = canonical;
           if(PARSE_DEFAULTS.waveAmount === 'perNum') window._waveLastPerNum = true;
+        } else if(zdanCtx && zdanCtx.on){
+          // F-330：总单批量语境波色默认各号各 X（不弹窗、不吸收）；个人账仍走下面弹窗
+          window._waveChoice = 'perNum';
+          window._waveCanonical = canonical;
+          window._waveLastPerNum = true;
         } else {
           const numCount = prodDef.links.length;
           window.__ambigAbort = true;
@@ -12610,38 +12798,48 @@ function doSave(overrideText){
     }
   });
   if(errors.length > 0){
-    // 报错后复位：一次识别失败不再拖累下一次
-    _texiaoChoice = null;
-    window.__ambigAbort = false;
-    window._waveChoice = null;
-    window._waveCanonical = null;
-    window._waveLastPerNum = false;
-    var _inp = document.getElementById('input');
-    if(_inp && !_isOverride && _rawIn) _inp.value = _rawIn;
-    // 整批原子：一行失败，整批不落账；但失败原文要全量留存，不能只留前10行
     var _allFails = (window.__failedLines || []).slice(0, 200);
     window.__failedLines = [];
-    var _logFails = _allFails.slice(0, 30);
-    if(_allFails.length){
-      _logFails.forEach(function(f){
-        // 原文里的号码一律先抽出来存进日志：没识别成功也要留痕，不能日志里“没有号码”
-        var _rawS = String(f.raw || '');
-        var _nums = [];
-        try{ _nums = (typeof extractNumsFromLine === 'function') ? extractNumsFromLine(_rawS) : []; }catch(e){ _nums = []; }
-        logErr('parse', f.msg || '未知解析错误', {line: f.idx || 0, rawLen: _rawS.length, raw: _rawS.slice(0,500), nums: _nums, numsText: _nums.join('.'), day: (billBookDate() || billToday()), failedTotal: errors.length});
-      });
-      if(_allFails.length > _logFails.length){
-        logErr('parse', '本批共 ' + _allFails.length + ' 行无法识别，错误日志仅列前 ' + _logFails.length + ' 行；完整原文见失败批次上报', {day: (billBookDate() || billToday()), failedTotal: errors.length});
-      }
+    if(zdanCtx.on){
+      // 总单语境：认得出的照常落总单，认不出的进「未识别区」，不整批拦截、不弹整批失败框
+      _allFails.forEach(function(f){ zdanPushUnrecog(zdanCtx.partner || '', f.raw, f.msg); });
+      _texiaoChoice = null;
+      window.__ambigAbort = false;
+      window._waveChoice = null;
+      window._waveCanonical = null;
+      window._waveLastPerNum = false;
     } else {
-      logErr('parse', errors[0] || '未知解析错误', {rawLen: String(typeof _rawIn !== 'undefined' ? _rawIn : '').length, raw: String(typeof _rawIn !== 'undefined' ? _rawIn : '').slice(0,500), day: (billBookDate() || billToday())});
+      // 个人账：整批原子，一行失败整批不落账（原样，口径不动）
+      _texiaoChoice = null;
+      window.__ambigAbort = false;
+      window._waveChoice = null;
+      window._waveCanonical = null;
+      window._waveLastPerNum = false;
+      var _inp = document.getElementById('input');
+      if(_inp && !_isOverride && _rawIn) _inp.value = _rawIn;
+      // 整批原子：一行失败，整批不落账；但失败原文要全量留存，不能只留前10行
+      var _logFails = _allFails.slice(0, 30);
+      if(_allFails.length){
+        _logFails.forEach(function(f){
+          // 原文里的号码一律先抽出来存进日志：没识别成功也要留痕，不能日志里“没有号码”
+          var _rawS = String(f.raw || '');
+          var _nums = [];
+          try{ _nums = (typeof extractNumsFromLine === 'function') ? extractNumsFromLine(_rawS) : []; }catch(e){ _nums = []; }
+          logErr('parse', f.msg || '未知解析错误', {line: f.idx || 0, rawLen: _rawS.length, raw: _rawS.slice(0,500), nums: _nums, numsText: _nums.join('.'), day: (billBookDate() || billToday()), failedTotal: errors.length});
+        });
+        if(_allFails.length > _logFails.length){
+          logErr('parse', '本批共 ' + _allFails.length + ' 行无法识别，错误日志仅列前 ' + _logFails.length + ' 行；完整原文见失败批次上报', {day: (billBookDate() || billToday()), failedTotal: errors.length});
+        }
+      } else {
+        logErr('parse', errors[0] || '未知解析错误', {rawLen: String(typeof _rawIn !== 'undefined' ? _rawIn : '').length, raw: String(typeof _rawIn !== 'undefined' ? _rawIn : '').slice(0,500), day: (billBookDate() || billToday())});
+      }
+      try{
+        var _diagBatch = diagBuildBatch(_allFails, errors, _rawIn);
+        diagEnqueue(_diagBatch);
+      }catch(e){}
+      showParseFailDialog(_allFails, errors);
+      return;
     }
-    try{
-      var _diagBatch = diagBuildBatch(_allFails, errors, _rawIn);
-      diagEnqueue(_diagBatch);
-    }catch(e){}
-    showParseFailDialog(_allFails, errors);
-    return;
   }
   window.__failedLines = [];
 
@@ -13188,6 +13386,35 @@ var ZDAN_PARTNERS_KEY = sk('zdan_partners_v1');
 var ZDAN_FILTER_KEY = sk('zdan_filter_v1');
 var zdanCtx = { on:false, partner:'', orders:[] };
 var ZDAN_ZODIAC = '马蛇龙兔虎牛鼠猪狗鸡猴羊';
+// 总单批量语境：前置歧义/配对弹窗被中止时，把整块吸收进未识别区，不静默丢块；个人账返回 false 走原弹窗
+function _zdanAbortAbsorb(raw, reason){
+  if(zdanCtx && zdanCtx.on){ zdanPushUnrecog(zdanCtx.partner || '', String(raw||''), reason); return true; }
+  return false;
+}
+
+// ===== 群聊消息切块：按时间戳行切分，昵称归人；双层转发外层空壳剔除 =====
+var ZDAN_TIME_RE = /^\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日\s*\d{1,2}:\d{2}/;
+var ZDAN_ORDER_RE = /[0-9]|[马蛇龙兔虎牛鼠猪狗鸡猴羊]|各|平|特|尾|头|波|连|中|号|数|码|注|复式|二连|三连|四连|五连/;
+function splitChatBlocks(text){
+  var lines = String(text||'').split(/\r\n|\n/).map(function(s){ return s.trim(); });
+  var blocks = [], cur = null, pendingName = '';
+  for(var i=0;i<lines.length;i++){
+    var ln = lines[i];
+    if(!ln) continue;
+    if(ZDAN_TIME_RE.test(ln)){
+      if(cur) blocks.push(cur);
+      cur = { name: pendingName || '', time: ln, body: [] };
+      pendingName = '';
+      continue;
+    }
+    if(cur === null){ pendingName = ln; }
+    else if(ZDAN_ORDER_RE.test(ln)){ cur.body.push(ln); }
+    else { pendingName = ln; }
+  }
+  if(cur) blocks.push(cur);
+  // 双层转发：外层「昵称+时间」是空壳（无订单），剔除；内层才是真消息
+  return blocks.filter(function(b){ return b.body.length > 0; });
+}
 
 function zdanClassify(code){
   if(/^\d{2}$/.test(code)) return { cat:'特号', sub:'特号' };
@@ -13221,6 +13448,34 @@ function zdanLoadPartners(){ return _readJSONArr(ZDAN_PARTNERS_KEY).map(function
 function zdanSavePartners(arr){ return _writeJSONArr(ZDAN_PARTNERS_KEY, arr||[]); }
 function zdanLoadFilter(){ try{ return JSON.parse(localStorage.getItem(ZDAN_FILTER_KEY)||'{}')||{}; }catch(e){ return {}; } }
 function zdanSaveFilter(f){ try{ localStorage.setItem(ZDAN_FILTER_KEY, JSON.stringify(f||{})); }catch(e){} }
+
+// F-330：特肖多肖默认档（仅总单批量语境读取）：perNum=每号各X / perZod=每肖各X / unrecog=存未识别区；默认 perNum
+var ZDAN_TZOD_KEY = sk('zdan_tzod_default_v1');
+function zdanLoadTzod(){ try{ var v = localStorage.getItem(ZDAN_TZOD_KEY); return ['perNum','perZod','unrecog'].indexOf(v) >= 0 ? v : 'perNum'; }catch(e){ return 'perNum'; } }
+function zdanSaveTzod(v){ try{ if(['perNum','perZod','unrecog'].indexOf(v) >= 0) localStorage.setItem(ZDAN_TZOD_KEY, v); }catch(e){} }
+function zdanPickTzod(mode){ zdanSaveTzod(mode); zdanRenderTzod(); }
+function zdanRenderTzod(){
+  var cur = zdanLoadTzod();
+  var box = document.getElementById('zdanTzodOpts');
+  if(!box) return;
+  Array.prototype.forEach.call(box.querySelectorAll('.zd-tzod-opt'), function(el){
+    el.classList.toggle('sel', el.getAttribute('data-mode') === cur);
+  });
+}
+
+// ===== F-330 未识别区：总单语境下认不出的单子单独留痕，不计入本金/赔付/盈亏，可改文案再录 =====
+var ZDAN_UNRECOG_KEY = sk('zdan_unrecog_v1');
+function zdanLoadUnrecog(){ return _readJSONArr(ZDAN_UNRECOG_KEY).map(function(x){ return (x && x.id) ? x : null; }).filter(Boolean); }
+function zdanSaveUnrecog(list){ return _writeJSONArr(ZDAN_UNRECOG_KEY, list||[]); }
+function zdanPushUnrecog(partner, raw, msg){
+  var list = zdanLoadUnrecog();
+  list.push({
+    id:'un-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
+    partner:partner||'', raw:String(raw||''), msg:String(msg||''),
+    createdAt:new Date().toLocaleString('zh-CN',{hour12:false})
+  });
+  zdanSaveUnrecog(list);
+}
 
 function zdanBucket(){ return { qty:0, bet:0, payout:0, pnl:0 }; }
 function zdanApply(b, bet, payout){ b.qty++; b.bet+=bet; b.payout+=payout; b.pnl=b.bet-b.payout; }
@@ -18126,9 +18381,28 @@ function zdSaveOrder(){
   var t = document.getElementById('zdanTA');
   var text = t ? t.value : '';
   if(!text.trim()){ return; }
-  zdanCtx.on = true;
-  zdanCtx.partner = zdanSelPartner || '';
-  doSave(text);
+  var blocks = splitChatBlocks(text);
+  if(blocks.length <= 1){
+    // 单人整段（无时间戳或单块）：沿用当前选中伙伴
+    zdanCtx.on = true;
+    zdanCtx.partner = zdanSelPartner || '';
+    doSave(text);
+    return;
+  }
+  // 多人批量：按昵称切块逐块归人，新昵称自动进总单名册
+  var roster = zdanLoadPartners();
+  var added = [];
+  blocks.forEach(function(b){
+    var name = (b.name || '').trim();
+    if(name && roster.indexOf(name) < 0){ roster.push(name); added.push(name); }
+    zdanCtx.on = true;
+    zdanCtx.partner = name;
+    doSave(b.body.join('\n'));
+  });
+  if(added.length) zdanSavePartners(roster);
+  zdanCtx.on = false;
+  zdanCtx.partner = '';
+  if(typeof zdanRenderPartners === 'function') zdanRenderPartners();
 }
 
 function renderZdanBalls(d){
@@ -18266,6 +18540,103 @@ function zdanDelOrder(id){
   });
 }
 
+function zdanRenderUnrecog(){
+  var box = document.getElementById('zdanUnrecog'); if(!box) return;
+  var block = document.getElementById('zdanUnrecogBlock');
+  var list = zdanLoadUnrecog();
+  var cnt = document.getElementById('zdanUnrecogCount');
+  if(cnt) cnt.textContent = list.length;
+  var all = document.getElementById('zdanUnrecogAll');
+  if(!list.length){
+    if(block) block.style.display = 'none';
+    box.innerHTML = '';
+    if(all) all.checked = false;
+    return;
+  }
+  if(block) block.style.display = '';
+  var order = [], map = {};
+  list.forEach(function(it){
+    var p = it.partner || '未分组';
+    if(!map[p]){ map[p] = []; order.push(p); }
+    map[p].push(it);
+  });
+  var html = '';
+  order.forEach(function(p){
+    html += '<div class="zd-hint" style="margin:10px 0 2px">'+esc(p)+'</div>';
+    map[p].forEach(function(it){
+      var sid = String(it.id).replace(/'/g,"\\'");
+      var raw = esc(it.raw || '');
+      var msg = esc(it.msg || '');
+      html += '<div class="zd-unrecog-item">'+
+        '<div class="zd-unrecog-head">'+
+          '<input type="checkbox" class="zd-unrecog-chk" data-id="'+sid+'">'+
+          '<span class="zd-unrecog-partner">'+esc(p)+'</span>'+
+          '<button class="zd-del" onclick="zdanDelUnrecog(\''+sid+'\')">删除</button>'+
+        '</div>'+
+        '<div class="zd-unrecog-raw">'+raw+'</div>'+
+        (msg ? '<div class="zd-unrecog-msg">'+msg+'</div>' : '')+
+        '<input class="zd-input zd-unrecog-edit" data-id="'+sid+'" value="'+raw+'">'+
+        '<div class="zd-unrecog-acts">'+
+          '<button class="zd-save" onclick="zdanRecheckUnrecog(\''+sid+'\')">重新录入</button>'+
+        '</div>'+
+      '</div>';
+    });
+  });
+  box.innerHTML = html;
+  if(all) all.checked = false;
+}
+
+function zdanToggleAllUnrecog(checked){
+  document.querySelectorAll('.zd-unrecog-chk').forEach(function(c){ c.checked = !!checked; });
+}
+
+function zdanDelUnrecog(id){
+  var list = zdanLoadUnrecog();
+  var it = list.filter(function(x){ return x.id === id; })[0];
+  if(!it) return;
+  myConfirm('删除这条无法识别的单子？\n' + (it.raw || ''), function(){
+    zdanSaveUnrecog(list.filter(function(x){ return x.id !== id; }));
+    zdanRender();
+  });
+}
+
+function _zdanUnrecogText(id){
+  var edit = document.querySelector('.zd-unrecog-edit[data-id="'+id+'"]');
+  return edit ? edit.value.trim() : '';
+}
+
+function zdanRecheckUnrecog(id){
+  var list = zdanLoadUnrecog();
+  var it = list.filter(function(x){ return x.id === id; })[0];
+  if(!it) return;
+  var text = _zdanUnrecogText(id) || String(it.raw || '').trim();
+  if(!text){ myAlert('文案为空，先补上再录入'); return; }
+  // 先移除旧条，避免重录失败时重复留痕；再次失败会由闸门重新进未识别区
+  zdanSaveUnrecog(list.filter(function(x){ return x.id !== id; }));
+  zdanCtx.on = true; zdanCtx.partner = it.partner || '';
+  doSave(text);
+  zdanCtx.on = false; zdanCtx.partner = '';
+  zdanRender();
+}
+
+function zdanRecheckSelectedUnrecog(){
+  var checks = Array.prototype.slice.call(document.querySelectorAll('.zd-unrecog-chk:checked'));
+  if(!checks.length){ myAlert('先勾选要重录的单子'); return; }
+  var ids = checks.map(function(c){ return c.getAttribute('data-id'); });
+  var list = zdanLoadUnrecog();
+  var jobs = list.filter(function(x){ return ids.indexOf(x.id) >= 0; }).map(function(it){
+    return { id: it.id, partner: it.partner || '', text: (_zdanUnrecogText(it.id) || String(it.raw || '')).trim() };
+  }).filter(function(j){ return j.text; });
+  if(!jobs.length){ myAlert('勾选的文案都为空'); return; }
+  zdanSaveUnrecog(list.filter(function(x){ return ids.indexOf(x.id) < 0; }));
+  jobs.forEach(function(j){
+    zdanCtx.on = true; zdanCtx.partner = j.partner;
+    doSave(j.text);
+  });
+  zdanCtx.on = false; zdanCtx.partner = '';
+  zdanRender();
+}
+
 function zdanUndoLast(){
   var list = zdanLoadOrders();
   if(!list.length){ myAlert('没有可撤销的订单'); return; }
@@ -18295,8 +18666,10 @@ function zdanRender(){
   }
   zdanRenderCatTable(agg, filter);
   zdanRenderGrps(orders, agg, draw);
+  zdanRenderUnrecog();
   zdanRenderPartners();
   zdanRenderChips();
+  zdanRenderTzod();
 }
 
 document.addEventListener('click', function(e){
