@@ -1312,14 +1312,17 @@
     var sub=t.slice(p,i+1);
     return JSON.parse(sub);
   }
-  function fetchJson(u){
-    return fetch(u+(u.indexOf('?')>=0?'&':'?')+'t='+Date.now(),{cache:'no-cache'}).then(function(r){
+  function fetchJson(u, ms){
+    var ctl = typeof AbortController!=='undefined' ? new AbortController() : null;
+    var timer = setTimeout(function(){ try{ if(ctl) ctl.abort(); }catch(e){} }, ms||10000);
+    function done(){ clearTimeout(timer); }
+    return fetch(u+(u.indexOf('?')>=0?'&':'?')+'t='+Date.now(),{cache:'no-cache', signal: ctl?ctl.signal:undefined}).then(function(r){
       if(!r.ok) throw new Error(u+' 读取失败 ('+r.status+')');
       return r.text().then(function(t){
         try { return JSON.parse(t); }
         catch(e){ return recoverJson(t); }
       });
-    });
+    }).then(function(d){ done(); return d; }, function(e){ done(); throw e; });
   }
   function keyOf(s){return s.siteId || ((s.system||'')+':'+(s.siteKey||''));}
   function resolveKey(kind,key,s){
@@ -3417,7 +3420,7 @@
       S.extra=r.slice(10);
       S.extraByDim={}; EXTRA_LEDGERS.forEach(function(x,i){ S.extraByDim[x.dim]=S.extra[i]; });
       var dir=r[8]||{}; DIR.sites=dir.sites||[]; DIR.byId=dir.bySiteId||{}; DIR.byKey=dir.bySiteKey||{};
-      if(!S.pend&&!S.nine&&!S.kill){ setHero('—','异常','读取失败'); $('nowCards').innerHTML='<div class="empty">'+esc(S.loadError||'数据读取失败')+'</div>'; return; }
+      if(!S.pend&&!S.nine&&!S.kill){ setHero('—','异常','读取失败'); $('nowCards').innerHTML='<div class="empty">'+esc(S.loadError||'数据读取失败')+'<br><button class="btn" type="button" onclick="location.reload()">↻ 重新加载</button></div>'; return; }
       var per=(S.pend&&S.pend.period)||(S.nine&&Object.keys(S.nine.periods).slice(-1)[0])||'—';
       var hps=pendStatus(S.pend?S.pend.status:'');
       setHero(per,hps.text,(S.pend&&S.pend.updatedAt)||(S.nine&&S.nine.updated_at)||'—');
@@ -3432,7 +3435,7 @@
       renderQC();
       fetchJson('data/crowd-validation.json').catch(function(){return null;}).then(function(v){ S.crowdVal=v; buildCrowdPeriods(); });
       var h=(location.hash||'').replace('#',''); if(h==='overview'||h==='brief'||h==='now'||h==='nine'||h==='kill'||h==='mix'||h==='ss'||h==='ex'||h==='crowd'||h==='change') switchTab(h); else switchTab('overview');
-    }).catch(function(e){setHero('—','异常','读取失败');$('nowCards').innerHTML='<div class="empty">'+esc(e.message||e)+'</div>';});
+    }).catch(function(e){setHero('—','异常','读取失败');$('nowCards').innerHTML='<div class="empty">'+esc(e.message||e)+'<br><button class="btn" type="button" onclick="location.reload()">↻ 重新加载</button></div>';});
   }
   init();
   window.addEventListener('hashchange', function(){
