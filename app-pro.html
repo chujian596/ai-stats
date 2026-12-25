@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.74-Pro</title>
+<title>录单Pro · v61.75-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1244,6 +1244,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
         7. <b style="color:var(--modalText,#fff)">录入写法</b>：和个人账同一套词库（连肖/组合/平特/平尾/特号写法见第二节，歧义弹窗规则见第三节）；总单不走飞单、自留、返水口径，只统计单量、本金、赔付、盈亏<br>
         8. <b style="color:var(--modalText,#fff)">删除/撤销</b>：展开分组后每笔旁边有「删除」，二次确认后删掉这笔；标题右侧「撤销上一条」撤回最近一笔；删除只动总单，不影响个人账<br>
         9. <b style="color:var(--modalText,#fff)">开奖获取/撤销</b>：点「自动获取开奖」，按钮转圈表示正在拉取，拿到号码后下方出号码球；若误拉到上一期，点开奖行右侧红色「撤销」撤掉这一期开奖（订单不删，可重新录），撤完号码球与统计回到未获取状态<br>
+        10. <b style="color:var(--modalText,#fff)">歧义不猜（△！）</b>：批里某行没写清玩法或口径，该行在对照表里标「<b style="color:var(--modalText,#fff)">△！</b>」并直接展开可选项——玩法没写（裸肖）= 特肖/平特/连肖；价没写清（`蛇马羊虎/30`、`鸡1000`）= 按号/按肖、平特/特肖/各号；复式没说每组还是总共 = 每组/共X。点「修改」选一个，合计立刻变；只要还有 △！ 没选，点「全部确认落账」会被拦住并跳到那一行，不替客户猜<br>
       </div>
 
       <div style="font-size:14px;font-weight:600;margin:16px 0 8px;color:var(--modalText,#fff)">十四、常见问题</div>
@@ -1472,7 +1473,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.74-Pro';
+var APP_VER = 'v61.75-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -12046,6 +12047,7 @@ function _ambLabelOf(amb){
 
 function doSave(overrideText){
   window.__szAmbCodes = {}; // F-335 本单口径待定映射，一次 doSave 一清
+  window.__qtyAmb = {};     // F-350 金额口径待定（每组/共X、每号/共X、平特/特肖/各号），一次 doSave 一清
   /* ===== 解析默认值，只改这三行就能改行为；设成 null 则恢复逐次询问 =====
      waveAmount : 红波10 / 单20 / 大15  → 'perNum' 每号10（红波=17号共170）
                                        → 'total'  总额10（摊17号，每号0.59）
@@ -12935,7 +12937,16 @@ function doSave(overrideText){
         if(r.ambiguousCombo){
           const _ck = line + '|' + r.price + '|' + r.codes.length;
           const _sel = (window.__comboSel || {})[_ck];
-          if(!_sel){
+          if(!_sel && zdanCtx && zdanCtx.on){
+            // F-350：总单批量不弹窗，先按「每组」摆进对照表并挂 △！，客户在列表里点「修改」选
+            r.isPer = true;
+            var _qk = (r.codes || []).map(function(x){ return String(x).padStart(2,'0'); }).sort().join(' ');
+            window.__qtyAmb = window.__qtyAmb || {};
+            window.__qtyAmb[_qk] = { type:'qty', pending:true, fixed:false, cur:'per',
+              warn:'复式没写清是每组还是总共，点「修改」选一个',
+              opts:[ {k:'per', label:'每组 ' + r.price, price:r.price, a:r.price * r.codes.length, isPer:true},
+                     {k:'tot', label:'共 ' + r.price, price:+((r.price / r.codes.length).toFixed(4)), a:r.price, isPer:false} ] };
+          } else if(!_sel){
             window.__ambigAbort = true;
             warnBatchNotSaved();
             const _n = r.codes.length, _p = r.price;
@@ -12954,8 +12965,9 @@ function doSave(overrideText){
               }
             });
             return;
+          } else {
+            r.isPer = (_sel === 'per');
           }
-          r.isPer = (_sel === 'per');
         }
         // 裸号码/裸生肖歧义：没写“各/共”，有末尾金额时弹确认。
         // 选择结果按「原行+金额+号码」记住，重新解析时不再重复弹，避免同一条无限循环。
@@ -12988,6 +13000,16 @@ function doSave(overrideText){
             }
           } else if(PARSE_DEFAULTS.bareNumAmount === 'perNum'){
             r.isPer = true;
+          } else if(zdanCtx && zdanCtx.on){
+            // F-350：总单批量不弹窗，先按「各号」摆进对照表并挂 △！，客户在列表里点「修改」选
+            r.isPer = true;
+            var _qk2 = r.codes.map(function(x){ return String(x).padStart(2,'0'); }).sort().join(' ');
+            window.__qtyAmb = window.__qtyAmb || {};
+            window.__qtyAmb[_qk2] = { type:'qty', pending:true, fixed:false, cur:'per',
+              warn:'单肖没写平特/特肖/各号，点「修改」选一个',
+              opts:[ {k:'ping',  label:'平特' + _zName, price:r.price, a:r.price, codes:['平特' + _zName], isPer:false},
+                     {k:'total', label:'特肖' + _zName + ' 共' + r.price, price:r.price, a:r.price, isPer:false},
+                     {k:'per',   label:_zName + '各号 ' + r.price + '（' + r.codes.length + ' 号各一份）', price:r.price, a:r.price * r.codes.length, isPer:true} ] };
           } else {
             // 单肖裸肖：平特 / 特肖分摊 / 各号 三选一（重新编辑除外）
             window.__ambigAbort = true;
@@ -13224,6 +13246,7 @@ function doSave(overrideText){
             var _k = (p.__codes0 || []).map(function(x){ return String(x).padStart(2,'0'); }).sort().join(' ');
             if(window.__playAmb){ var _pa0 = window.__playAmb[String(p.raw||'').trim()] || (_k ? window.__playAmb[_k] : null); if(_pa0) _amb = _pa0; }
             if(!_amb && _k && window.__szAmbCodes && window.__szAmbCodes[_k]) _amb = window.__szAmbCodes[_k];
+            if(!_amb && _k && window.__qtyAmb && window.__qtyAmb[_k]) _amb = window.__qtyAmb[_k];
             if(!_amb && window.__lineAmb){ var _rk = String(p.raw||''); if(_rk && window.__lineAmb[_rk]) _amb = window.__lineAmb[_rk]; }
             if(!_amb && window.__playAmb){ var _pk = String(p.raw||'').trim(); if(_pk && window.__playAmb[_pk]) _amb = window.__playAmb[_pk]; }
           }catch(e){ _amb = null; }
@@ -19702,7 +19725,12 @@ function zbAmbSet(i, li, k){
   amb.opts.forEach(function(x){ if(x && x.k === k) o = x; });
   if(!o) return;
   var ln = (it.order.lines||[])[li]; if(!ln) return;
-  ln.r = o.r; ln.codes = (o.codes||[]).slice(); ln.a = o.a;
+  // F-350：qty 类候选只改金额口径（号码不变），play/perNum 类候选连号码一起换
+  if(o.r) ln.r = o.r;
+  if(o.codes && o.codes.length) ln.codes = (o.codes||[]).slice();
+  if(o.price != null){ ln.price = o.price; ln.unit = o.price; }
+  if(o.isPer != null) ln.isPer = !!o.isPer;
+  ln.a = o.a;
   amb.cur = k; amb.fixed = true;
   try{ zbRebuildOrder(it.order); }catch(e){}
   _zbSt.edited[i + '-' + li] = true;
