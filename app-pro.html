@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.76-Pro</title>
+<title>录单Pro · v61.77-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -471,9 +471,9 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 .zd-grid .num.muted{color:#666;font-weight:600}
 .zd-blocked-inline{margin-top:12px;padding-top:10px;border-top:1px dashed #e5e5e5}
 .zd-blocked-inline .bi-title{font-size:11px;color:#666;margin-bottom:6px}
-.zd-grid{display:flex;justify-content:space-between;text-align:center}
+.zd-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;text-align:left}
 .zd-grid .cell{flex:1;min-width:0}
-.zd-grid .num{font-size:16px;font-weight:700}
+.zd-grid .num{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zd-grid .lab{font-size:11px;color:#666;margin-top:2px}
 .zd-num.win,.zd-pnl.win{color:#16a34a}
 .zd-num.lose,.zd-pnl.lose{color:#cf1322}
@@ -481,16 +481,16 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 .zd-blocked{background:#f2f2f2;border:1px dashed #d8d8d8;border-radius:14px;padding:12px 14px;margin-top:10px}
 .zd-blocked .bt-title{font-size:11px;color:#666;margin-bottom:8px}
 .zd-table{width:100%;table-layout:fixed;border-collapse:collapse;background:#fff;border:1px solid #e5e5e5;border-radius:12px;overflow:hidden;font-size:12px}
-.zd-table th,.zd-table td{padding:8px 6px;text-align:right;border-bottom:1px solid #e5e5e5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zd-table th,.zd-table td{padding:7px 4px;text-align:right;border-bottom:1px solid #e5e5e5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zd-table th:first-child,.zd-table td:first-child{text-align:left;white-space:normal;line-height:1.5}
 .zd-table td:not(:first-child),.zd-table th:not(:first-child){font-size:12px}
 .zd-table th{color:#666;font-weight:600;font-size:11px;background:#fafafa}
 .zd-table tr:last-child td{border-bottom:none}
 .zd-table tr.off-row td{color:#9a9a9a}
-.zd-col-play{width:28%}
+.zd-col-play{width:25%}
 .zd-col-num{width:11%}
-.zd-col-money{width:19%}
-.zd-col-pnl{width:23%}
+.zd-col-money{width:22%}
+.zd-col-pnl{width:20%}
 .zd-tag{display:inline-block;background:#f2f2f2;border-radius:6px;padding:1px 7px;font-size:11px;color:#666}
 .zd-tag.sub-tag{background:#eee;color:#555;margin-left:4px}
 .zd-grp{background:#fff;border:1px solid #e5e5e5;border-radius:12px;margin-bottom:10px;overflow:hidden}
@@ -1475,7 +1475,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.76-Pro';
+var APP_VER = 'v61.77-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -12114,6 +12114,8 @@ function doSave(overrideText){
       if(!_pa0) return _l;
       var _rew = '特' + _pm[1] + '各数' + _pm[2];
       var _ck = _pa0.opts[0].codes.map(function(x){ return String(x).padStart(2,'0'); }).sort().join(' ');
+      window.__paRew = window.__paRew || {};
+      window.__paRew[_rew] = 1;
       window.__playAmb[_t] = _pa0;
       window.__playAmb[_rew] = _pa0;
       window.__playAmb[_ck] = _pa0;
@@ -13257,8 +13259,9 @@ function doSave(overrideText){
             if(!_amb && _k && window.__qtyAmb && window.__qtyAmb[_k]) _amb = window.__qtyAmb[_k];
             if(!_amb && window.__lineAmb){ var _rk = String(p.raw||''); if(_rk && window.__lineAmb[_rk]) _amb = window.__lineAmb[_rk]; }
             if(!_amb && window.__playAmb){ var _pk = String(p.raw||'').trim(); if(_pk && window.__playAmb[_pk]) _amb = window.__playAmb[_pk]; }
-            // F-352：客户原文自己写了「特X…」的段，玩法已经明确，不再算歧义（codes 键跨行共享会把它误伤成「没注明玩法」）
-            if(_amb && window.__teZodKeys && _k){
+            // F-352：客户原文里写了「特X…」的号码，本单（乃至本批）同样号码的段一律算特肖，不再问玩法。
+            // 依据是 __teZodKeys（从原始输入扫出来的「明写特肖」证据），不是 codes 乱撞
+            if(_amb && _amb.type === 'play' && window.__teZodKeys && _k){
               var _tk1 = _k + '各' + String(Number(p.price)||0);
               if(window.__teZodKeys[_k] || window.__teZodKeys[_tk1]) _amb = null;
             }
