@@ -64,9 +64,9 @@ def main():
         r = pg.evaluate(JSSAVE, {"s": "蛇马羊虎各肖100"})
         chk("A3 各肖 400 四注", r["amt"] == 400 and len(r["lines"]) == 4 and all(l["a"] == 100 for l in r["lines"]), r)
 
-        # A4 斜杠 = 每肖 → 400
+        # A4 斜杠没写各肖 = 按号 → 17 号 1700（F-347，客户拍板：不注明就不猜，列表点「修改」选）
         r = pg.evaluate(JSSAVE, {"s": "蛇马羊虎/100"})
-        chk("A4 生肖/价 400 四注", r["amt"] == 400 and len(r["lines"]) == 4, r)
+        chk("A4 生肖/价 1700 十七号", r["amt"] == 1700 and r["qty"] == 17, r)
 
         # A5 各肖 + 斜杠 同时写 → 400（旧版算成 650）
         r = pg.evaluate(JSSAVE, {"s": "蛇马羊虎各肖/100"})
@@ -95,15 +95,15 @@ def main():
           localStorage.clear();
           var b={items:[], fails:[], tag:'F335', roster:zdanLoadPartners()};
           zdanCtx.batch=b; zdanCtx.on=true; zdanCtx.partner='日日顺心';
-          doSave('蛇马羊虎100');
+          doSave('蛇马羊虎/100');
           zdanCtx.on=false; zdanCtx.partner='';
           zdanCtx.batch=null;
           showZdanBatchDlg(b);
         }""")
         pg.wait_for_selector("#zbOv", timeout=8000)
         txt = pg.inner_text("#zbBody")
-        chk("B1 出现口径待定提示", "按号算" in txt and "改口径" in txt, txt[:200])
-        chk("B2 顶部计数口径待定 1", "口径待定 1" in pg.inner_text("#zbHead"), pg.inner_text("#zbHead")[:200])
+        chk("B1 出现口径待定提示", "△！" in txt and "没注明各肖还是各号" in txt and "修改" in txt, txt[:200])
+        chk("B2 顶部计数口径待定 1", "△！待确认 1" in pg.inner_text("#zbHead"), pg.inner_text("#zbHead")[:200])
         before = pg.inner_text("#zbFoot")
 
         pg.click("#zbRow-0_0 .zb-warn-btn")
@@ -119,7 +119,7 @@ def main():
         chk("B4 改成每肖后行内金额 400", "400" in body2 and "1700" not in body2, body2[:300])
         chk("B5 合计从 1700 变 400", "1700" in before and "400" in foot2, (before, foot2))
         head2 = pg.inner_text("#zbHead")
-        chk("B5b 已选后不再计口径待定", "口径待定" not in head2, head2[:200])
+        chk("B5b 已选后不再计口径待定", "待确认" not in head2, head2[:200])
         chk("B5c 行内标出已选口径", "（已选）" in body2, body2[:300])
 
         pg.click("#zbFoot .zb-btn")

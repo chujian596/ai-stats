@@ -24,7 +24,13 @@ function auditOrders(list){
       let pr=null, err='';
       try{ pr=parseLine(l.r); }catch(e){ err=e.message||String(e); }
       if(err){ issues.push({o:tag, line:li+1, type:'落账行无法重解析', raw:l.r, err}); return; }
-      const codes=pr.codes||[];
+      // 属性玩法（红波/单数/大/合数…）落账时按各号展开，复核必须同口径展开后再比，
+      // 否则「红波各10」会被当成 1 注 10 元，跟落账的 17 注 170 对不上
+      const codes=[];
+      (pr.codes||[]).forEach(c=>{
+        let lk=null; try{ lk=(typeof attrLinksOf==='function')?attrLinksOf(c):null; }catch(e){ lk=null; }
+        (lk&&lk.length?lk:[c]).forEach(x=>codes.push(x));
+      });
       const qty=codes.length;
       const unit=pr.isPer ? pr.price : (pr.price/(qty||1));
       const expA=qty*unit;
@@ -35,7 +41,7 @@ function auditOrders(list){
         if(/^\d{2}$/.test(c)){ const n=+c; if(n<1||n>49) issues.push({o:tag,line:li+1,type:'号码越界',code:c}); }
         const parts=String(c).split(':');
         if(parts.length>1){
-          const prod=parts[0], nums=parts.slice(1);
+          const prod=parts[0], nums=parts.slice(1).join(':').split(',').filter(Boolean);
           if(prod==='三中三' && nums.length!==3) issues.push({o:tag,line:li+1,type:'三中三组号个数错',code:c});
           if(prod==='二中二' && nums.length!==2) issues.push({o:tag,line:li+1,type:'二中二组号个数错',code:c});
           const dup=new Set(nums); if(dup.size!==nums.length) issues.push({o:tag,line:li+1,type:'组合号重复',code:c});

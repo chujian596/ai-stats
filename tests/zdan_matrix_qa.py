@@ -41,6 +41,17 @@ JS = r"""async (cfg)=>{try{
   window.__skipAmbig=true;window.__dupConfirmed=true;
   zdanSaveTzod(cfg.tzod);
   document.getElementById('zdanTA').value=cfg.text; zdSaveOrder();
+  // F-349/F-350 起：△！待确认的行不选完，zbCommit 会拦着不落账；探针先把每行选默认第一项
+  (function(){ var guard=0;
+    while(guard++<80){
+      var warns=document.querySelectorAll('.zb-warn');
+      if(!warns.length) break;
+      var row=warns[0].closest('[id^="zbRow-"]');
+      var opt=row?row.querySelector('.zb-opt'):null;
+      if(!opt) break;
+      opt.click();
+    }
+  })();
   // F-332 起总单批量改为「一次解析一次落账」：解析完先弹对照表，点确认才落库
   (function(){ var ov=document.getElementById('zbOv'); if(ov){ var btn=ov.querySelector('.zb-btn'); if(btn) btn.click(); } })();
   var o=zdanLoadOrders()[0];

@@ -42,6 +42,7 @@ def syntax_check(html_path):
     bad = []
     for i, b in enumerate(blocks):
         if len(b) < 80: continue
+        os.makedirs('/tmp/zb', exist_ok=True)
         open('/tmp/zb/_c.js', 'w', encoding='utf-8').write(b)
         r = subprocess.run(['node', '--check', '/tmp/zb/_c.js'], capture_output=True, text=True)
         if r.returncode != 0: bad.append((i, r.stderr[:300]))
