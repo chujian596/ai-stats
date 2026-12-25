@@ -12042,6 +12042,41 @@ function doSave(overrideText){
       return true;
     }).join('\n');
   }catch(e){}
+  // F-349：玩法没注明（裸肖没写特/平/连）不猜，生成候选放进对照表让客户自己选，选完才落账
+  window.__playAmb = {};
+  var _zbPlayAmbOf = function(zs, price){
+    var _u = function(src, k, label){
+      try{
+        var rr = parseLine(src);
+        if(!rr || !rr.codes || !rr.codes.length) return null;
+        var _p = Number(rr.price) || 0;
+        return { k:k, label:label, r:src, codes:rr.codes.slice(), price:_p, a: (rr.isPer ? rr.codes.length*_p : _p) };
+      }catch(e){ return null; }
+    };
+    var opts = [];
+    [_u('特'+zs+'各数'+price,'te','特肖'), _u('平特'+zs+'各'+price,'ping','平特'), _u('连肖'+zs+price,'lian','连肖')]
+      .forEach(function(o){ if(o) opts.push(o); });
+    if(!opts.length) return null;
+    return { type:'play', pending:true, fixed:false, cur:null, opts:opts, warn:'没注明玩法（特肖/平特/连肖），点「修改」选一个' };
+  };
+  // F-349：多肖裸写（羊牛兔狗5 / 羊牛兔狗各5：没写特/平/连）不猜也不弹窗，
+  // 先按「特肖各号」摆进对照表并挂 △！，客户在列表里点「修改」选玩法（特肖/平特/连肖）后才落账
+  try{
+    text = String(text).split('\n').map(function(_l){
+      if(!(zdanCtx && zdanCtx.on)) return _l;   // 只在总单批量里改；个人录单仍走原来的玩法确认弹窗
+      var _t = String(_l).trim();
+      var _pm = _t.match(/^([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,})\s*(?:各|每)?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:斤|元|块|米|钱)?$/);
+      if(!_pm) return _l;
+      var _pa0 = _zbPlayAmbOf(_pm[1], _pm[2]);
+      if(!_pa0) return _l;
+      var _rew = '特' + _pm[1] + '各数' + _pm[2];
+      var _ck = _pa0.opts[0].codes.map(function(x){ return String(x).padStart(2,'0'); }).sort().join(' ');
+      window.__playAmb[_t] = _pa0;
+      window.__playAmb[_rew] = _pa0;
+      window.__playAmb[_ck] = _pa0;
+      return _rew;
+    }).join('\n');
+  }catch(e){}
   // F-333：在归一/展开之前按原文记下「特肖」段展开后的形态（特肖→号码后原文丢失玩法，只能在这记）
   (function(){
     try{
@@ -12073,7 +12108,7 @@ function doSave(overrideText){
       var _zp = parseFloat(_m[3]);
       window.__szAmbCodes = window.__szAmbCodes || {};
       window.__szAmbCodes[_zc.join(' ')] = { zod:_m[1], price:_zp, nZod:_m[1].length, nNum:_zc.length,
-        mode:'perNum', perNumAmt:_zc.length*_zp, perZodAmt:_m[1].length*_zp };
+        mode:'perNum', pending:true, fixed:false, perNumAmt:_zc.length*_zp, perZodAmt:_m[1].length*_zp };
     }catch(e){}
     return '特' + _m[1] + '各数' + _m[3];
   }).join('\n');
@@ -12204,7 +12239,7 @@ function doSave(overrideText){
           var _zp = parseFloat(_zxm[3]);
           window.__szAmbCodes = window.__szAmbCodes || {};
           window.__szAmbCodes[_zcods.join(' ')] = { zod:_zxm[1], price:_zp, nZod:_zxm[1].length, nNum:_zcods.length,
-            mode:'perNum', perNumAmt:_zcods.length*_zp, perZodAmt:_zxm[1].length*_zp };
+            mode:'perNum', pending:true, fixed:false, perNumAmt:_zcods.length*_zp, perZodAmt:_zxm[1].length*_zp };
         }catch(e){}
       }
     } else {
@@ -12232,7 +12267,7 @@ function doSave(overrideText){
     line = line.replace(/(\d{2}\.\d)\s+(\d)(?=\s*(?:各|每|$))/g, '$1$2');
     // F-334：裸生肖串 + 裸价（龙虎兔100，没写各/数/肖）→ 先按号算，并标记口径待定，供对照表行内二选一
     (function(){
-      var _bm = line.match(/^([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,})\s*([0-9]+(?:\.[0-9]+)?)\s*$/);
+      var _bm = line.match(/^([马蛇龙兔虎牛鼠猪狗鸡猴羊]{2,})\s*(?:各|每)?\s*([0-9]+(?:\.[0-9]+)?)\s*$/);
       if(_bm){
         line = '特' + _bm[1] + '各' + _bm[2];
         var _cods = [];
@@ -12240,7 +12275,7 @@ function doSave(overrideText){
         _cods.sort();
         window.__szAmbCodes = window.__szAmbCodes || {};
         window.__szAmbCodes[_cods.join(' ')] = { zod:_bm[1], price:parseFloat(_bm[2]), nZod:_bm[1].length,
-          nNum:_cods.length, mode:'perNum', perNumAmt:_cods.length*parseFloat(_bm[2]), perZodAmt:_bm[1].length*parseFloat(_bm[2]) };
+          nNum:_cods.length, mode:'perNum', pending:true, fixed:false, perNumAmt:_cods.length*parseFloat(_bm[2]), perZodAmt:_bm[1].length*parseFloat(_bm[2]) };
       }
     })();
     // F-330 叠量词去重：各数各数→各数、各号各号→各号、各各→各、量词尾字重复只留一个；不动号码
@@ -12763,6 +12798,7 @@ function doSave(overrideText){
 // 旧逻辑把「03 100 / 03 200」这种最普通写法当分账，拆成多张没有 id、没有 codeAmts 的单，
 // 造成单数虚高、不能跨店删、镜像去重失效。现在一律走正常解析：一次保存=一张单。
   window.__lastParseTotal = mergedLines.length;
+
   window.__lastNoteLines = _noteLines.slice();
 
   if(!window.__skipAmbig){ window.__comboSel = {}; window.__mixSel = {}; }
@@ -13149,8 +13185,10 @@ function doSave(overrideText){
           var _amb = null;
           try{
             var _k = (p.__codes0 || []).map(function(x){ return String(x).padStart(2,'0'); }).sort().join(' ');
-            if(_k && window.__szAmbCodes && window.__szAmbCodes[_k]) _amb = window.__szAmbCodes[_k];
+            if(window.__playAmb){ var _pa0 = window.__playAmb[String(p.raw||'').trim()] || (_k ? window.__playAmb[_k] : null); if(_pa0) _amb = _pa0; }
+            if(!_amb && _k && window.__szAmbCodes && window.__szAmbCodes[_k]) _amb = window.__szAmbCodes[_k];
             if(!_amb && window.__lineAmb){ var _rk = String(p.raw||''); if(_rk && window.__lineAmb[_rk]) _amb = window.__lineAmb[_rk]; }
+            if(!_amb && window.__playAmb){ var _pk = String(p.raw||'').trim(); if(_pk && window.__playAmb[_pk]) _amb = window.__playAmb[_pk]; }
           }catch(e){ _amb = null; }
           _zbMeta.push({play:p.__play || '', price:Number(p.price)||0, isPer:!!p.isPer, amb:_amb, target:(function(){ try{ return zbTargetFromCodes(p.__codes0 || []); }catch(e){ return ''; } })()});
         });
@@ -19485,9 +19523,9 @@ function zbRender(){
           var _at = meta.amb;
           var _cl = (typeof _ambLabelOf === 'function') ? _ambLabelOf(_at) : (_at.cur || '');
           ambHtml += '<div class="zb-warn' + (_at.fixed ? ' zb-warn-fixed' : '') + '">' +
-            (_at.fixed ? ('口径：' + esc(_cl) + '（已选）') : ('⚠ ' + esc(_at.warn || '口径没写清，暂按默认算'))) +
-            '<button class="zb-warn-btn" onclick="zbAmbOpen(' + x.i + ',' + li + ')">' + (_at.fixed ? '改回' : '改口径') + '</button></div>';
-          if(st.ambKey === key){
+            (_at.fixed ? ('口径：' + esc(_cl) + '（已选）') : ('△！' + esc(_at.warn || '口径没写清，请点「修改」选一个'))) +
+            '<button class="zb-warn-btn" onclick="zbAmbOpen(' + x.i + ',' + li + ')">修改</button></div>';
+          if(st.ambKey === key || !_at.fixed){
             ambHtml += '<div class="zb-pick">' + (_at.opts||[]).map(function(o){
               return '<div class="zb-opt' + (o.k === _at.cur ? ' on' : '') + '" onclick="zbAmbSet(' + x.i + ',' + li + ',\'' + o.k + '\')">' +
                 '<span class="zb-dot"></span><span class="zb-opt-l">' + esc(o.label) + '</span>' +
@@ -19498,10 +19536,10 @@ function zbRender(){
           var _a = meta.amb, _isZ = (_a.mode === 'perZod');
           ambHtml += (_a.fixed
             ? '<div class="zb-warn zb-warn-fixed">口径：' + (_isZ ? '每肖' : '按号') + '（已选）' +
-              '<button class="zb-warn-btn" onclick="zbAmbOpen(' + x.i + ',' + li + ')">改回</button></div>'
-            : '<div class="zb-warn">⚠ ' + (_isZ ? '口径：每肖' : '没写「肖」，按号算') +
-              '<button class="zb-warn-btn" onclick="zbAmbOpen(' + x.i + ',' + li + ')">改口径</button></div>');
-          if(st.ambKey === key){
+              '<button class="zb-warn-btn" onclick="zbAmbOpen(' + x.i + ',' + li + ')">修改</button></div>'
+            : '<div class="zb-warn">△！' + (_isZ ? '没注明按肖还是按号，请点「修改」选一个' : '没注明各肖还是各号，请点「修改」选一个') +
+              '<button class="zb-warn-btn" onclick="zbAmbOpen(' + x.i + ',' + li + ')">修改</button></div>');
+          if(st.ambKey === key || !_a.fixed){
             ambHtml += '<div class="zb-pick">' +
               '<div class="zb-opt' + (_isZ?'':' on') + '" onclick="zbSetMode(' + x.i + ',' + li + ',\'perNum\')">' +
                 '<span class="zb-dot"></span><span class="zb-opt-l">按号 ' + zbTrim(_a.price) + '</span>' +
@@ -19546,7 +19584,7 @@ function zbRender(){
     '<div class="zb-chips">' +
       '<span class="zb-chip on">全部 ' + (bets + fails.length) + '</span>' +
       (edited ? '<span class="zb-chip">已改 ' + edited + '</span>' : '') +
-      (_ambCnt > 0 ? '<span class="zb-chip">口径待定 ' + _ambCnt + '</span>' : '') +
+      (_ambCnt > 0 ? '<span class="zb-chip">△！待确认 ' + _ambCnt + '</span>' : '') +
       (fails.length
         ? '<span class="zb-chip zb-jump" onclick="zbJump()">未识别 ' + fails.length + ' <i>' + failNos.join(' · ') + '</i></span>'
         : '<span class="zb-chip">未识别 0</span>') +
@@ -19616,6 +19654,8 @@ function zbSetMode(i, li, mode){
     amb.zod.split('').forEach(function(z){ (NUM2ZODIAC_REV[z]||[]).forEach(function(n){ codes2.push(String(n).padStart(2,'0')); }); });
     var _nl = {r:'特'+amb.zod+price, a:codes2.length*price, hk:!!ln.hk, codes:codes2, play:'特肖',
                unit:price, isPer:false, qty:codes2.length, price:price};
+    // 先摘掉原行再放新行，否则点「按号」会多出一行重复（行数虚高）
+    it.order.lines.splice(li, 1); it.meta.splice(li, 1);
     it.order.lines.splice(li, 0, _nl);
     it.meta.splice(li, 0, {play:'特肖', price:price, isPer:false, amb:_mkAmb('perNum'), target:''});
   }
@@ -19647,6 +19687,15 @@ function zbCommit(){
   if(!b) return;
   var items = b.items || [], fails = b.fails || [];
   if(!items.length && !fails.length){ zbClose(); return; }
+  // F-349：还有 △！待确认（没注明玩法/口径）的行没选，就不许落账，先让客户自己选
+  var _pend = 0, _pfirst = null;
+  items.forEach(function(it, ii){ (it.meta||[]).forEach(function(m2, li){ if(m2 && m2.amb && !m2.amb.fixed){ _pend++; if(!_pfirst) _pfirst = ii + '-' + li; } }); });
+  if(_pend){
+    if(_pfirst) _zbSt.ambKey = _pfirst;
+    zbRender();
+    myAlert('还有 ' + _pend + ' 行没注明玩法或口径（列表里标 △！），点「修改」选好再落账。');
+    return;
+  }
   if(items.length){
     var list = zdanLoadOrders();
     items.forEach(function(it){ list.push(zbRebuildOrder(it.order)); });
