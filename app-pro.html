@@ -12132,6 +12132,10 @@ function doSave(overrideText){
         if(!_ns.length) continue;
         window.__teZodKeys[_ns.join(' ') + '各' + _m[2]] = '特肖';
         window.__teZodKeys[_ns.join(' ')] = '特肖';
+        // F-352：再存一份排序键，供总单对照表按 codes 命中「这条原文写明特肖」
+        var _ss = _ns.slice().sort().join(' ');
+        window.__teZodKeys[_ss + '各' + _m[2]] = '特肖';
+        window.__teZodKeys[_ss] = '特肖';
       }
     }catch(e){ window.__teZodKeys = {}; }
   })();
@@ -13253,6 +13257,11 @@ function doSave(overrideText){
             if(!_amb && _k && window.__qtyAmb && window.__qtyAmb[_k]) _amb = window.__qtyAmb[_k];
             if(!_amb && window.__lineAmb){ var _rk = String(p.raw||''); if(_rk && window.__lineAmb[_rk]) _amb = window.__lineAmb[_rk]; }
             if(!_amb && window.__playAmb){ var _pk = String(p.raw||'').trim(); if(_pk && window.__playAmb[_pk]) _amb = window.__playAmb[_pk]; }
+            // F-352：客户原文自己写了「特X…」的段，玩法已经明确，不再算歧义（codes 键跨行共享会把它误伤成「没注明玩法」）
+            if(_amb && window.__teZodKeys && _k){
+              var _tk1 = _k + '各' + String(Number(p.price)||0);
+              if(window.__teZodKeys[_k] || window.__teZodKeys[_tk1]) _amb = null;
+            }
           }catch(e){ _amb = null; }
           _zbMeta.push({play:p.__play || '', price:Number(p.price)||0, isPer:!!p.isPer, amb:_amb, target:(function(){ try{ return zbTargetFromCodes(p.__codes0 || []); }catch(e){ return ''; } })()});
         });
