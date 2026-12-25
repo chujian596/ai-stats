@@ -12,6 +12,28 @@ from build_engine import DATA, ZODIACS, zscores, norm_entropy, rank_desc, top_se
 START = 325
 STATE_PATH = os.path.join(DATA, 'crowd-validation.json')
 
+# 名次段：Top1 / Top2–3 / Top4–6 / Top7–9 / Top10–12（12 肖内部）
+RANK_BANDS = [('Top1', 1, 1), ('Top2–3', 2, 3), ('Top4–6', 4, 6),
+              ('Top7–9', 7, 9), ('Top10–12', 10, 12)]
+
+
+def band_stats(scores):
+    """按实开名次分段统计命中占比与 12 格名次分布；基线=段内肖数/12。"""
+    n = len(scores)
+    ranks = [x['rank'] for x in scores if x.get('rank')]
+    hist = [0] * 12
+    for r in ranks:
+        if 1 <= r <= 12:
+            hist[r - 1] += 1
+    bands = []
+    for label, lo, hi in RANK_BANDS:
+        hits = sum(1 for r in ranks if lo <= r <= hi)
+        base = (hi - lo + 1) / 12
+        bands.append({'label': label, 'hits': hits, 'n': n,
+                      'rate': round(hits / n, 4) if n else None,
+                      'baseline': round(base, 4)})
+    return {'bands': bands, 'hist': hist, 'n': n}
+
 
 def load(name):
     with open(os.path.join(DATA, name), encoding='utf-8') as f:
@@ -287,6 +309,7 @@ def aggregate():
         },
         'meanRank': round(sum(ranks) / len(ranks), 3) if ranks else None,
         'meanPointBiserial': round(sum(pbs) / len(pbs), 4) if pbs else None,
+        'rankBands': band_stats(scores),
         'perPeriod': per_period,
         'milestones': [
             {'period': 330, 'label': '6期验证样本 · 完整性检查'},

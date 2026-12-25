@@ -19,6 +19,27 @@ from build_engine import DATA, ZODIACS, wilson
 STATE_PATH = os.path.join(DATA, 'pingte-validation.json')
 START = 325  # 与论坛共识榜口径一致：316–324 为探索样本，不入回测；历史不回填。
 
+# 名次段：Top1 / Top2–3 / Top4–6 / Top7–9 / Top10–12（12 肖内部）
+RANK_BANDS = [('Top1', 1, 1), ('Top2–3', 2, 3), ('Top4–6', 4, 6),
+              ('Top7–9', 7, 9), ('Top10–12', 10, 12)]
+
+
+def band_stats(scores):
+    n = len(scores)
+    ranks = [x['rank'] for x in scores if x.get('rank')]
+    hist = [0] * 12
+    for r in ranks:
+        if 1 <= r <= 12:
+            hist[r - 1] += 1
+    bands = []
+    for label, lo, hi in RANK_BANDS:
+        hits = sum(1 for r in ranks if lo <= r <= hi)
+        base = (hi - lo + 1) / 12
+        bands.append({'label': label, 'hits': hits, 'n': n,
+                      'rate': round(hits / n, 4) if n else None,
+                      'baseline': round(base, 4)})
+    return {'bands': bands, 'hist': hist, 'n': n}
+
 
 def load(name):
     with open(os.path.join(DATA, name), encoding='utf-8') as f:
@@ -104,6 +125,7 @@ def aggregate():
         'top5': {'hits': h5, 'rate': round(h5 / n, 4) if n else None, 'baseline': 5 / 12,
                  'ci': [round(x, 4) for x in wilson(h5, n)] if n else [None, None]},
         'meanRank': round(sum(ranks) / len(ranks), 3) if ranks else None,
+        'rankBands': band_stats(scores),
         'perPeriod': scores,
     }
     save(doc)

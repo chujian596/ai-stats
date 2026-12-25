@@ -296,7 +296,35 @@
   .arm-desc{display:block;font-size:10px;color:var(--faint);margin-top:2px;white-space:normal}
   .base-tag{display:inline-block;margin-left:6px;font-size:9.5px;font-weight:700;color:var(--blue);background:#e8efff;border-radius:6px;padding:0 5px}
   .delta{display:block;font-size:10px;color:var(--muted);margin-top:2px}
-  @media(max-width:430px){ .cards3{grid-template-columns:1fr} .zgrid{grid-template-columns:1fr} }
+  /* 全12名折叠 */
+  .rank-list{margin-top:12px;border-top:1px solid #f0f3f7}
+  .rank-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #f0f3f7}
+  .rank-row:first-child{border-top:none}
+  .rank-no{width:26px;height:26px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none}
+  .rank-no.hot{background:var(--blue);color:#fff}
+  .rank-no.cool{background:#eef2f7;color:var(--muted)}
+  .rank-row .zz{flex:1;display:flex;flex-direction:column;min-width:0}
+  .rank-row .zname{font-weight:700;font-size:15px}
+  .rank-row .znote{color:var(--faint);font-size:10.5px}
+  .rank-row .zp{font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums}
+  .rank-row .zp.cool{color:var(--faint)}
+  .rank-row.dim{opacity:.5}
+  .rank-row.dim .zname{color:var(--muted)}
+  .expand-btn{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;width:100%;color:var(--blue);font-size:12.5px;font-weight:600;padding:8px;border:1px dashed var(--line);border-radius:12px;background:#fff;cursor:pointer}
+  .seg-title{color:var(--muted);font-size:12px;margin:14px 0 6px;font-weight:700}
+  .seg-table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px}
+  .seg-table th{color:var(--faint);font-size:10.5px;text-align:right;padding:0 4px 7px}
+  .seg-table th:first-child{text-align:left}
+  .seg-table td{padding:8px 4px;border-top:1px solid #edf0f4;text-align:right;font-variant-numeric:tabular-nums}
+  .seg-table td:first-child{text-align:left}
+  .seg-hit{color:var(--green);font-weight:700}
+  .seg-weak{color:var(--gold);font-weight:700}
+  .hist{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;margin-top:8px}
+  .hist .cell{border:1px solid var(--line);border-radius:8px;padding:6px 2px;text-align:center;background:#fff}
+  .hist .cell .r{color:var(--faint);font-size:10px}
+  .hist .cell .c{font-weight:700;font-size:13px}
+  .hist .cell.lead{background:#eef4ff;border-color:#d7e4ff}
+  @media(max-width:430px){ .cards3{grid-template-columns:1fr} .zgrid{grid-template-columns:1fr} .hist{grid-template-columns:repeat(6,1fr)} }
 
   .modal{position:fixed;inset:0;background:rgba(17,24,39,.38);display:none;align-items:flex-end;z-index:30;padding:0}
   .modal.show{display:flex}
@@ -370,7 +398,7 @@
       </div>
     </div>
     <div class="top-actions">
-      <span class="version">v59.17</span>
+      <span class="version">v59.18</span>
       <button class="icon-btn" onclick="loadBase()" aria-label="刷新">↻</button>
       <button class="icon-btn" onclick="openHelp()" aria-label="说明">?</button>
     </div>
@@ -450,7 +478,8 @@ var state = {
   ledgers:{}, ledgerPending:{}, closure:null, closureView:null, closureSel:null, activeTab:'now', dim:'nine',
   stationQuery:'', stationLimit:30, openSite:'', expanded:{},
   rankPos:null, rankTier:'100', rvWindow:'all',
-  forumVal:null, forumWeight:null, forumFreeze:null, forumSel:null, forumSeq:0,
+  forumVal:null, forumWeight:null, forumPingte:null, forumFreeze:null, forumPingteFreeze:null, forumSel:null, forumSeq:0,
+  forumExpandAll:false, forumExpandPingte:false,
   loaded:{rank:false, draws:false, dir:false, forum:false},
   inflight:{}
 };
@@ -720,9 +749,22 @@ function ensureDir(){
 }
 function ensureForum(){
   return ensureData('forum', function(){
-    return Promise.all([safe(fetchJson('data/crowd-validation.json',9000)), safe(fetchJson('data/weight-validation.json',9000))])
-      .then(function(r){ state.forumVal=r[0]; state.forumWeight=r[1]; });
+    return Promise.all([safe(fetchJson('data/crowd-validation.json',9000)), safe(fetchJson('data/weight-validation.json',9000)), safe(fetchJson('data/pingte-validation.json',9000))])
+      .then(function(r){ state.forumVal=r[0]; state.forumWeight=r[1]; state.forumPingte=r[2]; });
   }, function(){ if(state.activeTab==='forum') renderForum(); });
+}
+
+function ensureForumPingteCurrent(){
+  if(state.forumPingteFreeze) return;
+  var cur=(state.current&&state.current.period)||(state.latest&&state.latest.period)||'';
+  var last=state.forumPingte?state.forumPingte.lastPeriod:null;
+  function tryFetch(p){ if(!p) return Promise.resolve(null); return safe(fetchJson('data/pingte-'+p+'.json',9000)); }
+  tryFetch(cur).then(function(pt){
+    if(pt && pt.rec){ state.forumPingteFreeze={period:cur, pt:pt}; return null; }
+    return tryFetch(last).then(function(pt2){
+      if(pt2 && pt2.rec) state.forumPingteFreeze={period:last, pt:pt2, fallback:true};
+    });
+  }).then(function(){ if(state.activeTab==='forum') renderForum(); });
 }
 
 var TIER_DEFS=[
@@ -1320,10 +1362,14 @@ function renderForum(){
   if(!per.length){ p.innerHTML='<div class="card"><div class="error">还没有论坛共识历史记录（325 期起）。</div></div>'; return; }
   if(state.forumSel==null) state.forumSel=v.lastPeriod||per[per.length-1].period;
   ensureForumFreeze();
+  ensureForumPingteCurrent();
+  var pt=state.forumPingte;
   var h='';
   h+=forumVerdict(v,per);
   h+=forumCards3(v,per);
   h+=forumCurrent(v);
+  h+=forumPingte(pt);
+  h+=forumBands(v,pt);
   h+=forumHistory(v,per);
   h+=forumWeightSec();
   h+='<div class="method" style="margin:0 0 12px"><b>口径：</b>只统计 325 起、开奖前冻结的期；316–324 探索样本不入榜。前3 基线 25%、首推 8.3%、避3 75%。先定主指标，不事后挑最小 p 值。样本 &lt;30 标「待定」；&lt;45 期 REVIEW，≥45 期 HARD_REVIEW。避3 为反向榜，「排除成功」≠「命中」。论坛帖投票与 192 站站次投票两套口径，不相加、不混算。</div>';
@@ -1419,6 +1465,22 @@ function forumCurrent(v){
     +col('首推（单肖第一）',[first].filter(Boolean),'first')
     +col('排除后3（拥挤分）',bot3,'nine')
     +'</div>';
+  var ordered12=Object.keys(crowd).sort(function(a,b){return (crowd[b]==null?-99:crowd[b])-(crowd[a]==null?-99:crowd[a]);});
+  function fullRow(i,z){
+    var score=crowd[z];
+    var nine=counts&&counts.nine?counts.nine[z]:null;
+    var first=counts&&counts.first?counts.first[z]:null;
+    var noteTxt=(nine!=null||first!=null)?('九 '+(nine!=null?nine:'—')+' · 首推 '+(first!=null?first:'—')):'—';
+    var hot=i<3;
+    return '<div class="rank-row'+(hot?'':' dim')+'"><span class="rank-no '+(hot?'hot':'cool')+'">'+(i+1)+'</span>'
+      +'<span class="zz"><span class="zname">'+esc(z)+'</span><span class="znote">'+esc(noteTxt)+'</span></span>'
+      +'<span class="zp'+(hot?'':' cool')+'">'+(score==null?'—':(score>0?'+':'')+Number(score).toFixed(3))+'</span></div>';
+  }
+  var head12=ordered12.slice(0,3).map(function(z,i){return fullRow(i,z);}).join('');
+  var rest12=ordered12.slice(3).map(function(z,i){return fullRow(i+3,z);}).join('');
+  h+='<div class="rank-list">'+head12
+    +(state.forumExpandAll?rest12:'')
+    +'<button type="button" class="expand-btn" data-expand="all">'+(state.forumExpandAll?'▴ 收起全 12 名':'▾ 展开全 12 名（默认收起，只显前 3）')+'</button></div>';
   if(sc && sc.actual){
     h+='<div class="crowd-hit">回检（已开奖）：实开 <b>'+esc(sc.specialNum||'')+' '+esc(sc.actual)+'</b>，拥挤分排第 <b>'+esc(sc.rank)+'</b>/12'
       +'，Top3 '+(sc.top3Hit?'<b>命中</b>':'<b>未中</b>')
@@ -1426,6 +1488,75 @@ function forumCurrent(v){
       +'，底层 '+(sc.bottom3Avoid?'<b>规避成功</b>':'<b>被开中</b>')+'。</div>';
   }
   h+='<div class="method">三列主数字均为<b>拥挤分</b>（0.5×z九肖 + 0.25×z杀三 + 0.25×z首推，12 肖内部标准化）：正数偏热、负数偏冷；小字附注为对应票数。本期为冻结快照共识，不是开奖结论；开奖后在下方复盘表核对三项命中。</div></section>';
+  return h;
+}
+
+function forumPingte(pt){
+  if(!pt){ return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">04</span><h3>论坛平特</h3></div></div><div class="loading">正在读取平特回测…</div></section>'; }
+  var n=pt.n||0;
+  function kpi(cfg){
+    var d=pt[cfg.key]; if(!d) return '';
+    var beat=d.rate!=null&&d.baseline!=null&&d.rate>d.baseline;
+    var tag=beat?'<span class="base up">✓ 跑赢</span>':'<span class="base weak">偏弱</span>';
+    return '<div class="bcard '+cfg.cls+'"><div class="bl">'+esc(cfg.name)+'</div>'
+      +'<div class="bv"><b>'+fPct(d.rate)+'</b><span>'+(d.hits!=null?d.hits:0)+'/'+n+'</span></div>'
+      +'<div class="bs">基线 '+Math.round((d.baseline||0)*100)+'% · '+tag+'<br>'+cfg.sub+'</div></div>';
+  }
+  var h='<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">04</span><h3>论坛平特</h3></div><span class="card-note">论坛帖平特票 · 独立口径</span></div>';
+  h+='<div class="cards3">'
+    +kpi({key:'top3',name:'Top3 命中（主指标）',cls:'rec3',sub:'靠前是否占优'})
+    +kpi({key:'top1',name:'Top1 命中',cls:'rec',sub:'附注参考'})
+    +kpi({key:'top5',name:'Top5 命中',cls:'kill',sub:'平均名次 '+(pt.meanRank!=null?pt.meanRank:'—')+' / 12'})
+    +'</div>';
+  var pf=state.forumPingteFreeze;
+  if(pf && pf.pt && pf.pt.rec && pf.pt.rec.length){
+    var rec=pf.pt.rec;
+    function prow(i,x){
+      return '<div class="zrow"><span class="zn top">'+(i+1)+'</span><span class="zz"><span class="zname">'+esc(x.s)+'</span><span class="znote">平特一肖/多肖</span></span><span class="zp">'+x.n+' 票</span></div>';
+    }
+    var head=rec.slice(0,3).map(function(x,i){return prow(i,x);}).join('');
+    var rest=rec.slice(3).map(function(x,i){return prow(i+3,x);}).join('');
+    h+='<div class="seg-title">本期 '+esc(pf.period)+' · 平特票排序（共 '+(pf.pt.total||rec.length)+' 条）</div>';
+    h+='<div class="rank-list">'+head+(state.forumExpandPingte?rest:'')
+      +'<button type="button" class="expand-btn" data-expand="pingte">'+(state.forumExpandPingte?'▴ 收起平特全榜':'▾ 展开平特全榜（默认收起，只显前 3）')+'</button></div>';
+  }
+  var desc=(pt.perPeriod||[]).slice().sort(function(a,b){return b.period-a.period;});
+  if(desc.length){
+    var rows=desc.map(function(x){
+      return '<tr><td><span class="seq-no">#'+x.period+'</span></td><td><b>'+esc(x.actual||'—')+'</b></td>'
+        +'<td>'+(x.specialNum!=null?x.specialNum:'—')+'</td><td>'+(x.rank!=null?'第 '+x.rank+' 位':'—')+'</td>'
+        +'<td class="'+(x.top3Hit?'hit':'miss')+'">'+(x.top3Hit?'✓':'✗')+'</td>'
+        +'<td class="'+(x.top1Hit?'hit':'miss')+'">'+(x.top1Hit?'✓':'✗')+'</td>'
+        +'<td class="'+(x.top5Hit?'hit':'miss')+'">'+(x.top5Hit?'✓':'✗')+'</td></tr>';
+    }).join('');
+    h+='<div class="seg-title">平特历史复盘 · 全量 '+desc.length+' 期</div>';
+    h+='<div class="table-scroll"><table class="table"><thead><tr><th>期号</th><th>开肖</th><th>码</th><th>平特名次</th><th>Top3</th><th>Top1</th><th>Top5</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  }
+  h+='<div class="method"><b>口径：</b>本榜只统计论坛帖里标「平特/平肖」的条目，按生肖计数排序；与 192 站站次平特台账是两套票，不相加、不混算。近 '+n+' 期 Top3 未跑赢随机基线，<b>仅作参考，不作必中信号</b>。样本 &lt;30 标待定，&lt;45 期 REVIEW。</div></section>';
+  return h;
+}
+
+function forumBands(v,pt){
+  function bandTable(b){
+    if(!b||!b.bands) return '';
+    var rows=b.bands.map(function(x){
+      var beat=x.rate!=null&&x.baseline!=null&&x.rate>x.baseline;
+      var weak=x.rate!=null&&x.baseline!=null&&x.rate<x.baseline;
+      var cls=beat?'seg-hit':(weak?'seg-weak':'');
+      var txt=beat?'跑赢':(weak?'偏弱':'接近');
+      return '<tr><td>'+esc(x.label)+'</td><td>'+x.hits+'/'+x.n+'</td><td class="'+cls+'">'+fPct(x.rate)+'</td><td>'+Math.round((x.baseline||0)*100)+'%</td><td class="'+cls+'">'+txt+'</td></tr>';
+    }).join('');
+    return '<table class="seg-table"><thead><tr><th>名次段</th><th>命中</th><th>占比</th><th>基线</th><th>倾向</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  }
+  var h='<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">05</span><h3>名次段复盘 · 开在哪个位置多</h3></div><span class="card-note">全量历史</span></div>';
+  if(v.rankBands){ h+='<div class="seg-title">论坛共识榜（'+v.rankBands.n+' 期）· 拥挤分排序</div>'+bandTable(v.rankBands); }
+  if(pt&&pt.rankBands){ h+='<div class="seg-title">论坛平特榜（'+pt.rankBands.n+' 期）· 票数排序</div>'+bandTable(pt.rankBands); }
+  if(v.rankBands&&v.rankBands.hist){
+    h+='<div class="seg-title">共识榜 · 实开名次分布（每期实开肖排第几）</div><div class="hist">'
+      +v.rankBands.hist.map(function(c,i){ return '<div class="cell'+(i<3?' lead':'')+'"><div class="r">'+(i+1)+'</div><div class="c">'+c+'</div></div>'; }).join('')
+      +'</div>';
+  }
+  h+='<div class="method">分段后每段样本很小（后段仅 5 次上下），<b>只看倾向、不下定论</b>；样本 &lt;30 待定，&lt;45 期 REVIEW。共识榜信号集中在前 3、后段偏冷；平特榜名次分散、靠前不占优，全榜仅作参考。</div></section>';
   return h;
 }
 
@@ -1458,7 +1589,7 @@ function forumHistory(v,per){
       +'<td class="'+(x.bottom3Avoid?'hit':'miss')+'">'+(x.bottom3Avoid?'✓':'✗')+'</td>'
       +'<td>'+fPB(x.pointBiserial)+'</td></tr>';
   }).join('');
-  return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">04</span><h3>历史复盘 · 全量 '+desc.length+' 期</h3></div><span class="card-note">点期号回看该期</span></div>'
+  return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">06</span><h3>历史复盘 · 全量 '+desc.length+' 期</h3></div><span class="card-note">点期号回看该期</span></div>'
     +'<div class="dim-tabs">'+chips+'</div>'+detail
     +'<div class="table-scroll" style="margin-top:12px"><table class="table"><thead><tr><th>期号</th><th>开肖</th><th>码</th><th>排名</th><th>前3共识</th><th>前3</th><th>首推</th><th>避3</th><th>点二列</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
     +'<div class="method"><b>读法：</b>前3=开奖特肖在拥挤分前 3；首推=恰好落在 Top1；避3=开奖特肖不在后 3 排除名单（反向，排除成功≠命中）。点二列越正说明中奖肖拥挤分越高。</div></section>';
@@ -1466,7 +1597,7 @@ function forumHistory(v,per){
 
 function forumWeightSec(){
   var w=state.forumWeight;
-  if(!w){ return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">05</span><h3>权重方案对照</h3></div></div><div class="loading">正在读取权重对照…</div></section>'; }
+  if(!w){ return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">07</span><h3>权重方案对照</h3></div></div><div class="loading">正在读取权重对照…</div></section>'; }
   var arms=FORUM_ARMS.map(function(k){return w.arms[k];}).filter(Boolean);
   function cell(a,key){
     var d=a[key]; if(!d) return '—';
@@ -1482,7 +1613,7 @@ function forumWeightSec(){
       +'<td>'+cell(a,'top3')+'</td><td>'+cell(a,'top1')+'</td><td>'+cell(a,'bottom3')+'</td>'
       +'<td>'+(a.meanRank!=null?a.meanRank:'—')+'</td><td>'+fPB(a.meanPointBiserial)+'</td></tr>';
   }).join('');
-  return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">05</span><h3>权重方案对照</h3></div><span class="card-note">同 '+arms.length+' 套方案 · 注明口径来源</span></div>'
+  return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">07</span><h3>权重方案对照</h3></div><span class="card-note">同 '+arms.length+' 套方案 · 注明口径来源</span></div>'
     +'<div class="table-scroll"><table class="wtable"><thead><tr><th>方案 / 口径</th><th>前3命中</th><th>首推</th><th>避3</th><th>均排名</th><th>点二列</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
     +'<div class="method">equal=全站等权；full_cap=同 8 维全指纹只算一票；dim_cap=九肖/杀三/尾数同值封顶。dim_cap 是压力测试，不是定论，失败就撤。三路都只是影子账，不替换研判方向，不生成投注指令。</div></section>';
 }
@@ -1490,6 +1621,14 @@ function forumWeightSec(){
 function bindForumEvents(){
   var p=$('panel-forum'); if(!p) return;
   p.onclick=function(e){
+    var ex=e.target.closest('[data-expand]');
+    if(ex){
+      var k=ex.getAttribute('data-expand');
+      if(k==='all') state.forumExpandAll=!state.forumExpandAll;
+      if(k==='pingte') state.forumExpandPingte=!state.forumExpandPingte;
+      renderForum();
+      return;
+    }
     var b=e.target.closest('[data-p]'); if(!b) return;
     var per=Number(b.getAttribute('data-p'));
     if(per===state.forumSel) return;
