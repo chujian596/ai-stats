@@ -131,9 +131,34 @@ def main():
         r = pg.evaluate("()=>({n:zdanLoadArchive().length, txt:(document.getElementById('zdArchOv')||{}).innerText||''})")
         chk("6b 删档后为空", r["n"] == 0 and "还没有归档" in r["txt"], r)
 
+        # 7. 清空本期：按钮在、空库有提示、连未识别一起清、归档档数不变、伙伴名册保留
+        pg.evaluate("()=>{localStorage.clear(); zdanSavePartners(['日日顺心','阿强']);}")
+        pg.evaluate(SEED_DRAW)
+        r = pg.evaluate("()=>{ window.__alert=''; zdanClearAll(); return {alert:window.__alert, btn:!!document.querySelector('.zd-clr-btn')}; }")
+        chk("7 有清空按钮且空库有提示", r["btn"] and "本来就是空的" in r["alert"], r)
+
+        pg.evaluate(SAVE, {"s": "蛇马羊虎100", "p": "日日顺心"})
+        pg.evaluate(SAVE, {"s": "3头各5", "p": "阿强"})
+        r0 = pg.evaluate("""()=>{
+          zdanSaveUnrecog([{id:'un-t1', partner:'阿强', raw:'49 20 撞号', msg:'相邻号粘连', createdAt:'x'}]);
+          zdanRender();
+          return {un:zdanLoadUnrecog().length};
+        }""")
+        chk("7a 先挂一条未识别", r0["un"] == 1, r0)
+        r = pg.evaluate("""()=>{
+          window.__m=''; window.myConfirm=function(m,ok){ window.__m=m; try{ok&&ok(true)}catch(e){} };
+          var a0=zdanLoadArchive().length;
+          zdanClearAll();
+          return {msg:window.__m, orders:zdanLoadOrders().length, un:zdanLoadUnrecog().length,
+                  arch:zdanLoadArchive().length, a0:a0, partners:zdanLoadPartners().length};
+        }""")
+        chk("7b 确认文案列人数单数本金", "2 人" in r["msg"] and "本金" in r["msg"] and "未识别" in r["msg"], r)
+        chk("7c 清空后订单与未识别都归零", r["orders"] == 0 and r["un"] == 0, r)
+        chk("7d 清空不动归档档且伙伴名册保留", r["arch"] == r["a0"] and r["partners"] == 2, r)
+
         br.close()
     httpd.shutdown()
-    total = len(fails) + 11
+    total = len(fails) + 16
     print("\n%d/%d 通过" % (total - len(fails), total))
     sys.exit(1 if fails else 0)
 

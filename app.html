@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.64</title>
+<title>录单 · v61.65</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -533,6 +533,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 .zd-arch-btn{background:#f5f3ff;border-color:#ddd6fe;color:#6d28d9}
 .zd-arch-bar{display:flex;gap:6px;margin:4px 0 8px}
 .zd-arch-bar button{flex:1;white-space:nowrap;font-size:12px;padding:6px 2px}
+.zd-clr-btn{background:#fff;border-color:#e5484d;color:#c81e1e}
 .zd-arch-panel{background:#fff;width:100%;max-width:560px;border-radius:14px 14px 0 0;max-height:82vh;display:flex;flex-direction:column;overflow:hidden}
 .zd-arch-top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #eee;font-size:16px}
 .zd-arch-x{font-size:13px;color:#6b7280;padding:4px 10px;border:1px solid #e5e7eb;border-radius:8px}
@@ -746,6 +747,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
       <div class="zd-arch-bar">
         <button class="zd-undo-btn" onclick="zdanOpenArchive()">历史归档 <b id="zdanArchN" style="display:none">0</b></button>
         <button class="zd-undo-btn zd-arch-btn" onclick="zdanArchiveAsk()">归档本期</button>
+        <button class="zd-undo-btn zd-clr-btn" onclick="zdanClearAll()">清空本期</button>
         <button class="zd-undo-btn" onclick="zdanUndoLast()">撤销上一条</button>
       </div>
       <div id="zdanGrps"></div>
@@ -1469,7 +1471,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.64';
+var APP_VER = 'v61.65';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -18937,6 +18939,23 @@ function zdanArchiveNow(period, silent){
   zdanSaveUnrecog([]);
   zdanRender();
   if(!silent) myAlert('已归档第 ' + period + ' 期：' + base.totals.n + ' 单 · 本金 ' + zdanFmt(base.totals.bet) + ' 元。\n下一期可以直接录单，旧单在「历史归档」里。');
+}
+function zdanClearAll(){
+  var orders = zdanLoadOrders();
+  var un = zdanLoadUnrecog();
+  if(!orders.length && !un.length){ myAlert('本期总单本来就是空的。'); return; }
+  var agg = zdanAggregate(orders, {}, zdanDraw());
+  var ppl = Object.keys(agg.byPartner).length;
+  var msg = '清空本期总单？\n\n'
+    + '本期：' + ppl + ' 人 · ' + orders.length + ' 单 · ' + agg.full.qty + ' 注 · 本金 ' + zdanFmt(agg.full.bet) + ' 元'
+    + (un.length ? ('\n另有 ' + un.length + ' 条未识别，一起清掉。') : '')
+    + '\n\n清空不等于归档：清完这期数据就没了，找不回来。\n要留底请先点「归档本期」，它存完才清。';
+  myConfirm(msg, function(){
+    zdanSaveOrders([]);
+    zdanSaveUnrecog([]);
+    zdanRender();
+    myAlert('本期总单已清空，可以从空白开始录了。');
+  });
 }
 function zdanArchRow(a){
   var p = a.period, t = a.totals || {n:0,bet:0,payout:0,pnl:0};
