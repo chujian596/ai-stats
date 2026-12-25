@@ -539,6 +539,7 @@
       </div>
     </div>
   </section>
+  <div id="fatalBox" class="hidden" style="margin:12px 16px"></div>
 
   <nav class="tabbar" id="tabbar" aria-label="资料视图">
     <button type="button" data-tab="overview" class="on">总览<span class="cnt" id="tabOvCount">—</span></button>
@@ -1239,7 +1240,7 @@
     fetchJson('data/draws-recent.json').then(function(d){
       (d&&d.periods||[]).forEach(function(p){ if(p&&p.issue!=null) DATE_MAP[String(p.issue)]=p; });
       try{ buildPeriod('nine'); buildPeriod('kill'); buildBriefPeriod(); buildNowPeriod(); buildOvPeriod(); buildMixPeriod(); buildChangePeriods(); buildCrowdPeriods(); }catch(e){}
-      try{ if(typeof embeds!=='undefined'&&embeds.ss) embeds.ss.render(); if(typeof embeds!=='undefined'&&embeds.ex) embeds.ex.render(); }catch(e){}
+      // ss/ex 台账由 switchTab 进入对应标签时经 ensureDim 按需加载，此处不主动预渲染，避免首屏并发 extra 大台账
     }).catch(function(){});
   }
   function seqTag(s){return (s && s.seq)?'<span class="seq-no">#'+esc(s.seq)+'</span>':'';}
@@ -1323,6 +1324,38 @@
         catch(e){ return recoverJson(t); }
       });
     }).then(function(d){ done(); return d; }, function(e){ done(); throw e; });
+  }
+  // ===== 台账按需加载：注册表 + inflight 缓存；回填后由 refreshAll 重绘当前视图 =====
+  var LEDGER_DEFS={
+    nine:{file:'max-zodiac-ledger.json',target:'nine'},
+    kill:{file:'kill3-ledger.json',target:'kill'},
+    change:{file:'change-ledger.json',target:'change'},
+    qc:{file:'quality-report.json',target:'qc'},
+    kr:{file:'kill-rank-stats.json',target:'kr'},
+    pos:{file:'zodiac-position-stats.json',target:'pos'},
+    rankPos:{file:'rank-position-stats.json',target:'rankPos'}
+  };
+  var LEDGER_EXTRA={pingte:'pingte-ledger.json',wave:'wave-ledger.json',head:'head-ledger.json',tail:'tail-ledger.json',size:'size-ledger.json',parity:'parity-ledger.json',six:'six-zodiac-ledger.json',seven:'seven-zodiac-ledger.json'};
+  var led={loaded:{},inflight:{}};
+  function ensureLedger(key){
+    var def=LEDGER_DEFS[key]; if(!def) return Promise.resolve(S[def.target]);
+    if(led.loaded[key]) return Promise.resolve(S[def.target]);
+    if(led.inflight[key]) return led.inflight[key];
+    led.inflight[key]=fetchJson('data/'+def.file,10000).then(function(d){
+      led.loaded[key]=true; S[def.target]=d; delete led.inflight[key]; return d;
+    }).catch(function(e){ led.loaded[key]=false; delete led.inflight[key]; S[def.target]=null; throw e; });
+    return led.inflight[key];
+  }
+  function ensureExtra(dim){
+    if(S.extraByDim && S.extraByDim[dim]) return Promise.resolve(S.extraByDim[dim]);
+    var f=LEDGER_EXTRA[dim]; if(!f) return Promise.resolve(null);
+    var k='x:'+dim;
+    if(led.loaded[k]) return Promise.resolve(S.extraByDim&&S.extraByDim[dim]);
+    if(led.inflight[k]) return led.inflight[k];
+    led.inflight[k]=fetchJson('data/'+f,10000).then(function(d){
+      S.extraByDim=S.extraByDim||{}; S.extraByDim[dim]=d; led.loaded[k]=true; delete led.inflight[k]; return d;
+    }).catch(function(e){ led.loaded[k]=false; delete led.inflight[k]; S.extraByDim=S.extraByDim||{}; S.extraByDim[dim]=null; throw e; });
+    return led.inflight[k];
   }
   function keyOf(s){return s.siteId || ((s.system||'')+':'+(s.siteKey||''));}
   function resolveKey(kind,key,s){
@@ -1575,6 +1608,11 @@
     var st=$('heroStatus'); st.textContent=status;
     var pending=/待开|未开奖/.test(status||''); st.className='status-pill '+(pending?'warn':'live');
   }
+  function showFatal(msg){
+    var box=$('fatalBox'); if(!box) return;
+    box.classList.remove('hidden');
+    box.innerHTML='<div class="empty" style="padding:16px">'+esc(msg||'数据读取失败')+'<br><br><button class="btn" type="button" onclick="location.reload()">↻ 重新加载</button></div>';
+  }
   function syncExpandBtn(btn, listSel){
     if(!btn) return;
     var all=document.querySelectorAll(listSel+' details');
@@ -1598,10 +1636,11 @@
     entriesFor('nine',issue).filter(entryAllowed).forEach(function(e){ var s=ensure(e); s.zodiacs=e.z; if(e.r.hit!==undefined) s.hit=e.r.hit; });
     entriesFor('kill',issue).filter(entryAllowed).forEach(function(e){ var s=ensure(e); s.killZodiacs=e.z; if(s.hit===undefined&&e.r.hit!==undefined) s.hit=e.r.hit; });
     // 并入六维 / 六七肖台账当期推荐：复盘站点此前只带九肖、杀三，往期六维与六七肖共识卡因此全空。
-    (S.extra||[]).forEach(function(L,idx){
+    EXTRA_LEDGERS.forEach(function(x){
+      var L=S.extraByDim&&S.extraByDim[x.dim];
       if(!L||!L.periods) return;
       var per=L.periods[issue]; if(!per) return;
-      var dim=EXTRA_LEDGERS[idx].dim, dual=EXTRA_LEDGERS[idx].dual;
+      var dim=x.dim, dual=x.dual;
       Object.keys(per.stations||{}).forEach(function(k){
         var r=per.stations[k]||{};
         var s=matchSite(r,k);
@@ -2896,21 +2935,29 @@
     return '<details class="change-rollback"><summary>无净变化 '+groups.length+' 组（回滚 '+rb+' · 同义 '+sy+'）· 不计改料 · 点开看过程</summary>'+rows+'</details>';
   }
   // ===== 交互 =====
+  var TAB_LEDGERS={brief:['nine','kill','change','qc'],now:['nine','kill'],mix:['nine','kill'],change:['change']};
+  function rerenderTab(t){
+    if(t==='overview') renderOverview();
+    else if(t==='brief') renderBrief();
+    else if(t==='now') renderNow();
+    else if(t==='mix') renderMix();
+    else if(t==='ss') embeds.ss.render();
+    else if(t==='ex') embeds.ex.render();
+    else if(t==='crowd') renderCrowd();
+    else if(t==='change') renderChange();
+    var titleMap={overview:'本期总览',brief:'本期摘要',now:'本期资料',mix:'首肖 · 杀三对照',ss:'六肖七肖',ex:'六维',crowd:'人群冻结',change:'改料跟踪'};
+    try{document.title='资料中心 · '+(titleMap[t]||'资料中心');}catch(e){}
+  }
   function switchTab(t){
     if(t==='nine'||t==='kill'){ S.mixSub=t; t='mix'; }
     S.tab=t;
     Array.prototype.forEach.call($('tabbar').querySelectorAll('button'),function(b){b.classList.toggle('on',b.dataset.tab===t);});
     ['overview','brief','now','mix','nine','kill','ss','ex','crowd','change'].forEach(function(k){var v=$('view-'+k); if(v) v.classList.toggle('hidden',k!==t);});
     try{history.replaceState(null,'','#'+t);}catch(e){}
-    if(t==='overview') renderOverview();
-    if(t==='brief') renderBrief();
-    if(t==='mix') renderMix();
-    if(t==='ss') embeds.ss.render();
-    if(t==='ex') embeds.ex.render();
-    if(t==='crowd') renderCrowd();
-    if(t==='change') renderChange();
-    var titleMap={overview:'本期总览',brief:'本期摘要',now:'本期资料',mix:'首肖 · 杀三对照',ss:'六肖七肖',ex:'六维',crowd:'人群冻结',change:'改料跟踪'};
-    try{document.title='资料中心 · '+(titleMap[t]||'资料中心');}catch(e){}
+    var need=(TAB_LEDGERS[t]||[]).filter(function(k){return !led.loaded[k];});
+    if(need.length){
+      Promise.all(need.map(ensureLedger)).then(function(){rerenderTab(t);}).catch(function(){rerenderTab(t);});
+    } else rerenderTab(t);
   }
   // ===== 内嵌台账工厂：六肖七肖 / 六维 复用同一套待开/复盘渲染 =====
   function makeEmbed(cfg){
@@ -2945,8 +2992,8 @@
       if(st.cache[d.key]){ st.LG=st.cache[d.key]; return Promise.resolve(); }
       function loadOne(x){
         if(x.split) return Promise.all([fetchJson('data/'+x.left.file), fetchJson('data/'+x.right.file)])
-          .then(function(a){ return {left:a[0],right:a[1]}; });
-        return fetchJson('data/'+x.file);
+          .then(function(a){ S.extraByDim=S.extraByDim||{}; S.extraByDim[x.left.ext]=a[0]; S.extraByDim[x.right.ext]=a[1]; return {left:a[0],right:a[1]}; });
+        return fetchJson('data/'+x.file).then(function(j){ S.extraByDim=S.extraByDim||{}; S.extraByDim[x.key]=j; return j; });
       }
       if(cfg.mixPair){
         return Promise.all(cfg.dims.map(function(x){
@@ -3404,38 +3451,31 @@
     bind();
     Promise.all([
       fetchJson('data/current-recommend.json').catch(function(e){S.loadError=e.message;return null;}),
-      fetchJson('data/max-zodiac-ledger.json').catch(function(){return null;}),
-      fetchJson('data/kill3-ledger.json').catch(function(){return null;}),
-      fetchJson('data/change-ledger.json').catch(function(e){S.changeError=e.message;return null;}),
-      fetchJson('data/site-aliases.json').catch(function(){return {aliases:{}};}),
-      fetchJson('data/zodiac-position-stats.json').catch(function(){return null;}),
-      fetchJson('data/kill-rank-stats.json').catch(function(){return null;}),
-      fetchJson('data/quality-report.json').catch(function(){return null;}),
       fetchJson('data/site-directory.json').catch(function(){return null;}),
-      fetchJson('data/rank-position-stats.json').catch(function(){return null;})
-    ].concat(EXTRA_LEDGERS.map(function(x){ return fetchJson('data/'+x.file).catch(function(){return null;}); }))
-    ).then(function(r){
-      S.pend=r[0]; S.nine=r[1]; S.kill=r[2]; S.change=r[3]; S.aliases=(r[4]&&(r[4].aliases||r[4]))||{};
-      S.pos=r[5]; S.kr=r[6]; S.qc=r[7]; S.rankPos=r[9];
-      S.extra=r.slice(10);
-      S.extraByDim={}; EXTRA_LEDGERS.forEach(function(x,i){ S.extraByDim[x.dim]=S.extra[i]; });
-      var dir=r[8]||{}; DIR.sites=dir.sites||[]; DIR.byId=dir.bySiteId||{}; DIR.byKey=dir.bySiteKey||{};
-      if(!S.pend&&!S.nine&&!S.kill){ setHero('—','异常','读取失败'); $('nowCards').innerHTML='<div class="empty">'+esc(S.loadError||'数据读取失败')+'<br><button class="btn" type="button" onclick="location.reload()">↻ 重新加载</button></div>'; return; }
-      var per=(S.pend&&S.pend.period)||(S.nine&&Object.keys(S.nine.periods).slice(-1)[0])||'—';
-      var hps=pendStatus(S.pend?S.pend.status:'');
-      setHero(per,hps.text,(S.pend&&S.pend.updatedAt)||(S.nine&&S.nine.updated_at)||'—');
-      $('tabBriefCount').textContent=((S.pend&&S.pend.period)||'总览')+'期';
-      $('tabMixCount').textContent=(S.nine?Object.keys(S.nine.periods).length:0)+'·'+(S.kill?Object.keys(S.kill.periods).length:0)+' 期';
-      $('tabChangeCount').textContent=S.change?(changeGroupList(S.change.entries||[],changeCurrentMap(S.change.entries||[])).filter(function(g){return g.net;}).length+' 组'):'—';
+      fetchJson('data/site-aliases.json').catch(function(){return {aliases:{}};})
+    ]).then(function(r){
+      S.pend=r[0];
+      var dir=r[1]||{}; DIR.sites=dir.sites||[]; DIR.byId=dir.bySiteId||{}; DIR.byKey=dir.bySiteKey||{};
+      S.aliases=(r[2]&&(r[2].aliases||r[2]))||{};
+      S.extraByDim={};
+      if(!S.pend){ setHero('—','异常','读取失败'); showFatal(S.loadError||'数据读取失败'); return; }
+      var per=S.pend.period||'—';
+      var hps=pendStatus(S.pend.status);
+      setHero(per,hps.text,S.pend.updatedAt||'—');
       buildPeriod('nine'); buildPeriod('kill'); buildChangePeriods();
       loadDrawDates();
       renderTierBar();
-      renderNow();
-      renderBrief();
-      renderQC();
+      // 首屏主榜先出；常用台账 nine/kill 后台回拉，回来重绘当前视图补齐“上期开X”小标
+      ensureLedger('nine').then(function(){ return ensureLedger('kill'); }).then(function(){ refreshAll(); refreshTabCounts(); }).catch(function(){});
+      // 第二批：overview 底部频次卡用到的统计台账，空闲再拉；change/qc 等进对应标签时由闸门按需加载
+      setTimeout(function(){ ['rankPos','kr','pos'].forEach(function(k){ ensureLedger(k).then(function(){ refreshAll(); }).catch(function(){}); }); }, 500);
       fetchJson('data/crowd-validation.json').catch(function(){return null;}).then(function(v){ S.crowdVal=v; buildCrowdPeriods(); });
       var h=(location.hash||'').replace('#',''); if(h==='overview'||h==='brief'||h==='now'||h==='nine'||h==='kill'||h==='mix'||h==='ss'||h==='ex'||h==='crowd'||h==='change') switchTab(h); else switchTab('overview');
-    }).catch(function(e){setHero('—','异常','读取失败');$('nowCards').innerHTML='<div class="empty">'+esc(e.message||e)+'<br><button class="btn" type="button" onclick="location.reload()">↻ 重新加载</button></div>';});
+    }).catch(function(e){setHero('—','异常','读取失败');showFatal(e.message||e);});
+  }
+  function refreshTabCounts(){
+    var mc=$('tabMixCount'); if(mc) mc.textContent=(S.nine?Object.keys(S.nine.periods).length:0)+'·'+(S.kill?Object.keys(S.kill.periods).length:0)+' 期';
+    var cc=$('tabChangeCount'); if(cc) cc.textContent=S.change?(changeGroupList(S.change.entries||[],changeCurrentMap(S.change.entries||[])).filter(function(g){return g.net;}).length+' 组'):'—';
   }
   init();
   window.addEventListener('hashchange', function(){
