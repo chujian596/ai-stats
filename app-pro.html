@@ -11854,6 +11854,8 @@ function scanAmbigAmount(text, from){
     var wm = raw.match(/^(红波|蓝波|绿波|红|蓝|绿)(.*)$/);
     if(wm){
       var wtail = wm[2] || '';
+      // 已写明「各10 / 各数10 / 单各10」＝每号各 10，语义明确，不再问「总额还是各号」
+      if(/各\s*(?:数|号|码)?\s*[0-9零一二两三四五六七八九十百]/.test(wtail)) continue;
       var wamt = _mxAmount(wtail);
       if(wamt){
         var wv = wm[1].indexOf('波') > -1 ? wm[1] : wm[1] + '波';
@@ -13103,7 +13105,10 @@ function doSave(overrideText){
       }catch(e){ _segPlay=''; }
       p.codes.forEach(function(c){ zAll.push(c); zAmt[c]=(zAmt[c]||0)+u; });
       zLines.push({r:p.raw,a:amt,hk:!!p.hk,codes:p.codes,
-        play:_segPlay, unit:u, isPer:!!p.isPer, qty:q, price:Number(p.price)||0}); zTotal+=amt;
+        play:_segPlay, unit:u, isPer:!!p.isPer, qty:q, price:Number(p.price)||0,
+        // F-344：混写拆出的段行带上段标与干净段文，总单对照表跟录单页一样看得出是「段一/段二」
+        // 有段标的行显示本段干净写法（录单页同款），非混写行仍显示原文
+        seg:(p.seg||''), show:(p.seg ? p.raw : (p.rawShow||p.raw))}); zTotal+=amt;
     });
     if(zAll.length){
       var zOrder={
