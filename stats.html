@@ -370,6 +370,18 @@
   .trace-body{font-size:11.5px;line-height:1.8;color:#5c6774;padding-top:7px}
   .trace-body p{margin:0 0 6px}
   .loading{padding:24px 0;text-align:center;color:var(--faint);font-size:12.5px}
+  .loading-box{display:flex;flex-direction:column;align-items:center;gap:11px;padding:28px 12px;text-align:center}
+  .spinner{width:26px;height:26px;border:3px solid #dfe7f3;border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .loading-step{font-size:12.5px;color:var(--muted)}
+  .loading-step .dot::after{content:"";animation:dots 1.2s steps(4) infinite}
+  @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+  .error-box{border:1px solid #efd4d1;background:#fff7f6;color:var(--red);border-radius:12px;padding:15px 14px;display:flex;flex-direction:column;gap:11px;align-items:center;text-align:center}
+  .error-box .err-title{font-weight:700;font-size:13.5px}
+  .error-box .err-desc{font-size:12px;color:var(--muted);line-height:1.7}
+  .retry-btn{border:1px solid var(--blue);background:#eef3ff;color:var(--blue);border-radius:11px;padding:10px 22px;font-size:13.5px;font-weight:700}
+  .retry-btn:active{background:#e0ebff}
+  .retry-btn:disabled,.icon-btn:disabled{opacity:.45;pointer-events:none}
   .error{border:1px solid #efd4d1;background:#fff7f6;color:var(--red);border-radius:10px;padding:11px 12px;font-size:12.5px;line-height:1.7}
   .retry{margin-top:8px;border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 12px;font-size:12px;color:var(--blue);font-weight:650}
   @media(min-width:620px){
@@ -404,7 +416,7 @@
       </div>
     </div>
     <div class="top-actions">
-      <span class="version">v59.19</span>
+      <span class="version">v59.20</span>
       <button class="icon-btn" onclick="loadBase()" aria-label="刷新">↻</button>
       <button class="icon-btn" onclick="openHelp()" aria-label="说明">?</button>
     </div>
@@ -484,6 +496,7 @@ var state = {
   ledgers:{}, ledgerPending:{}, closure:null, closureView:null, closureSel:null, activeTab:'now', dim:'nine',
   stationQuery:'', stationLimit:30, openSite:'', expanded:{},
   rankPos:null, rankTier:'100', rvWindow:'all',
+  baseLoading:false, baseFailed:false,
   forumVal:null, forumWeight:null, forumPingte:null, forumFreeze:null, forumPingteFreeze:null, forumSel:null, forumSeq:0,
   forumExpandAll:false, forumExpandPingte:false,
   loaded:{rank:false, draws:false, dir:false, forum:false},
@@ -570,7 +583,7 @@ function recoverJson(text){
   return JSON.parse(t.slice(p,i+1));
 }
 function fetchJson(path, timeout){
-  var ms=timeout||9000;
+  var ms=timeout||6000;
   var ctl=(typeof AbortController!=='undefined')?new AbortController():null;
   var url=path+(path.indexOf('?')>=0?'&':'?')+'v='+Date.now();
   var p=fetch(url,{cache:'no-cache',signal:ctl?ctl.signal:undefined}).then(function(r){
@@ -669,7 +682,7 @@ function rankValidationBlock(rv){
 function rankPosSection(){
   var rp=state.rankPos;
   if(!rp||!rp.boards||!Object.keys(rp.boards).length){
-    return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">03</span><h3>历史开出位置频次</h3></div></div><div class="loading">正在读取位置频次统计…</div></section>';
+    return '<section class="card" id="rankPosCard"><div class="card-head"><div class="card-title"><span class="sec-no">03</span><h3>历史开出位置频次</h3></div></div><div class="loading-box"><div class="spinner"></div><div class="loading-step">正在读取位置频次统计</div></div></section>';
   }
   var keys=Object.keys(rp.boards);
   var tk=state.rankTier||'100';
@@ -710,27 +723,44 @@ function bindRankTier(){
   });
 }
 
+function setRefreshBusy(b){
+  var btns=document.querySelectorAll('.top-actions .icon-btn');
+  btns.forEach(function(x){ x.disabled=!!b; });
+  var main=document.querySelector('.top-actions .icon-btn[aria-label="刷新"]');
+  if(main) main.innerHTML = b ? '<span class="spinner" style="width:15px;height:15px;border-width:2px"></span>' : '↻';
+}
+
+function loadingShell(step){
+  return '<div class="card"><div class="loading-box"><div class="spinner"></div><div class="loading-step">'+(step||'正在读取资料')+'<span class="dot"></span></div></div></div>';
+}
+
 function loadBase(){
+  if(state.baseLoading) return Promise.resolve();
+  state.baseLoading=true; state.baseFailed=false;
   state.ledgers={}; state.ledgerPending={};
   state.ratio=null; state.core=null; state.forum=null; state.intensityLoading=true;
-  var nowP=$('panel-now'); if(nowP) nowP.innerHTML='<div class="loading">正在读取本期资料…</div>';
-  // 首屏只拉本期页必需的小件；其余数据（逐站目录/开奖记录/论坛共识/名次频次）按需 ensure，切到对应 tab 再取
+  var nowP=$('panel-now');
+  if(nowP) nowP.innerHTML=loadingShell('正在读取本期资料');
+  setRefreshBusy(true);
   return Promise.all([
-    safe(fetchJson('data/current-recommend.json',9000)),
-    safe(fetchJson('data/latest-period.json',6000)),
-    safe(fetchJson('data/periods.json',6000)),
-    safe(fetchJson('official-history.json',8000)),
-    safe(fetchJson('data/closure-report.json',8000))
+    fetchJson('data/current-recommend.json',6000).catch(function(){return null;}),
+    fetchJson('data/latest-period.json',5000).catch(function(){return null;}),
+    fetchJson('data/periods.json',5000).catch(function(){return null;}),
+    fetchJson('official-history.json',6000).catch(function(){return null;}),
+    fetchJson('data/closure-report.json',6000).catch(function(){return null;})
   ]).then(function(r){
     state.current=r[0]; state.latest=r[1]||{}; state.periods=(r[2]&&r[2].periods)||[];
     state.official=r[3]||{}; state.closure=r[4]||null;
+    if(!state.current) state.baseFailed=true;
     var intensityPer=(state.current&&state.current.period)||(state.latest&&state.latest.period)||'';
     if(intensityPer) loadIntensity(intensityPer);
     renderNow();
-    ensureRankPos();
     renderTierBar();
-  }).catch(function(e){
-    if(nowP) nowP.innerHTML='<div class="error">本期资料读取失败：'+esc(e.message||e)+'</div>';
+  }).catch(function(){
+    state.baseFailed=true; renderNow();
+  }).then(function(){
+    state.baseLoading=false; setRefreshBusy(false);
+    lazyRankPos();
   });
 }
 
@@ -742,8 +772,27 @@ function ensureData(key, fetcher, apply){
   return state.inflight[key];
 }
 function ensureRankPos(){
-  return ensureData('rank', function(){ return safe(fetchJson('data/rank-position-stats.json',9000)).then(function(d){ state.rankPos=d; }); },
-    function(){ if(state.activeTab==='now') renderNow(); });
+  return ensureData('rank', function(){ return safe(fetchJson('data/rank-position-stats.json',6000)).then(function(d){ state.rankPos=d; }); },
+    function(){ refreshRankPosCard(); });
+}
+var rankPosObserver=null;
+function lazyRankPos(){
+  if(state.activeTab!=='now') return;
+  var card=$('rankPosCard'); if(!card) return;
+  if('IntersectionObserver' in window){
+    if(rankPosObserver) rankPosObserver.disconnect();
+    rankPosObserver=new IntersectionObserver(function(es){
+      es.forEach(function(e){ if(e.isIntersecting){ ensureRankPos(); rankPosObserver.disconnect(); } });
+    },{rootMargin:'300px'});
+    rankPosObserver.observe(card);
+  } else { ensureRankPos(); }
+}
+function refreshRankPosCard(){
+  var card=$('rankPosCard'); if(!card) return;
+  var wrap=document.createElement('div');
+  wrap.innerHTML=rankPosSection();
+  var fresh=wrap.firstElementChild;
+  if(fresh) card.replaceWith(fresh);
 }
 function ensureDraws(){
   return ensureData('draws', function(){ return safe(fetchJson('data/draws-recent.json',8000)).then(function(d){ state.draws=d; }); },
@@ -823,7 +872,7 @@ function intensitySection(per){
   var rt=state.ratio, f=state.forum, c=state.core;
   var h='<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">01</span><h3>本期数据 · 推杀强度</h3></div><span class="card-note">论坛推杀 × 站方核心杀</span></div>';
   if(state.intensityLoading){
-    h+='<div class="loading">正在读取第 '+esc(per)+' 期推杀强度…</div>';
+    h+='<div class="loading-box"><div class="spinner"></div><div class="loading-step">正在读取第 '+esc(per)+' 期推杀强度</div></div>';
     h+='<div class="method"><b>这一节是什么：</b>旧版“本期数据”里的相对强度，把论坛推票和杀票归一后分四档；不是开奖概率。</div>';
     h+='</section>'; return h;
   }
@@ -895,6 +944,12 @@ function setTopKpis(per,sites,nine,kill,ping){
 }
 function renderNow(){
   var p=$('panel-now'), cur=state.current;
+  if(state.baseFailed){
+    p.innerHTML='<div class="card"><div class="error-box"><div class="err-title">本期资料读取失败</div><div class="err-desc">网络较慢或暂时连不上，资料没读下来。可稍后点下面按钮重试。</div><button type="button" class="retry-btn" onclick="loadBase()">↻ 重新加载</button></div></div>';
+    setTimeout(bindPeriodChips,0);
+    setTimeout(hydrateCrowd,0);
+    return;
+  }
   if(!cur || !Array.isArray(cur.sites) || !cur.sites.length){
     p.innerHTML='<div class="card"><div class="error">本期资料还没出。开奖后 22:30 归档，下一期资料出了这里会自动切换。</div></div>'+closureSection()+consensusSection();
   setTimeout(bindPeriodChips,0);
@@ -978,6 +1033,7 @@ function renderNow(){
   setTimeout(bindRankTier,0);
 
   p.innerHTML=h;
+  lazyRankPos();
 }
 
 function closurePeriodBar(c){
