@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.66</title>
+<title>录单 · v61.67</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1471,7 +1471,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.66';
+var APP_VER = 'v61.67';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -9643,7 +9643,12 @@ function _mixedAggInfo(line){
   if(kind === 'zodiac'){
     var zSet = {};
     agg.split('').forEach(function(z){ (NUM2ZODIAC_REV[z]||[]).forEach(function(n){ zSet[String(n).padStart(2,'0')] = 1; }); });
-    standalone = standalone.filter(function(n){ return !zSet[n]; });
+    var _allSt = standalone.slice();
+    var _outSt = _allSt.filter(function(n){ return !zSet[n]; });
+    // 明写号全落在该肖号集内＝只是把该肖的号列出来，不算混写（避免重复下注被虚增）
+    if(!_outSt.length) return empty;
+    // 一旦混了不属于该肖的号，明写的号全部照算（含 03/15 这种重复下注），绝不静默剔除
+    standalone = _allSt;
   }
   // 头尾/平尾：单字符一位数（0–9）是头尾/平尾目标，原始两位（含前导零 09、10+）才是混入的独立特号
   if(kind === 'headtail' || kind === 'tail'){
@@ -9654,18 +9659,23 @@ function _mixedAggInfo(line){
 }
 function _isMixedAggregate(line){ return _mixedAggInfo(line).mixed; }
 // 混号选项①：按聚合各号重解析干净行；选项②：只买独立特号重解析。
-function _mixReparse(mix, choice){
-  if(choice === 'agg'){
-    var aggLine;
+// 混写两段各自的「干净行」：段一聚合玩法各号、段二明写特号各号（单价同源）
+function _mixSegLines(mix){
+  var aggLine = '', stdLine = '';
+  try{
     if(mix.kind === 'tail'){
-      var tnum = mix.agg.replace(/^平特?尾?/, '');
+      var tnum = String(mix.agg).replace(/^平特?尾?/, '');
       aggLine = '平尾' + tnum + '尾' + mix.price;
     } else {
       aggLine = mix.agg + '各' + mix.price;
     }
-    return parseLine(aggLine);
-  }
-  return parseLine(mix.standalone.join(' ') + ' 各' + mix.price);
+    stdLine = mix.standalone.join(' ') + ' 各' + mix.price;
+  }catch(e){}
+  return { agg: aggLine, std: stdLine };
+}
+function _mixReparse(mix, choice){
+  var seg = _mixSegLines(mix);
+  return parseLine(choice === 'agg' ? seg.agg : seg.std);
 }
 // 聚合侧号数（用于弹窗金额提示）；平尾不按码数，返回 0。
 function _aggCount(mix){
@@ -12063,7 +12073,7 @@ function doSave(overrideText){
   text = text.replace(/(红波|蓝波|绿波)\s*(大|小)\s*(单|双)/g, '$1$3$2');
   // F-330：多色并列（蓝绿波/红蓝波…）先拆成每色一行；必须在歧义扫描/特肖分支之前完成，否则会被当成生肖歧义拦下
   (function(){
-    var _lines = text.split('\n');
+    var _lines = text.split('\n'), _dropMul = [];
     for(var _i=0; _i<_lines.length; _i++){
       var _L = _lines[_i];
       var _ch = [...new Set((_L.match(/[红蓝绿]波?/g)||[]).map(function(x){return x[0];}))];
@@ -12071,8 +12081,21 @@ function doSave(overrideText){
       var _sd = (_L.match(/单数|双数|单|双/)||[''])[0];
       var _dx = (_L.match(/大数|小数|大|小/)||[''])[0];
       var _price = (_L.match(/(?:各|每)\s*[号数码]?\s*[0-9零一二两三四五六七八九十百]+/)||[''])[0];
+      // 多色并列又写了具体号（蓝绿波 01 02 各5）：不猜、不套色，整行进「没识别」并保留完整原文，
+      // 让用户一色一行重录；拆行/按色套号都会把别的色的号丢掉，只按最后一个色算则金额少一半
+      var _numsIn = (_L.replace(/[红蓝绿]波?/g,' ')
+        .replace(/(?:各|每)\s*[号数码]?\s*[0-9零一二两三四五六七八九十百]+/g,' ')
+        .match(/\d{1,2}/g) || []);
+      if(_numsIn.length){
+        var _absorbed = false;
+        try{ _absorbed = !!_zdanAbortAbsorb(_L, '多色并列又写了具体号，请一色一行分开录（如「蓝波 01 02 各5」）'); }catch(e){}
+        if(!_absorbed){ try{ myAlert('「'+_L+'」写了几种波色又写了具体号，请一色一行分开录，例如：\n蓝波 01 02 各5\n绿波 01 02 各5'); }catch(e){} }
+        _dropMul.push(_L);
+        continue;
+      }
       _lines.splice(_i, 1, ..._ch.map(function(c){ return c+'波'+_sd+_dx+(_price?(' '+_price):''); }));
     }
+    if(_dropMul.length) _lines = _lines.filter(function(l){ return _dropMul.indexOf(l) < 0; });
     text = _lines.join('\n');
   })();
   text = text.replace(/\s+(?=(?:特号|特肖|特马|平特|平肖|连肖|二中二|三中二|三中三|红波|蓝波|绿波|合数|头|尾))(?![^\n]*复式)/g, '\n');
@@ -12760,32 +12783,15 @@ function doSave(overrideText){
       // 混号：聚合玩法（单双/大小/波色/合数/生肖/头尾/平尾）与独立特号同行，不硬拦，弹窗确认口径；选择按「行+金额+号码」记忆
       const _mix = _mixedAggInfo(line);
       if(_mix.mixed){
-        const _mk = line + '|' + _mix.price + '|' + _mix.standalone.join(',');
-        const _msel = (window.__mixSel || {})[_mk];
-        if(_msel){
-          let _r2 = null;
-          try{ _r2 = _mixReparse(_mix, _msel); }catch(e){ errors.push('第'+(i+1)+'行：'+e.message); }
-          if(_r2){ parsed.push({ raw: line, codes: _r2.codes, price: _r2.price, isPer: _r2.isPer, hk: _isHK }); lastPrice = _r2.price; lastIsPer = _r2.isPer; lastPlay = playTagOf(line, _r2.codes); }
-        } else {
-          window.__ambigAbort = true;
-          warnBatchNotSaved();
-          const _z = _mix.standalone.join(' ');
-          const _cnt = _aggCount(_mix);
-          const _lab = _aggLabel(_mix);
-          myChoice('这行混了两类玩法', '一行里同时写了「'+_mix.agg+'」和独立特号 '+_z+'，两种算法金额差很多。请确认这行按哪个算：', [
-            '按'+_lab+'各号 '+_mix.price + (_cnt ? ('　'+_cnt+'×'+_mix.price+'='+(_cnt*_mix.price).toFixed(2)) : ''),
-            '只买独立特号 '+_z+'　'+_mix.standalone.length+'×1='+_mix.price,
-            '重新编辑'
-          ], function(pick){
-            if(pick === 2){ window.__ambigAbort = false; return; }
-            window.__mixSel = window.__mixSel || {};
-            window.__mixSel[_mk] = (pick === 0 ? 'agg' : 'standalone');
-            window.__ambigAbort = false;
-            window.__skipAmbig = true;
-            doSave();
-            window.__skipAmbig = false;
-          });
-          return;
+        // 混写＝单内两段：段一 聚合玩法各号、段二 明写的特号各号（重复下注照算），不剔号、不弹窗
+        const _sl = _mixSegLines(_mix);
+        let _rA = null, _rS = null;
+        try{ _rA = _sl.agg ? parseLine(_sl.agg) : null; }catch(e){ errors.push('第'+(i+1)+'行：'+e.message); }
+        try{ _rS = _sl.std ? parseLine(_sl.std) : null; }catch(e){ errors.push('第'+(i+1)+'行：'+e.message); }
+        if(_rA && _rS){
+          parsed.push({ raw:_sl.agg, rawShow:line, seg:'段一', codes:_rA.codes, price:_rA.price, isPer:_rA.isPer, hk:_isHK });
+          parsed.push({ raw:_sl.std, rawShow:line, seg:'段二', codes:_rS.codes, price:_rS.price, isPer:_rS.isPer, hk:_isHK });
+          lastPrice = _rS.price; lastIsPer = _rS.isPer; lastPlay = playTagOf(_sl.std, _rS.codes);
         }
       }
       const r = _mix.mixed ? null : parseLine(_isHK ? stripHKMark(line) : line);
@@ -12810,8 +12816,8 @@ function doSave(overrideText){
                 window.__comboSel[_ck] = (pick === 0 ? 'per' : 'total');
                 window.__ambigAbort = false;
                 window.__skipAmbig = true;
-                doSave();
-                window.__skipAmbig = false;
+                // 用 finally 兜底：重跑中一旦抛错，跳过标记会残留，后续「裸号无各」拦截会被误跳过、静默按总价落账
+                try{ doSave(); } finally{ window.__skipAmbig = false; }
               }
             });
             return;
@@ -13126,7 +13132,8 @@ function doSave(overrideText){
       const amtTxt = p.isPer
         ? `${p.codes.join(' ')} × ${p.price} = ${amount.toFixed(2)}元`
         : `${p.codes.join(' ')} = ${amount.toFixed(2)}元`;
-      display = `<span class="play-tag">${esc(_pt)}</span>${amtTxt}`;
+      const _segTxt = p.seg ? `<span style="display:inline-block;background:#eef0ff;color:#4b47c9;border-radius:5px;font-size:10px;padding:0 4px;margin-right:4px;vertical-align:1px">${esc(p.seg)}</span>` : '';
+      display = `${_segTxt}<span class="play-tag">${esc(_pt)}</span>${amtTxt}`;
     }
     results.push({ d: display, price: p.price, isPer: !!p.isPer, qty: qty });
   });
@@ -13163,11 +13170,11 @@ function doSave(overrideText){
   if(parsed.filter(p=>!p.hk).length > 0) orders.push({
     id: `${Date.now()}-${Math.random().toString(36).slice(2,7)}`,
     customer,
-    raw: parsed.filter(p=>!p.hk).map(p=>p.raw).join('; '),
+    raw: (function(){ var seen = {}, out = []; parsed.filter(p=>!p.hk).forEach(function(p){ var t = String(p.rawShow || p.raw || ''); if(!seen[t]){ seen[t] = 1; out.push(t); } }); return out.join('; '); })(),
     lines: parsed.filter(p=>!p.hk).map(function(p){
       var _q = (p.codes || []).length;
       var _u = p.isPer ? p.price : (p.price / (_q || 1));
-      return { r: p.raw, a: _q * _u, hk: false, codes: p.codes };
+      return { r: p.raw, a: _q * _u, hk: false, codes: p.codes, show: (p.rawShow || p.raw), seg: (p.seg || '') };
     }),
     price: totalAmount,
     qty: allCodes.length,
@@ -19179,6 +19186,7 @@ function _zbCss(){
     '@keyframes zbFlash{0%{background:#fff7c2}70%{background:#fff7c2}100%{background:transparent}}',
     '.zb-l{flex:0 0 33%;min-width:0;font-size:11.5px;color:#4b5563;line-height:1.55;word-break:break-all}',
     '.zb-l .zb-no{display:inline-block;font-size:9.5px;color:#b0b6bd;border:1px solid #eceef1;border-radius:4px;padding:0 3px;margin-right:4px;vertical-align:1px}',
+    '.zb-segtag{display:inline-block;font-size:9.5px;background:#eef0ff;color:#4b47c9;border-radius:4px;padding:0 4px;margin-right:4px;vertical-align:1px;white-space:nowrap}',
     '.zb-r{flex:1 1 0;min-width:0;font-size:11.5px;overflow-wrap:anywhere}',
     '.zb-p{display:flex;align-items:flex-start;justify-content:space-between;gap:5px;padding:2px 0;line-height:1.65}',
     '.zb-p .zb-c{flex:1 1 auto;min-width:0}',
@@ -19413,7 +19421,7 @@ function zbRender(){
         var _raw0 = String(l.r || '');
         var _tall = (_raw0.length > 18 || _raw0.indexOf('\n') >= 0) ? ' zb-tall' : '';
         bodyHtml += '<div class="zb-row' + _tall + (isEd?' zb-ed':'') + (meta.amb?' zb-amb':'') + '" id="zbRow-' + key.replace('-','_') + '">' +
-          '<div class="zb-l"><span class="zb-no">' + st.no[key] + '</span>' + esc(l.r) + '</div>' +
+          '<div class="zb-l"><span class="zb-no">' + st.no[key] + '</span>' + (l.seg ? ('<span class="zb-segtag">' + esc(l.seg) + '</span> ') : '') + esc(l.show || l.r) + '</div>' +
           '<div class="zb-r"><div class="zb-p"><span class="zb-c">' +
             (play ? '<span class="zb-tag">' + esc(play) + '</span>' : '') +
             '<span class="zb-txt">' + q + '项 × ' + zbTrim(unit) + ' = <b>' + zbTrim(l.a) + '</b></span>' +

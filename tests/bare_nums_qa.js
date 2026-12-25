@@ -11,6 +11,7 @@ window.myAlert=m=>{window.__al=(window.__al||[]).concat(String(m));};
 window.myConfirm=(m,f)=>{if(typeof f==='function')f();};
 window.PARSE_DEFAULTS={waveAmount:'perNum',teZod:'perZod',pingZod:'perZod',bareNumAmount:null};
 let __pick=0;
+try{ window.__skipAmbig=false; window.__mixSel={}; window.__comboSel={}; }catch(e){}
 window.myChoice=(t,msg,opts,cb)=>{ if(cb&&opts&&opts.length) cb(__pick); };
 
 const results=[], fails=[]; let tested=0;
