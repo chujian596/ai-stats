@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.63</title>
+<title>录单 · v61.64</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -530,6 +530,33 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
 .zd-del{flex:0 0 auto;border:1px solid #e3e8f1;background:#f4f6fa;color:#7b8797;border-radius:8px;padding:3px 9px;font-size:11px;cursor:pointer;font-weight:600}
 .zd-undo-row{display:flex;justify-content:flex-end;margin-top:4px}
 .zd-undo-btn{border:1px solid #f0d3d3;background:#fdf3f3;color:#cf1322;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600}
+.zd-arch-btn{background:#f5f3ff;border-color:#ddd6fe;color:#6d28d9}
+.zd-arch-bar{display:flex;gap:6px;margin:4px 0 8px}
+.zd-arch-bar button{flex:1;white-space:nowrap;font-size:12px;padding:6px 2px}
+.zd-arch-panel{background:#fff;width:100%;max-width:560px;border-radius:14px 14px 0 0;max-height:82vh;display:flex;flex-direction:column;overflow:hidden}
+.zd-arch-top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #eee;font-size:16px}
+.zd-arch-x{font-size:13px;color:#6b7280;padding:4px 10px;border:1px solid #e5e7eb;border-radius:8px}
+.zd-arch-list{overflow:auto;padding:0 0 14px}
+.zd-arch-item{border-bottom:1px solid #f1f2f4}
+.zd-arch-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;font-size:13px;cursor:pointer}
+.zd-arch-sub{font-size:11px;color:#9aa0a8;margin-left:4px}
+.zd-arch-nums{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#4b5563;font-variant-numeric:tabular-nums}
+.zd-arch-nums b{font-size:12.5px}
+.zd-arch-nums b.win{color:#12805c}
+.zd-arch-nums b.lose{color:#d0332f}
+.zd-arch-nums i{font-style:normal;color:#9aa0a8}
+.zd-arch-body{padding:0 14px 10px;background:#fafbfc}
+.zd-arch-p{display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 0;color:#374151;border-bottom:1px dashed #eceef1}
+.zd-arch-p .nm{font-weight:700}
+.zd-arch-p b.win{color:#12805c}
+.zd-arch-p b.lose{color:#d0332f}
+.zd-arch-o{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:5px 0 5px 10px;color:#6b7280}
+.zd-arch-o .raw{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zd-arch-o .amt{font-weight:700;color:#111}
+.zd-arch-o .hit{color:#12805c;font-weight:700}
+.zd-arch-void{font-size:11px;color:#b91c1c;border:1px solid #f5c2c0;background:#fff;border-radius:6px;padding:1px 6px}
+.zd-arch-foot{padding:8px 0 0}
+.zd-arch-del{width:100%;font-size:12px;color:#b91c1c;border:1px solid #f5c2c0;background:#fff;border-radius:8px;padding:7px}
 .zd-entry{background:#fff;border:1px solid #e5e5e5;border-radius:14px;padding:12px 14px;margin:12px 0 0}
 .zd-entry-label-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .zd-entry-label{font-size:12px;color:#666}
@@ -715,7 +742,12 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
     </div>
 
     <div class="zd-block">
-      <div class="zd-title-row"><span>按分组（手动选堆，点开看单笔明细）</span><button class="zd-undo-btn" onclick="zdanUndoLast()">撤销上一条</button></div>
+      <div class="zd-title-row"><span>按分组（手动选堆，点开看单笔明细）</span></div>
+      <div class="zd-arch-bar">
+        <button class="zd-undo-btn" onclick="zdanOpenArchive()">历史归档 <b id="zdanArchN" style="display:none">0</b></button>
+        <button class="zd-undo-btn zd-arch-btn" onclick="zdanArchiveAsk()">归档本期</button>
+        <button class="zd-undo-btn" onclick="zdanUndoLast()">撤销上一条</button>
+      </div>
       <div id="zdanGrps"></div>
     </div>
 
@@ -1437,7 +1469,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.63';
+var APP_VER = 'v61.64';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -18842,6 +18874,153 @@ function zdanUndoLast(){
   });
 }
 
+/* ===== F-337 总单按期归档：一期一档，跨天同期归一起；归档后可回看每人/单笔，可作废 ===== */
+var ZDAN_ARCHIVE_KEY = sk('zdan_archive_v1');
+var zdanArchOpen = {};
+function zdanLoadArchive(){
+  try{ var a = JSON.parse(localStorage.getItem(ZDAN_ARCHIVE_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; }
+}
+function zdanSaveArchive(list){
+  try{ localStorage.setItem(ZDAN_ARCHIVE_KEY, JSON.stringify(list||[])); return true; }
+  catch(e){ myAlert('本机存储已满，归档写不进去。先到「历史归档」里删掉旧档，或导出备份。'); return false; }
+}
+function zdanPeriodNow(){
+  try{
+    if(typeof lastDraw !== 'undefined' && lastDraw && lastDraw.period) return Number(lastDraw.period)||0;
+    var v = parseInt(localStorage.getItem(sk('lastDrawPeriod'))||'0',10);
+    return v||0;
+  }catch(e){ return 0; }
+}
+function zdanArchTotals(orders, draw){
+  var agg = zdanAggregate(orders||[], {}, draw||null);
+  return { qty:agg.full.qty, bet:agg.full.bet, payout:agg.full.payout, pnl:agg.full.pnl, n:(orders||[]).length };
+}
+function zdanRenderArchiveCnt(){
+  var el = document.getElementById('zdanArchN'); if(!el) return;
+  var n = zdanLoadArchive().length;
+  el.textContent = String(n);
+  el.style.display = n ? '' : 'none';
+}
+function zdanArchiveAsk(){
+  var orders = zdanLoadOrders();
+  if(!orders.length){ myAlert('本期总单是空的，没什么可归档。'); return; }
+  var period = zdanPeriodNow();
+  if(!period){ myAlert('这一期还没拿到开奖期号，先点「自动获取开奖」再归档；否则归档里没有期号和开奖号，中奖与盈亏都算不出来。'); return; }
+  var list = zdanLoadArchive();
+  var same = list.filter(function(a){ return a && a.period === period; })[0];
+  var s = zdanArchTotals(orders, zdanDraw());
+  var unN = zdanLoadUnrecog().length;
+  var msg = '把第 ' + period + ' 期的总单一整批归档？\n\n'
+    + '本期：' + s.n + ' 单 · ' + s.qty + ' 注 · 本金 ' + zdanFmt(s.bet) + ' 元 · 中奖 ' + zdanFmt(s.payout) + ' 元 · 盈亏 ' + (s.pnl>=0?'+':'−') + zdanFmt(Math.abs(s.pnl))
+    + (unN ? ('\n另有 ' + unN + ' 条未识别会一起封存进这一档') : '')
+    + (same ? ('\n\n注意：第 ' + period + ' 期已经有一份归档，这批会合并进同一档。') : '')
+    + '\n\n归档后总单清空，下一期从空白开始；旧单可以在「历史归档」里翻。';
+  myConfirm(msg, function(){ zdanArchiveNow(period, false); });
+}
+function zdanArchiveNow(period, silent){
+  var orders = zdanLoadOrders();
+  var unrecog = zdanLoadUnrecog();
+  var list = zdanLoadArchive();
+  var idx = -1;
+  list.forEach(function(a,i){ if(a && a.period === period) idx = i; });
+  var drawSnap = null;
+  try{ var d = zdanDraw(); if(d) drawSnap = JSON.parse(JSON.stringify(d)); }catch(e){ drawSnap = null; }
+  var base = idx >= 0 ? list[idx] : { period:period, orders:[], unrecog:[], voided:[], draw:null };
+  base.orders = (base.orders||[]).concat(orders);
+  base.unrecog = (base.unrecog||[]).concat(unrecog);
+  base.draw = base.draw || drawSnap;
+  base.archivedAt = new Date().toLocaleString('zh-CN',{hour12:false});
+  base.totals = zdanArchTotals(base.orders, base.draw);
+  if(idx >= 0) list[idx] = base; else list.unshift(base);
+  if(!zdanSaveArchive(list)) return;
+  zdanSaveOrders([]);
+  zdanSaveUnrecog([]);
+  zdanRender();
+  if(!silent) myAlert('已归档第 ' + period + ' 期：' + base.totals.n + ' 单 · 本金 ' + zdanFmt(base.totals.bet) + ' 元。\n下一期可以直接录单，旧单在「历史归档」里。');
+}
+function zdanArchRow(a){
+  var p = a.period, t = a.totals || {n:0,bet:0,payout:0,pnl:0};
+  var open = !!zdanArchOpen['k'+p];
+  return '<div class="zd-arch-item">'
+    + '<div class="zd-arch-head" onclick="zdanArchToggle(' + p + ')">'
+      + '<div><b>第 ' + p + ' 期</b> <span class="zd-arch-sub">' + t.n + ' 单 · ' + (a.archivedAt||'') + '</span></div>'
+      + '<div class="zd-arch-nums"><span>本金 ' + zdanFmt(t.bet) + '</span><span>中 ' + zdanFmt(t.payout) + '</span>'
+        + '<b class="' + (t.pnl>=0?'win':'lose') + '">' + (t.pnl>=0?'+':'−') + zdanFmt(Math.abs(t.pnl)) + '</b>'
+        + '<i>' + (open?'▴':'▾') + '</i></div>'
+    + '</div>'
+    + (open ? zdanArchBody(a) : '')
+  + '</div>';
+}
+function zdanArchBody(a){
+  var agg = zdanAggregate(a.orders||[], {}, a.draw||null);
+  var partners = Object.keys(agg.byPartner);
+  var html = '<div class="zd-arch-body">';
+  if(!partners.length) html += '<div class="zd-hint">这一档没有订单。</div>';
+  partners.forEach(function(p){
+    var b = agg.byPartner[p];
+    html += '<div class="zd-arch-p"><span class="nm">' + esc(p) + '</span><span>' + b.qty + ' 单</span>'
+      + '<span>本金 ' + zdanFmt(b.bet) + '</span><span>中 ' + zdanFmt(b.payout) + '</span>'
+      + '<b class="' + (b.pnl>=0?'win':'lose') + '">' + (b.pnl>=0?'+':'−') + zdanFmt(Math.abs(b.pnl)) + '</b></div>';
+    (a.orders||[]).filter(function(o){ return (o.customer||'未分组') === p; }).forEach(function(o){
+      var w = 0; try{ w = (calcOrderWinDetail(o, a.draw||null)||{}).total||0; }catch(e){ w = 0; }
+      html += '<div class="zd-arch-o"><span class="raw">' + esc(String(o.raw||'').slice(0,60)) + '</span>'
+        + '<span class="amt">' + zdanFmt(o.amount) + '</span>'
+        + (w>0 ? '<span class="hit">中 ' + zdanFmt(w) + '</span>' : '')
+        + '<button class="zd-arch-void" onclick="zdanArchiveVoid(' + a.period + ',\'' + String(o.id||'').replace(/'/g,"\\'") + '\')">作废</button></div>';
+    });
+  });
+  if((a.unrecog||[]).length){
+    html += '<div class="zd-hint">随档封存的未识别 ' + a.unrecog.length + ' 条（原样留存，可查原文）</div>';
+  }
+  html += '<div class="zd-arch-foot"><button class="zd-arch-del" onclick="zdanArchiveDel(' + a.period + ')">删掉这一档</button></div>';
+  html += '</div>';
+  return html;
+}
+function zdanArchToggle(period){ zdanArchOpen['k'+period] = !zdanArchOpen['k'+period]; zdanOpenArchive(); }
+function zdanOpenArchive(){
+  var list = zdanLoadArchive();
+  var ov = document.getElementById('zdArchOv');
+  if(!ov){
+    ov = document.createElement('div');
+    ov.id = 'zdArchOv'; ov.className = 'ai-ov';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99998;display:flex;align-items:flex-end;justify-content:center;padding:0';
+    document.body.appendChild(ov);
+  }
+  var body = list.length ? list.map(function(a){ return zdanArchRow(a); }).join('')
+    : '<div class="zd-hint" style="padding:20px;text-align:center">还没有归档。本期录完、开奖后点「归档本期」就会存一档。</div>';
+  ov.innerHTML = '<div class="zd-arch-panel">'
+    + '<div class="zd-arch-top"><b>总单历史归档</b><span class="zd-arch-x" onclick="document.getElementById(\'zdArchOv\').remove()">关闭</span></div>'
+    + '<div class="zd-arch-list">' + body + '</div></div>';
+  ov.onclick = function(e){ if(e.target === ov) ov.remove(); };
+}
+function zdanArchiveVoid(period, id){
+  if(!id){ myAlert('这条没有编号，无法作废'); return; }
+  var list = zdanLoadArchive();
+  var a = list.filter(function(x){ return x && x.period === period; })[0];
+  if(!a) return;
+  var o = (a.orders||[]).filter(function(x){ return x && String(x.id) === String(id); })[0];
+  if(!o) return;
+  myConfirm('在第 ' + period + ' 期归档里作废这一笔？\n' + String(o.raw||'').slice(0,80) + ' 金额:' + (o.amount||'') + '\n\n只在这一档里删，会留作废记录，重算这期汇总。', function(){
+    a.voided = a.voided || [];
+    a.voided.push({ id:o.id, raw:o.raw, amount:o.amount, at:new Date().toLocaleString('zh-CN',{hour12:false}) });
+    a.orders = (a.orders||[]).filter(function(x){ return !(x && String(x.id) === String(id)); });
+    a.totals = zdanArchTotals(a.orders, a.draw||null);
+    zdanSaveArchive(list);
+    zdanOpenArchive();
+    zdanRenderArchiveCnt();
+  });
+}
+function zdanArchiveDel(period){
+  var list = zdanLoadArchive();
+  var a = list.filter(function(x){ return x && x.period === period; })[0];
+  if(!a) return;
+  myConfirm('删掉第 ' + period + ' 期这一整档？\n' + ((a.totals&&a.totals.n)||0) + ' 单 · 本金 ' + zdanFmt((a.totals||{}).bet||0) + ' 元\n\n删了就找不回来（不做备份）。', function(){
+    zdanSaveArchive(list.filter(function(x){ return !(x && x.period === period); }));
+    zdanOpenArchive();
+    zdanRenderArchiveCnt();
+  });
+}
+
 function zdanToggleHint(){
   var b=document.getElementById('zdanHintBody'), a=document.getElementById('zdanHintArrow');
   if(!b) return;
@@ -18865,6 +19044,7 @@ function zdanRender(){
   zdanRenderPartners();
   zdanRenderChips();
   zdanRenderTzod();
+  zdanRenderArchiveCnt();
 }
 
 document.addEventListener('click', function(e){
@@ -18962,6 +19142,7 @@ function _zbCss(){
     '.zb-badge{font-style:normal;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;border-radius:99px;font-size:10px;padding:0 5px;margin-left:4px;vertical-align:1px}',
     '.zb-edit-btn{flex:0 0 auto;font-size:10.5px;color:#8b5cf6;border:1px solid #e9dcfe;background:#faf7ff;border-radius:6px;padding:1px 6px}',
     '.zb-warn{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:11px;color:#a2620a;background:#fff6e6;border:1px solid #ffe2b0;border-radius:6px;padding:2px 7px}',
+    '.zb-warn-fixed{color:#6b7280;background:#f7f8fa;border-color:#e8eaee}',
     '.zb-warn-btn{margin-left:auto;font-size:11px;color:#8b5cf6;border:1px solid #e9dcfe;background:#fff;border-radius:6px;padding:1px 7px}',
     '.zb-pick{margin-top:6px;border:1px solid #e8eaee;border-radius:9px;overflow:hidden;background:#fff}',
     '.zb-opt{display:flex;align-items:center;gap:7px;padding:8px 10px;font-size:12px;border-bottom:1px solid #f3f4f6;color:#374151}',
@@ -19145,12 +19326,15 @@ function zbRender(){
         var play = meta.play || '';
         if(!play){ try{ play = playTagOf(l.r, l.codes); }catch(e){ play = ''; } }
         var isEd = !!st.edited[key];
-        if(meta.amb) _ambCnt++;
+        if(meta.amb && !meta.amb.fixed) _ambCnt++;
         var ambHtml = '';
         if(meta.amb){
           var _a = meta.amb, _isZ = (_a.mode === 'perZod');
-          ambHtml += '<div class="zb-warn">⚠ ' + (_isZ ? '口径：每肖' : '没写「肖」，按号算') +
-            '<button class="zb-warn-btn" onclick="zbAmbOpen(' + x.i + ',' + li + ')">改口径</button></div>';
+          ambHtml += (_a.fixed
+            ? '<div class="zb-warn zb-warn-fixed">口径：' + (_isZ ? '每肖' : '按号') + '（已选）' +
+              '<button class="zb-warn-btn" onclick="zbAmbOpen(' + x.i + ',' + li + ')">改回</button></div>'
+            : '<div class="zb-warn">⚠ ' + (_isZ ? '口径：每肖' : '没写「肖」，按号算') +
+              '<button class="zb-warn-btn" onclick="zbAmbOpen(' + x.i + ',' + li + ')">改口径</button></div>');
           if(st.ambKey === key){
             ambHtml += '<div class="zb-pick">' +
               '<div class="zb-opt' + (_isZ?'':' on') + '" onclick="zbSetMode(' + x.i + ',' + li + ',\'perNum\')">' +
@@ -19219,21 +19403,33 @@ function zbSetMode(i, li, mode){
   var ln = (it.order.lines||[])[li]; if(!ln) return;
   var mt = (it.meta||[])[li] || {}; var amb = mt.amb; if(!amb) return;
   var price = Number(amb.price) || 0;
+  var _mkAmb = function(md){ return {zod:amb.zod, price:price, nZod:amb.nZod, nNum:amb.nNum, mode:md,
+    perNumAmt:amb.perNumAmt, perZodAmt:amb.perZodAmt, fixed:true, grp:(amb.grp||'')}; };
+  // 同一组拆出来的行：先整体清掉再重建，避免改回时残留
+  var _same = function(m2){ return m2 && m2.amb && amb.grp && m2.amb.grp === amb.grp; };
+  var _drop = [];
+  (it.meta||[]).forEach(function(m2, idx){ if(_same(m2)) _drop.push(idx); });
+  var _at = _drop.length ? _drop[0] : li;
+  for(var _k = _drop.length - 1; _k >= 0; _k--){ it.order.lines.splice(_drop[_k], 1); it.meta.splice(_drop[_k], 1); }
+  if(_drop.length) li = _at;
   if(mode === 'perZod'){
+    var gid = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2,5);
     var nl = [], nm = [];
     amb.zod.split('').forEach(function(z){
       var codes = (NUM2ZODIAC_REV[z]||[]).map(function(n){ return String(n).padStart(2,'0'); });
       nl.push({r:'特'+z+price, a:price, hk:!!ln.hk, codes:codes, play:'特肖', unit:price, isPer:true, qty:1, price:price});
-      nm.push({play:'特肖', price:price, isPer:true, amb:{zod:amb.zod, price:price, nZod:amb.nZod, nNum:amb.nNum, mode:'perZod', perNumAmt:amb.perNumAmt, perZodAmt:amb.perZodAmt}, target:''});
+      var _a2 = _mkAmb('perZod'); _a2.grp = gid;
+      nm.push({play:'特肖', price:price, isPer:true, amb:_a2, target:''});
     });
     it.order.lines.splice.apply(it.order.lines, [li,1].concat(nl));
     it.meta.splice.apply(it.meta, [li,1].concat(nm));
   } else {
     var codes2 = [];
     amb.zod.split('').forEach(function(z){ (NUM2ZODIAC_REV[z]||[]).forEach(function(n){ codes2.push(String(n).padStart(2,'0')); }); });
-    ln.r = '特' + amb.zod + price; ln.codes = codes2; ln.a = codes2.length * price;
-    ln.unit = price; ln.isPer = false; ln.qty = codes2.length; ln.price = price; ln.play = '特肖';
-    mt.amb = {zod:amb.zod, price:price, nZod:amb.nZod, nNum:amb.nNum, mode:'perNum', perNumAmt:amb.perNumAmt, perZodAmt:amb.perZodAmt};
+    var _nl = {r:'特'+amb.zod+price, a:codes2.length*price, hk:!!ln.hk, codes:codes2, play:'特肖',
+               unit:price, isPer:false, qty:codes2.length, price:price};
+    it.order.lines.splice(li, 0, _nl);
+    it.meta.splice(li, 0, {play:'特肖', price:price, isPer:false, amb:_mkAmb('perNum'), target:''});
   }
   try{ zbRebuildOrder(it.order); }catch(e){}
   _zbSt.edited[i + '-' + li] = true;

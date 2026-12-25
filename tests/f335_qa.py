@@ -118,6 +118,9 @@ def main():
         foot2 = pg.inner_text("#zbFoot")
         chk("B4 改成每肖后行内金额 400", "400" in body2 and "1700" not in body2, body2[:300])
         chk("B5 合计从 1700 变 400", "1700" in before and "400" in foot2, (before, foot2))
+        head2 = pg.inner_text("#zbHead")
+        chk("B5b 已选后不再计口径待定", "口径待定" not in head2, head2[:200])
+        chk("B5c 行内标出已选口径", "（已选）" in body2, body2[:300])
 
         pg.click("#zbFoot .zb-btn")
         pg.wait_for_timeout(400)
@@ -131,13 +134,35 @@ def main():
         chk("B6 落账后金额 400 / 4 注", saved and saved["amt"] == 400 and saved["n"] == 4, saved)
         chk("B7 落账后号码 17 个", saved and saved["qty"] == 17, saved)
 
+        # B8 改回：再切按号，金额回 1700，仍算已选不再计待定
+        pg.evaluate("""()=>{
+          localStorage.clear();
+          var b={items:[], fails:[], tag:'F335b', roster:zdanLoadPartners()};
+          zdanCtx.batch=b; zdanCtx.on=true; zdanCtx.partner='日日顺心';
+          doSave('蛇马羊虎100');
+          zdanCtx.on=false; zdanCtx.partner=''; zdanCtx.batch=null;
+          showZdanBatchDlg(b);
+        }""")
+        pg.wait_for_selector("#zbOv")
+        pg.click("#zbRow-0_0 .zb-warn-btn")
+        pg.wait_for_selector("#zbRow-0_0 .zb-pick")
+        pg.click("#zbRow-0_0 .zb-pick .zb-opt:nth-child(2)")   # 先切按肖
+        pg.wait_for_timeout(150)
+        pg.click("#zbRow-0_0 .zb-warn-btn")                     # 再点改回
+        pg.wait_for_selector("#zbRow-0_0 .zb-pick")
+        pg.click("#zbRow-0_0 .zb-pick .zb-opt:nth-child(1)")    # 切回按号
+        pg.wait_for_timeout(200)
+        foot3 = pg.inner_text("#zbFoot")
+        chk("B8 改回按号回 1700", "1700" in foot3 and "400" not in foot3.split("已准备")[-1], foot3[:200])
+        chk("B8b 改回后仍不计待定", "口径待定" not in pg.inner_text("#zbHead"), pg.inner_text("#zbHead")[:200])
+
         # C 三态开关已移除
         has = pg.evaluate("()=>!!document.getElementById('zdanTzodBlock')")
         chk("C1 特肖多肖三态开关已移除", has is False, has)
 
         br.close()
     httpd.shutdown()
-    total = 11 + 4
+    total = 11 + 11
     print("\n%d/%d 通过" % (total - len(fails), total))
     sys.exit(1 if fails else 0)
 
