@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单 · v61.68</title>
+<title>录单 · v61.69</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1244,6 +1244,8 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
         8. <b style="color:var(--modalText,#fff)">删除/撤销</b>：展开分组后每笔旁边有「删除」，二次确认后删掉这笔；标题右侧「撤销上一条」撤回最近一笔；删除只动总单，不影响个人账<br>
         9. <b style="color:var(--modalText,#fff)">开奖获取/撤销</b>：点「自动获取开奖」，按钮转圈表示正在拉取，拿到号码后下方出号码球；若误拉到上一期，点开奖行右侧红色「撤销」撤掉这一期开奖（订单不删，可重新录），撤完号码球与统计回到未获取状态<br>
         10. <b style="color:var(--modalText,#fff)">歧义不猜（△！）</b>：批里某行没写清玩法或口径，该行在对照表里标「<b style="color:var(--modalText,#fff)">△！</b>」并直接展开可选项——玩法没写（裸肖）= 特肖/平特/连肖；价没写清（`蛇马羊虎/30`、`鸡1000`）= 按号/按肖、平特/特肖/各号；复式没说每组还是总共 = 每组/共X。点「修改」选一个，合计立刻变；只要还有 △！ 没选，点「全部确认落账」会被拦住并跳到那一行，不替客户猜<br>
+        <br>
+        11. <b style="color:var(--modalText,#fff)">单数与段数</b>：一条客户消息＝<b style="color:var(--modalText,#fff)">1 单</b>，里面写了几个玩法/几个价就是几「段」，段只影响段数、永远不增加单数；多段单在对照表做成单卡——上面是客户原话、下面缩进列每段（标 1/3、2/3…），卡尾是本单小计；整条一个字都没认出来的仍算 1 单（待补单），不把这一单从单数里扣掉
       </div>
 
       <div style="font-size:14px;font-weight:600;margin:16px 0 8px;color:var(--modalText,#fff)">十四、常见问题</div>
@@ -1472,7 +1474,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.68';
+var APP_VER = 'v61.69';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -12027,6 +12029,7 @@ function doSave(overrideText){
   var _isOverride = (overrideText !== undefined && overrideText !== null);
   var _rawIn = (document.getElementById('input') || {}).value || '';
   let text = _isOverride ? String(overrideText) : document.getElementById('input').value;
+  var _srcRaw = String(text);   // F-351 客户原话留底（归一化前），单卡卡头用这个，跟段列对照才看得出原文怎么写
   // F-348：纯占位消息（[图片]/[表情]/[链接]/[视频]/[文件]/[语音]…）本身不含注项，
   // 直接跳过并计数，不落账、也不占未识别区；跳过了几条会在提示里明说，不做静默处理。
   window.__skipMedia = 0;
@@ -13195,6 +13198,7 @@ function doSave(overrideText){
         id:'zd-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
         customer:zdanCtx.partner||'', partner:zdanCtx.partner||'',
         raw:parsed.map(function(p){return p.raw;}).join('; '), lines:zLines,
+        src:String(_srcRaw||''),   // F-351 单卡卡头用客户原话（未改写），跟段列对照
         price:zTotal, qty:zAll.length, amount:zTotal, codes:zAll, codeAmts:zAmt,
         sig:(function(am,ca){try{var ks=Object.keys(ca||{}).sort();return Math.round((Number(am)||0)*100)+'|'+ks.map(function(k){return k+':'+Math.round((Number(ca[k])||0)*100);}).join(',');}catch(e){return '';}})(zTotal,zAmt),
         createdAt:new Date().toLocaleString('zh-CN',{hour12:false}), zdan:true
@@ -18756,7 +18760,7 @@ function zdSaveOrder(){
   var roster = zdanLoadPartners();
   var added = [];
   var _d = new Date();
-  var batch = { items:[], fails:[], roster:roster, added:added,
+  var batch = { items:[], fails:[], roster:roster, added:added, pendingUnits:0,
     tag:(_d.getMonth()+1) + '' + _d.getDate() + '-' + (_d.getHours()<10?'0':'') + _d.getHours() + (_d.getMinutes()<10?'0':'') + _d.getMinutes() };
   var _prevPv = window.__previewConfirmed;
   zdanCtx.batch = batch;
@@ -18771,11 +18775,14 @@ function zdSaveOrder(){
       window._texiaoChoice = null; window._waveChoice = null; window.__ambigAbort = false; window._multiAnswered = false;
       window.__failedLines = [];
       zdanCtx.on = true; zdanCtx.partner = partner;
+      var _bi = batch.items.length, _bf = batch.fails.length;
       try{
         doSave(hasBody ? b.body.join('\n') : text);
       }catch(e){
         batch.fails.push({partner:partner, raw:(b.body||[]).join('\n'), msg:'解析异常：' + (e && e.message ? e.message : e)});
       }
+      // F-351：一条消息一段都没解析出来，它仍然是一条消息=一单，记成待补单，不从单数里消失
+      if(batch.items.length === _bi && batch.fails.length > _bf) batch.pendingUnits = (batch.pendingUnits||0) + 1;
       zdanCtx.on = false; zdanCtx.partner = '';
     });
   } finally {
@@ -19374,7 +19381,17 @@ function _zbCss(){
     '.zb-sum{display:flex;justify-content:space-between;font-size:12px;color:#6b7280;margin-bottom:8px}',
     '.zb-sum b{color:#111827;font-size:15px}',
     '.zb-btn{display:block;width:100%;height:46px;border:none;border-radius:11px;background:#7c3aed;color:#fff;font-size:15px;font-weight:800}',
-    '.zb-btn.ghost{background:#fff;color:#6b7280;border:1px solid #e5e7eb;margin-top:8px;font-weight:700}',
+    /* F-351 单卡分组：一条消息=一单，单号连续；多段单留原文在上、段列在下 */
+    '.zb-unit{border-bottom:1px solid #f1f2f4;background:#fff}',
+    '.zb-uhead{display:flex;align-items:flex-start;gap:8px;padding:8px 12px;background:#f8f8fc;border-bottom:1px solid #f1f2f4}',
+    '.zb-uno{flex:0 0 auto;font-size:10px;font-weight:800;color:#5b21b6;background:#f3f0ff;border:1px solid #ddd6fe;border-radius:5px;padding:1px 5px;margin-top:1px;white-space:nowrap}',
+    '.zb-usrc{flex:1 1 auto;min-width:0;font-size:11.5px;color:#374151;line-height:1.5;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+    '.zb-usrc i{font-style:normal;color:#9aa0a8;font-size:10.5px}',
+    '.zb-uamt{flex:0 0 auto;font-size:12px;font-weight:800;color:#5b21b6;font-variant-numeric:tabular-nums;white-space:nowrap}',
+    '.zb-unit .zb-row{margin-left:15px;border-left:2px solid #ddd6fe;padding-left:0;border-bottom:1px solid #f7f7fa}',
+    '.zb-unit .zb-row:last-child{border-bottom:none}',
+    '.zb-segno{display:inline-block;font-size:9.5px;color:#8b93a1;font-variant-numeric:tabular-nums;margin-right:4px;min-width:17px}',
+    '.zb-uno-in{margin-right:4px}',
     '#zbEditOv{position:fixed;inset:0;background:rgba(17,24,39,.5);z-index:99995;display:flex;align-items:center;justify-content:center;padding:16px}',
     '.zb-edit{width:100%;max-width:400px;background:#fff;border-radius:16px;overflow:hidden;max-height:92vh;display:flex;flex-direction:column}',
     '.zb-edit-h{padding:14px 16px 4px;flex:0 0 auto}',
@@ -19525,12 +19542,22 @@ function zbRender(){
     map[p].push({it:it, i:ii});
   });
   var bodyHtml = '';
+  var seqNo = 0;   // F-351 单号：全局连续，跨伙伴也不重号；段号只在单内从 1 数
   order.forEach(function(p){
     var list = map[p], amt = 0;
     list.forEach(function(x){ amt += Number(x.it.order.amount||0); });
-    bodyHtml += '<div class="zb-who"><span><b>' + esc(p) + '</b> · ' + list.length + ' 单</span><span>' + zdanFmt(amt) + ' 元</span></div>';
+    bodyHtml += '<div class="zb-who"><span><b>' + esc(p) + '</b> · ' + list.length + ' 单</span><span>' + zbTrim(amt) + ' 元</span></div>';
     list.forEach(function(x){
-      (x.it.order.lines||[]).forEach(function(l, li){
+      var _pid = ++seqNo;
+      var _lines = x.it.order.lines || [];
+      var _nSeg = _lines.length;
+      var _oSrc = String((x.it.order && x.it.order.src) || '').replace(/\s*\n\s*/g, ' / ').trim();
+      if(_nSeg > 1){
+        bodyHtml += '<div class="zb-unit"><div class="zb-uhead"><span class="zb-uno">第' + _pid + '单</span>' +
+          '<div class="zb-usrc">' + esc(_oSrc) + '<i> · ' + _nSeg + ' 段</i></div>' +
+          '<span class="zb-uamt">' + zbTrim(x.it.order.amount) + ' 元</span></div>';
+      }
+      _lines.forEach(function(l, li){
         var key = x.i + '-' + li;
         st.no[key] = no++;
         bets++; total += Number(l.a||0);
@@ -19577,7 +19604,10 @@ function zbRender(){
         var _raw0 = String(l.r || '');
         var _tall = (_raw0.length > 18 || _raw0.indexOf('\n') >= 0) ? ' zb-tall' : '';
         bodyHtml += '<div class="zb-row' + _tall + (isEd?' zb-ed':'') + (meta.amb?' zb-amb':'') + '" id="zbRow-' + key.replace('-','_') + '">' +
-          '<div class="zb-l"><span class="zb-no">' + st.no[key] + '</span>' + (l.seg ? ('<span class="zb-segtag">' + esc(l.seg) + '</span> ') : '') + esc(l.show || l.r) + '</div>' +
+          '<div class="zb-l">' + (_nSeg > 1
+            ? ('<span class="zb-segno">' + (li + 1) + '/' + _nSeg + '</span>')
+            : ('<span class="zb-uno zb-uno-in">第' + _pid + '单</span>')) +
+            (l.seg ? ('<span class="zb-segtag">' + esc(l.seg) + '</span> ') : '') + esc(l.show || l.r) + '</div>' +
           '<div class="zb-r"><div class="zb-p"><span class="zb-c">' +
             (play ? '<span class="zb-tag">' + esc(play) + '</span>' : '') +
             '<span class="zb-txt">' + q + '项 × ' + zbTrim(unit) + ' = <b>' + zbTrim(l.a) + '</b></span>' +
@@ -19585,6 +19615,7 @@ function zbRender(){
           '</span><button class="zb-edit-btn" onclick="zbEditOpen(' + x.i + ',' + li + ',null)">改</button></div>' +
           ambHtml + '</div></div>';
       });
+      if(_nSeg > 1) bodyHtml += '</div>';
     });
   });
   fails.forEach(function(f, fi){
@@ -19601,21 +19632,23 @@ function zbRender(){
 
   var failNos = [];
   fails.forEach(function(f, fi){ failNos.push('第' + st.no['f'+fi] + '条'); });
-  // F-348：口径按「一句话=一单」，笔数是单内明细行数，不能读成一单一笔
-  var headHtml = '<h3>本次识别 · ' + order.length + ' 人 ' + items.length + ' 单 · ' + bets + ' 行明细 <em>批次 ' + (b.tag||'') + '</em></h3>' +
-    '<div class="zb-meta">本金合计 <b>' + zbTrim(total) + ' 元</b> · ' + items.length + ' 单 / ' + bets + ' 行明细' + (edited?(' · 已改 ' + edited + ' 条'):'') + (window.__skipMedia?(' · 已跳过 ' + window.__skipMedia + ' 条图片/表情消息'):'') + '</div>' +
+  // F-348：口径按「一句话=一单」；F-351：单里拆出来的是「段」，段数永远不影响单数
+  var _pu = Number(b.pendingUnits || 0);
+  var _units = items.length + _pu;
+  var headHtml = '<h3>本次识别 · ' + order.length + ' 人 ' + _units + ' 单 · ' + bets + ' 段 <em>批次 ' + (b.tag||'') + '</em></h3>' +
+    '<div class="zb-meta">本金合计 <b>' + zbTrim(total) + ' 元</b> · ' + _units + ' 单 / ' + bets + ' 段' + (_pu ? ('（' + items.length + ' 单可落账 · ' + _pu + ' 单待补）') : '') + (fails.length?(' · ' + fails.length + ' 段待补'):'') + (edited?(' · 已改 ' + edited + ' 条'):'') + (window.__skipMedia?(' · 已跳过 ' + window.__skipMedia + ' 条图片/表情消息'):'') + '</div>' +
     '<div class="zb-chips">' +
       '<span class="zb-chip on">全部 ' + (bets + fails.length) + '</span>' +
       (edited ? '<span class="zb-chip">已改 ' + edited + '</span>' : '') +
-      (_ambCnt > 0 ? '<span class="zb-chip">△！待确认 ' + _ambCnt + '</span>' : '') +
+      (typeof _ambCnt === 'number' && _ambCnt > 0 ? '<span class="zb-chip">△！待确认 ' + _ambCnt + '</span>' : '') +
       (fails.length
-        ? '<span class="zb-chip zb-jump" onclick="zbJump()">未识别 ' + fails.length + ' <i>' + failNos.join(' · ') + '</i></span>'
-        : '<span class="zb-chip">未识别 0</span>') +
+        ? '<span class="zb-chip zb-jump" onclick="zbJump()">待补 ' + fails.length + ' 段 <i>' + failNos.join(' · ') + '</i></span>'
+        : '<span class="zb-chip">待补 0</span>') +
     '</div>' +
-    (fails.length ? '<div class="zb-tip">点「未识别」直接滚到那一条，改完接着往下核</div>' : '');
+    (fails.length ? '<div class="zb-tip">点「待补」直接滚到那一段，改完接着往下核（整条都没认出的单仍算 1 单）</div>' : '');
 
-  var footHtml = '<div class="zb-sum"><span>已准备 ' + items.length + ' 单 / ' + bets + ' 行明细' + (fails.length?(' · ' + fails.length + ' 条待补'):'') + '</span><span><b>' + zbTrim(total) + '</b> 元</span></div>' +
-    '<button class="zb-btn" onclick="zbCommit()">' + (bets ? ('全部确认落账（' + items.length + ' 单 · ' + bets + ' 行明细）') : '确认（全部进未识别区）') + '</button>' +
+  var footHtml = '<div class="zb-sum"><span>已准备 ' + _units + ' 单 / ' + bets + ' 段' + (fails.length?(' · ' + fails.length + ' 段待补'):'') + '</span><span><b>' + zbTrim(total) + '</b> 元</span></div>' +
+    '<button class="zb-btn" onclick="zbCommit()">' + (bets ? ('全部确认落账（' + _units + ' 单 · ' + bets + ' 段）') : '确认（全部进未识别区）') + '</button>' +
     '<button class="zb-btn ghost" onclick="zbCancel()">取消，什么都不写</button>';
 
   var h = document.getElementById('zbHead'); if(h) h.innerHTML = headHtml;
