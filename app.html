@@ -1471,7 +1471,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.65';
+var APP_VER = 'v61.66';
 var APP_MODE = 'pro-core';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
@@ -11975,6 +11975,19 @@ function _tzPerLineResolve(src){
 }
 
 
+window.__lineAmb = window.__lineAmb || {};
+function _ambReg(keys, amb){
+  try{ (keys||[]).forEach(function(k){ if(k) window.__lineAmb[String(k)] = amb; }); }catch(e){}
+  return amb;
+}
+function _ambLabelOf(amb){
+  try{
+    var k = amb && amb.cur, o = null;
+    (amb.opts||[]).forEach(function(x){ if(x && x.k === k) o = x; });
+    return (o && o.label) || (amb.curLabel || k || '默认');
+  }catch(e){ return '默认'; }
+}
+
 function doSave(overrideText){
   window.__szAmbCodes = {}; // F-335 本单口径待定映射，一次 doSave 一清
   /* ===== 解析默认值，只改这三行就能改行为；设成 null 则恢复逐次询问 =====
@@ -12702,6 +12715,7 @@ function doSave(overrideText){
   let _secHK = (typeof shop !== 'undefined' && shop === 'B');  // 「香港：」标题后，后续行默认进香港，直到出现「澳门：」
   workLines.forEach((line, i) => {
     const _origLine = line;
+    try{ window.__curAmbLine = { idx: i + 1, raw: String(_origLine || '') }; }catch(e){}
     // 前一行已经弹了待确认框：先停住，等用户选完由回调重新 doSave 再继续，
     // 避免一张单里同时弹出多个选择框，用户不知道该先答哪个。
     if(window.__ambigAbort) return;
@@ -13066,6 +13080,7 @@ function doSave(overrideText){
           try{
             var _k = (p.__codes0 || []).map(function(x){ return String(x).padStart(2,'0'); }).sort().join(' ');
             if(_k && window.__szAmbCodes && window.__szAmbCodes[_k]) _amb = window.__szAmbCodes[_k];
+            if(!_amb && window.__lineAmb){ var _rk = String(p.raw||''); if(_rk && window.__lineAmb[_rk]) _amb = window.__lineAmb[_rk]; }
           }catch(e){ _amb = null; }
           _zbMeta.push({play:p.__play || '', price:Number(p.price)||0, isPer:!!p.isPer, amb:_amb, target:(function(){ try{ return zbTargetFromCodes(p.__codes0 || []); }catch(e){ return ''; } })()});
         });
@@ -17445,12 +17460,21 @@ function myChoice(title, msg, opts, cb){
   ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:320px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
     + '<div style="padding:20px 20px 8px;font-size:16px;font-weight:700;text-align:center;color:#333">'+title+'</div>'
     + '<div style="padding:0 20px 16px;font-size:14px;text-align:center;color:#666;line-height:1.6">'+msg+'</div>'
+    + (function(){ try{
+        var c = window.__curAmbLine;
+        if(!c || !c.raw) return '';
+        return '<div style="margin:0 20px 14px;padding:10px 12px;background:#f4f5f7;border-radius:10px;text-align:left">'
+          + '<div style="font-size:12px;color:#8a8f99;margin-bottom:5px">'+(c.idx?('第 '+c.idx+' 行原文'):'原文')+'</div>'
+          + '<div class="mc-raw" style="font-size:14px;color:#222;line-height:1.6;white-space:pre-wrap;word-break:break-all;max-height:168px;overflow:auto">'
+          + String(c.raw).replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</div></div>';
+      }catch(e){ return ''; } })()
     + btns + '</div>';
   document.body.appendChild(ov);
   // 索引用闭包捕获，不依赖 dataset（部分旧 WebView 不支持，会导致点击抛错、弹框不复位）
   ov.querySelectorAll('button').forEach(function(b, i){
     b.onclick = function(){
       ov.remove();
+      try{ window.__curAmbLine = null; }catch(_){}
       try{ cb(i); }catch(e){ try{ window.__ambigAbort = false; }catch(_){} }
     };
   });
@@ -18597,6 +18621,8 @@ function zdSaveOrder(){
     zdanCtx.on = false; zdanCtx.partner = '';
   }
   if(!batch.items.length && !batch.fails.length){
+    // 还有口径弹窗正等用户作答（答完会重跑整批），别叠一个“没识别到内容”的误导提示
+    try{ if(window.__ambigAbort || document.querySelector('.ai-ov')) return; }catch(e){}
     try{ myAlert('没有识别到可落账的内容，检查一下粘贴的文案'); }catch(e){}
     return;
   }
@@ -18804,7 +18830,7 @@ function zdanRenderUnrecog(){
         '</div>'+
         '<div class="zd-unrecog-raw">'+raw+'</div>'+
         (msg ? '<div class="zd-unrecog-msg">'+msg+'</div>' : '')+
-        '<input class="zd-input zd-unrecog-edit" data-id="'+sid+'" value="'+raw+'">'+
+        '<textarea class="zd-input zd-unrecog-edit" data-id="'+sid+'" rows="2" spellcheck="false">'+raw+'</textarea>'+
         '<div class="zd-unrecog-acts">'+
           '<button class="zd-save" onclick="zdanRecheckUnrecog(\''+sid+'\')">重新录入</button>'+
         '</div>'+
@@ -19160,6 +19186,11 @@ function _zbCss(){
     '.zb-txt{color:#111827}',
     '.zb-badge{font-style:normal;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;border-radius:99px;font-size:10px;padding:0 5px;margin-left:4px;vertical-align:1px}',
     '.zb-edit-btn{flex:0 0 auto;font-size:10.5px;color:#8b5cf6;border:1px solid #e9dcfe;background:#faf7ff;border-radius:6px;padding:1px 6px}',
+    '.zb-row.zb-tall{flex-direction:column;gap:3px;align-items:stretch}',
+    '.zb-row.zb-tall .zb-l{flex:none;width:100%;background:#f7f8fa;border:1px solid #eef0f3;border-radius:6px;padding:5px 7px;font-size:12px;color:#111;line-height:1.55;white-space:pre-wrap;word-break:break-all}',
+    '.zb-row.zb-tall .zb-r{width:100%}',
+    'textarea.zb-in{min-height:40px;line-height:1.55;resize:vertical;white-space:pre-wrap;word-break:break-all;font-family:inherit}',
+    'textarea.zd-unrecog-edit{min-height:52px;line-height:1.55;resize:vertical;white-space:pre-wrap;word-break:break-all;font-family:inherit}',
     '.zb-warn{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:11px;color:#a2620a;background:#fff6e6;border:1px solid #ffe2b0;border-radius:6px;padding:2px 7px}',
     '.zb-warn-fixed{color:#6b7280;background:#f7f8fa;border-color:#e8eaee}',
     '.zb-warn-btn{margin-left:auto;font-size:11px;color:#8b5cf6;border:1px solid #e9dcfe;background:#fff;border-radius:6px;padding:1px 7px}',
@@ -19347,7 +19378,20 @@ function zbRender(){
         var isEd = !!st.edited[key];
         if(meta.amb && !meta.amb.fixed) _ambCnt++;
         var ambHtml = '';
-        if(meta.amb){
+        if(meta.amb && meta.amb.type && meta.amb.type !== 'sz'){
+          var _at = meta.amb;
+          var _cl = (typeof _ambLabelOf === 'function') ? _ambLabelOf(_at) : (_at.cur || '');
+          ambHtml += '<div class="zb-warn' + (_at.fixed ? ' zb-warn-fixed' : '') + '">' +
+            (_at.fixed ? ('口径：' + esc(_cl) + '（已选）') : ('⚠ ' + esc(_at.warn || '口径没写清，暂按默认算'))) +
+            '<button class="zb-warn-btn" onclick="zbAmbOpen(' + x.i + ',' + li + ')">' + (_at.fixed ? '改回' : '改口径') + '</button></div>';
+          if(st.ambKey === key){
+            ambHtml += '<div class="zb-pick">' + (_at.opts||[]).map(function(o){
+              return '<div class="zb-opt' + (o.k === _at.cur ? ' on' : '') + '" onclick="zbAmbSet(' + x.i + ',' + li + ',\'' + o.k + '\')">' +
+                '<span class="zb-dot"></span><span class="zb-opt-l">' + esc(o.label) + '</span>' +
+                '<span class="zb-opt-t">' + zbTrim(o.a) + '</span></div>';
+            }).join('') + '<div class="zb-pick-x" onclick="zbAmbClose()">收起</div></div>';
+          }
+        } else if(meta.amb){
           var _a = meta.amb, _isZ = (_a.mode === 'perZod');
           ambHtml += (_a.fixed
             ? '<div class="zb-warn zb-warn-fixed">口径：' + (_isZ ? '每肖' : '按号') + '（已选）' +
@@ -19366,7 +19410,9 @@ function zbRender(){
             '</div>';
           }
         }
-        bodyHtml += '<div class="zb-row' + (isEd?' zb-ed':'') + (meta.amb?' zb-amb':'') + '" id="zbRow-' + key.replace('-','_') + '">' +
+        var _raw0 = String(l.r || '');
+        var _tall = (_raw0.length > 18 || _raw0.indexOf('\n') >= 0) ? ' zb-tall' : '';
+        bodyHtml += '<div class="zb-row' + _tall + (isEd?' zb-ed':'') + (meta.amb?' zb-amb':'') + '" id="zbRow-' + key.replace('-','_') + '">' +
           '<div class="zb-l"><span class="zb-no">' + st.no[key] + '</span>' + esc(l.r) + '</div>' +
           '<div class="zb-r"><div class="zb-p"><span class="zb-c">' +
             (play ? '<span class="zb-tag">' + esc(play) + '</span>' : '') +
@@ -19379,7 +19425,9 @@ function zbRender(){
   });
   fails.forEach(function(f, fi){
     st.no['f'+fi] = no++;
-    bodyHtml += '<div class="zb-row zb-bad" id="zbRowF-' + fi + '">' +
+    var _fraw = String(f.raw || '');
+    var _tallF = (_fraw.length > 18 || _fraw.indexOf('\n') >= 0) ? ' zb-tall' : '';
+    bodyHtml += '<div class="zb-row zb-bad' + _tallF + '" id="zbRowF-' + fi + '">' +
       '<div class="zb-l"><span class="zb-no">' + st.no['f'+fi] + '</span>' + esc(f.raw) + '</div>' +
       '<div class="zb-r"><div class="zb-why">✗ ' + esc(f.msg || '无法识别') + '</div>' +
       '<div class="zb-acts"><button class="zb-mini" onclick="zbEditOpen(null,null,' + fi + ')">补金额</button></div>' +
@@ -19416,6 +19464,23 @@ function zbAmbOpen(i, li){
   zbRender();
 }
 function zbAmbClose(){ if(_zbSt){ _zbSt.ambKey = null; zbRender(); } }
+function zbAmbSet(i, li, k){
+  if(!_zbBatch || !_zbSt) return;
+  var it = (_zbBatch.items||[])[i]; if(!it) return;
+  var meta = (it.meta||[])[li] || {};
+  var amb = meta.amb; if(!amb || !amb.opts) return;
+  var o = null;
+  amb.opts.forEach(function(x){ if(x && x.k === k) o = x; });
+  if(!o) return;
+  var ln = (it.order.lines||[])[li]; if(!ln) return;
+  ln.r = o.r; ln.codes = (o.codes||[]).slice(); ln.a = o.a;
+  amb.cur = k; amb.fixed = true;
+  try{ zbRebuildOrder(it.order); }catch(e){}
+  _zbSt.edited[i + '-' + li] = true;
+  _zbSt.ambKey = null;
+  zbRender();
+}
+
 function zbSetMode(i, li, mode){
   var b = _zbBatch; if(!b) return;
   var it = (b.items||[])[i]; if(!it) return;
@@ -19543,10 +19608,10 @@ function zbEditOpen(i, li, failIdx){
     '<div class="zb-edit-h"><h4>' + esc(title) + '</h4><p>' + esc(sub) + '</p></div>' +
     '<div class="zb-edit-b">' +
       '<div class="zb-lbl">原文（改字会重新识别）</div>' +
-      '<input class="zb-in" id="zbRaw" value="' + esc(rawtxt) + '">' +
+      '<textarea class="zb-in" id="zbRaw" rows="1" spellcheck="false">' + esc(rawtxt) + '</textarea>' +
       '<div class="zb-lbl">结构化修改（动一个，金额自动重算）</div>' +
       '<div class="zb-frow"><label>玩法</label><select class="zb-in" id="zbPlay">' + optHtml + '</select></div>' +
-      '<div class="zb-frow"><label>号码</label><input class="zb-in" id="zbTarget" value="' + esc(target) + '" placeholder="号码/生肖，空格或点号分隔"></div>' +
+      '<div class="zb-frow"><label>号码</label><textarea class="zb-in" id="zbTarget" rows="2" spellcheck="false" placeholder="号码/生肖，空格或点号分隔">' + esc(target) + '</textarea></div>' +
       '<div class="zb-frow"><label>单价</label><input class="zb-in" id="zbPrice" type="number" inputmode="decimal" value="' + esc(price) + '"></div>' +
       '<div class="zb-pv" id="zbPv"></div>' +
     '</div>' +
@@ -19585,6 +19650,17 @@ function zbEditOpen(i, li, failIdx){
     if(el){ el.oninput = preview; el.onchange = preview; }
   });
   preview();
+  function zbGrowText(el){
+    if(!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(Math.max(el.scrollHeight, 40), 180) + 'px';
+  }
+  ['zbRaw','zbTarget'].forEach(function(id){
+    var el = document.getElementById(id);
+    if(!el) return;
+    zbGrowText(el);
+    el.addEventListener('input', function(){ zbGrowText(el); });
+  });
 
   document.getElementById('zbApply').onclick = function(){
     var pv = preview();
