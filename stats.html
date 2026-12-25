@@ -310,6 +310,12 @@
   .rank-row .zp.cool{color:var(--faint)}
   .rank-row.dim{opacity:.5}
   .rank-row.dim .zname{color:var(--muted)}
+  .ztag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:10px;font-weight:700;vertical-align:middle;white-space:nowrap}
+  .tag-rec{background:#2457d6;color:#fff}
+  .tag-watch{background:#eef2f7;color:#5b6675}
+  .tag-avoid{background:#fdecea;color:#c0392b}
+  .tag-split{background:#fbf1dc;color:#9b7737;border:1px solid #eadfc8}
+  .tag-legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:10px 0 2px;font-size:11px;color:var(--muted)}
   .expand-btn{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;width:100%;color:var(--blue);font-size:12.5px;font-weight:600;padding:8px;border:1px dashed var(--line);border-radius:12px;background:#fff;cursor:pointer}
   .seg-title{color:var(--muted);font-size:12px;margin:14px 0 6px;font-weight:700}
   .seg-table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px}
@@ -398,7 +404,7 @@
       </div>
     </div>
     <div class="top-actions">
-      <span class="version">v59.18</span>
+      <span class="version">v59.19</span>
       <button class="icon-btn" onclick="loadBase()" aria-label="刷新">↻</button>
       <button class="icon-btn" onclick="openHelp()" aria-label="说明">?</button>
     </div>
@@ -1466,18 +1472,25 @@ function forumCurrent(v){
     +col('排除后3（拥挤分）',bot3,'nine')
     +'</div>';
   var ordered12=Object.keys(crowd).sort(function(a,b){return (crowd[b]==null?-99:crowd[b])-(crowd[a]==null?-99:crowd[a]);});
+  var killCounts=counts&&counts.kill3?counts.kill3:null;
+  var killTop3=killCounts?Object.keys(killCounts).sort(function(a,b){return killCounts[b]-killCounts[a];}).slice(0,3):[];
   function fullRow(i,z){
     var score=crowd[z];
     var nine=counts&&counts.nine?counts.nine[z]:null;
     var first=counts&&counts.first?counts.first[z]:null;
     var noteTxt=(nine!=null||first!=null)?('九 '+(nine!=null?nine:'—')+' · 首推 '+(first!=null?first:'—')):'—';
     var hot=i<3;
+    var tagCls=i<3?'rec':(i<9?'watch':'avoid');
+    var tagTxt=i<3?'参考':(i<9?'观望':'回避');
+    var split=hot&&killTop3.indexOf(z)>=0;
+    var tag='<span class="ztag tag-'+tagCls+'">'+tagTxt+'</span>'+(split?'<span class="ztag tag-split">分歧</span>':'');
     return '<div class="rank-row'+(hot?'':' dim')+'"><span class="rank-no '+(hot?'hot':'cool')+'">'+(i+1)+'</span>'
-      +'<span class="zz"><span class="zname">'+esc(z)+'</span><span class="znote">'+esc(noteTxt)+'</span></span>'
+      +'<span class="zz"><span class="zname">'+esc(z)+' '+tag+'</span><span class="znote">'+esc(noteTxt)+'</span></span>'
       +'<span class="zp'+(hot?'':' cool')+'">'+(score==null?'—':(score>0?'+':'')+Number(score).toFixed(3))+'</span></div>';
   }
   var head12=ordered12.slice(0,3).map(function(z,i){return fullRow(i,z);}).join('');
   var rest12=ordered12.slice(3).map(function(z,i){return fullRow(i+3,z);}).join('');
+  h+='<div class="tag-legend"><span><span class="ztag tag-rec">参考</span> 前段可关注</span><span><span class="ztag tag-watch">观望</span> 中段待定</span><span><span class="ztag tag-avoid">回避</span> 后段偏冷</span><span><span class="ztag tag-split">分歧</span> 推杀都多·谨慎</span></div>';
   h+='<div class="rank-list">'+head12
     +(state.forumExpandAll?rest12:'')
     +'<button type="button" class="expand-btn" data-expand="all">'+(state.forumExpandAll?'▴ 收起全 12 名':'▾ 展开全 12 名（默认收起，只显前 3）')+'</button></div>';
@@ -1487,7 +1500,7 @@ function forumCurrent(v){
       +'，Top1 '+(sc.top1Hit?'<b>命中</b>':'<b>未中</b>')
       +'，底层 '+(sc.bottom3Avoid?'<b>规避成功</b>':'<b>被开中</b>')+'。</div>';
   }
-  h+='<div class="method">三列主数字均为<b>拥挤分</b>（0.5×z九肖 + 0.25×z杀三 + 0.25×z首推，12 肖内部标准化）：正数偏热、负数偏冷；小字附注为对应票数。本期为冻结快照共识，不是开奖结论；开奖后在下方复盘表核对三项命中。</div></section>';
+  h+='<div class="method">三列主数字均为<b>拥挤分</b>（0.5×z九肖 + 0.25×z杀三 + 0.25×z首推，12 肖内部标准化）：正数偏热、负数偏冷；小字附注为对应票数。<b>分级标签</b>按拥挤分名次：1–3 参考、4–9 观望、10–12 回避；前段且核心杀占比进前三标「分歧」。标签为公开资料倾向，不是开奖结论、也不是投注指令；开奖后在下方复盘表核对三项命中。</div></section>';
   return h;
 }
 
