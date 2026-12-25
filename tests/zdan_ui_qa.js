@@ -122,19 +122,11 @@
   ok('撤销-文字回未获取', document.getElementById('zdanDrawTxt').textContent === '未获取开奖数据', document.getElementById('zdanDrawTxt').textContent);
   ok('撤销-号码球隐藏', document.getElementById('zdanBalls').style.display === 'none', document.getElementById('zdanBalls').style.display);
 
-  // 10. 特肖三态开关：记忆持久化 + 渲染选中态
+  // 10. F-335：特肖多肖「三态开关」已下架，口径改为字面（没写肖=按号）+ 对照表行内二选一
   try {
-    zdanSaveTzod('perZod');
-    ok('三态-记忆perZod', zdanLoadTzod() === 'perZod', zdanLoadTzod());
-    zdanRenderTzod();
-    const tzOpts = [...document.querySelectorAll('#zdanTzodOpts .zd-tzod-opt')];
-    const selZod = tzOpts.filter(o => o.getAttribute('data-mode') === 'perZod');
-    ok('三态-三选项齐全', tzOpts.length === 3, 'opts=' + tzOpts.length);
-    ok('三态-选中perZod高亮', selZod.length === 1 && selZod[0].classList.contains('sel'), 'sel=' + selZod.length);
-    zdanSaveTzod('unrecog');
-    ok('三态-记忆unrecog', zdanLoadTzod() === 'unrecog', zdanLoadTzod());
-    zdanSaveTzod('perNum');
-    zdanRenderTzod();
+    ok('三态-开关UI已移除', !document.getElementById('zdanTzodBlock') && !document.getElementById('zdanTzodOpts'), 'block=' + !!document.getElementById('zdanTzodBlock'));
+    zdanSaveTzod('unrecog'); zdanSaveTzod('perNum');
+    ok('三态-默认档回落perNum', zdanLoadTzod() === 'perNum', zdanLoadTzod());
   } catch (e) { ok('三态-无异常', false, String(e)); }
 
   // 11. 未识别区：入区/渲染/勾选/删除/改文案重录
