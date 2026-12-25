@@ -193,6 +193,16 @@ var LS_BOOK='start.bookmarks.v2', LS_RECENT='start.recent.v2';
 var custom=[], recent=[];
 var $=function(id){return document.getElementById(id)};
 
+/* 带超时的 JSON 读取：网络卡住 6 秒自动放弃，进入失败兜底，不会一直挂在骨架提示上 */
+function fetchJson(path, ms){
+  var ctl = typeof AbortController!=='undefined' ? new AbortController() : null;
+  var timer = setTimeout(function(){ try{ if(ctl) ctl.abort(); }catch(e){} }, ms||6000);
+  return fetch(path, {cache:'no-store', signal: ctl?ctl.signal:undefined})
+    .then(function(r){ if(!r.ok) throw 0; return r.json(); })
+    .then(function(d){ clearTimeout(timer); return d; })
+    .catch(function(e){ clearTimeout(timer); throw e; });
+}
+
 function loadLocal(){
   try{ custom=JSON.parse(localStorage.getItem(LS_BOOK)||'[]')||[]; }catch(e){ custom=[]; }
   try{ recent=JSON.parse(localStorage.getItem(LS_RECENT)||'[]')||[]; }catch(e){ recent=[]; }
@@ -329,8 +339,8 @@ function loadStatus(){
   var btn=$('refreshStatus'); if(btn) btn.classList.add('spin');
   setPills('<span class="pill skeleton">读取本期状态…</span>');
   Promise.all([
-    fetch('data/current-recommend.json',{cache:'no-store'}).then(function(r){if(!r.ok) throw 0;return r.json();}).catch(function(){return null;}),
-    fetch('draw-latest.json',{cache:'no-store'}).then(function(r){if(!r.ok) throw 0;return r.json();}).catch(function(){return null;})
+    fetchJson('data/current-recommend.json').catch(function(){return null;}),
+    fetchJson('draw-latest.json').catch(function(){return null;})
   ]).then(function(res){
     var cur=res[0]||{}, draw=res[1]||{}, mac=draw.macao||{}, next=(draw.next||{}).macao||{};
     var per=cur.period||next.draw||'—';
@@ -349,19 +359,18 @@ function loadStatus(){
   }).catch(function(){ setPills('<span class="pill warm"><i></i>状态读取失败</span><button class="refresh" type="button" id="refreshStatus">重试</button>'); bindRefresh(); });
 }
 function loadCoverage(html,drawPeriod){
-  var draw=null;
-  fetch('data/current-recommend.json',{cache:'no-store'}).then(function(r){return r.json();}).catch(function(){return null;}).then(function(cur){
+  fetchJson('data/current-recommend.json').then(function(cur){
     var period=drawPeriod||(cur&&cur.period)||325;
     var cov=(cur&&cur.coverage)||null;
     if(cov && (cur.sites||[]).length){
       setPills(html+'<span class="pill">本期资料 '+(cur.sites||[]).length+' 站 · 九肖 '+cov.nine+' / 杀三 '+cov.kill+'</span><button class="refresh" type="button" id="refreshStatus">刷新</button>');
       bindRefresh(); return;
     }
-    fetch('data/crowd-freeze-'+period+'.json',{cache:'no-store'}).then(function(r){return r.json();}).catch(function(){return null;}).then(function(f){
+    fetchJson('data/crowd-freeze-'+period+'.json').then(function(f){
       if(f&&f.coverage){ html+='<span class="pill">上期资料 '+f.coverage.sites+' 站 · 九肖 '+f.coverage.nine+' / 杀三 '+f.coverage.kill+'</span>'; }
       setPills(html+'<button class="refresh" type="button" id="refreshStatus">刷新</button>'); bindRefresh();
     }).catch(function(){ setPills(html+'<button class="refresh" type="button" id="refreshStatus">刷新</button>'); bindRefresh(); });
-  });
+  }).catch(function(){ setPills('<span class="pill warm"><i></i>状态读取失败</span><button class="refresh" type="button" id="refreshStatus">重试</button>'); bindRefresh(); });
 }
 function bindRefresh(){ var b=$('refreshStatus'); if(b) b.onclick=function(){ loadStatus(); }; }
 
