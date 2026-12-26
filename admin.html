@@ -233,7 +233,7 @@ body{
 <div class="top">
   <div class="top-in">
     <div>
-      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.13</span></h1>
+      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.14</span></h1>
       <div class="sub" id="topSub">正在读取…</div>
     </div>
     <button class="iconbtn" onclick="openSettings()" aria-label="设置">
@@ -1037,10 +1037,13 @@ function doDelete(){
   var note = (DATA.devices[editing] || {}).note || editing;
   if(!confirm('确定删除「' + note + '」？删除后这个码将无法使用。')) return;
   delete DATA.devices[editing];
+  delMark(editing);              // F-355：记墓碑，免得云端那条又冒回来
+  try { delete CODE_MAP[editing]; localStorage.setItem('admin_code_map', JSON.stringify(CODE_MAP)); } catch(e){}
   closeSheet();
   render();
   persist('删除客户 ' + note + ' (' + editing + ')', function(){
-    toast('已删除 ' + note);
+    delUnmark(editing);
+    toast('已删除 ' + note + ' · 云端已同步');
   });
 }
 
@@ -1119,6 +1122,7 @@ function doCreate(){
   if(!code || code.length < 6){ toast('码不对，点“换一个码”重试'); return; }
   var fp = fpOf(code);
   if(DATA.devices[fp]){ toast('这串码已经开通过了，直接去名单里充值就行'); return; }
+  delUnmark(fp);                 // F-355：同一个码重建时撤销墓碑
   var note = ($('newNote').value || '').trim();
   DATA.devices[fp] = {
     plan: newPlan || '自定',
@@ -1219,6 +1223,13 @@ function exportJson(){
 
 /* ---------- 写回云端 ---------- */
 var BASE = null;
+/* F-355：待删客户墓碑。BASE 里没有的客户（本机缓存旧、或别的手机刚加的）以前删不掉，
+   会被 mergeData 从云端“复活”，现在用墓碑强制删除，失败也留在本机下次继续删。 */
+var DEL_KEY = 'zb_admin_del_v1';
+var DEL = (function(){ try { return JSON.parse(localStorage.getItem(DEL_KEY) || '[]') || []; } catch(e){ return []; } })();
+function delMark(fp){ if(fp && DEL.indexOf(fp) < 0){ DEL.push(fp); } try { localStorage.setItem(DEL_KEY, JSON.stringify(DEL)); } catch(e){} }
+function delUnmark(fp){ var i = DEL.indexOf(fp); if(i >= 0){ DEL.splice(i,1); try { localStorage.setItem(DEL_KEY, JSON.stringify(DEL)); } catch(e){} } }
+function delClear(){ DEL = []; try { localStorage.removeItem(DEL_KEY); } catch(e){} }
 function cloneData(x){ return JSON.parse(JSON.stringify(x || {})); }
 function mergeData(remote){
   // 以云端最新为底，只把「本机相对 BASE 改过/删过」的客户覆盖上去。
@@ -1234,6 +1245,8 @@ function mergeData(remote){
   Object.keys(bd).forEach(function(k){
     if(!ld[k] && JSON.stringify(rd[k]) === JSON.stringify(bd[k])) delete rd[k];
   });
+  // F-355：墓碑优先——BASE 里没有的客户也能删掉，不再被云端复活
+  (DEL || []).forEach(function(k){ delete rd[k]; });
   return out;
 }
 
@@ -1249,6 +1262,7 @@ function persist(msg, done){
   }
   toast('正在保存…');
 
+  var delSnapshot = (DEL || []).slice();   // F-355：只清本次已生效的墓碑
   function putNow(sha){
     var body = {
       message: msg,
@@ -1297,6 +1311,10 @@ function persist(msg, done){
     .then(function(j){
       if(j && j.content && j.content.sha) SHA = j.content.sha;
       BASE = cloneData(DATA);
+      if(delSnapshot.length){
+        DEL = DEL.filter(function(k){ return delSnapshot.indexOf(k) < 0; });
+        try { localStorage.setItem(DEL_KEY, JSON.stringify(DEL)); } catch(e){}
+      }
       dirty = false;
       lastSyncErr = '';
       updateSyncBar();
