@@ -233,7 +233,7 @@ body{
 <div class="top">
   <div class="top-in">
     <div>
-      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.12</span></h1>
+      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.13</span></h1>
       <div class="sub" id="topSub">正在读取…</div>
     </div>
     <button class="iconbtn" onclick="openSettings()" aria-label="设置">
@@ -411,6 +411,7 @@ body{
   </div>
   <div class="sheet-in">
     <p class="hint">填了仓库密钥就能直接改云端名单，改完客户立刻生效；不填只能在本机暂存再导出。</p>
+    <p class="hint" style="margin-top:-6px;line-height:1.75">密钥必须有<b>写</b>权限，否则只能看不能改。生成步骤（30 秒）：GitHub 右上头像 → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token → 只勾仓库 <b>chujian596/ai-stats</b> → Repository permissions 里把 <b>Contents</b> 设成 <b>Read and write</b> → 生成后复制粘到下面。旧的经典密钥（ghp_ 开头）需要勾 <b>repo</b> 整项。</p>
 
     <div class="card">
       <div class="field">
@@ -774,6 +775,13 @@ function updateSyncBar(){
     $('setState').textContent = '已配置，但这次没传上去';
     return;
   }
+  if(window.__patReadonly){
+    dot.className = 'dot warn';
+    txt.innerHTML = '这个密钥<b>只能读</b> · 改动传不上去，去设置换一个有写权限的';
+    if(btn) btn.style.display = 'none';
+    $('setState').textContent = '已配置，但只有读权限';
+    return;
+  }
   dot.className = 'dot ok';
   txt.innerHTML = '已连接云端 · 改动<b>立即生效</b>';
   if(btn) btn.style.display = 'none';
@@ -1131,7 +1139,8 @@ function doCreate(){
 /* ---------- 设置 ---------- */
 function openSettings(){
   $('setPat').value = PAT;
-  $('setState').textContent = PAT ? '已配置' : '未配置';
+  // F-354：只读状态别被无脑覆盖成"已配置"
+  $('setState').textContent = !PAT ? '未配置' : (window.__patReadonly ? '已配置，但只有读权限（改动传不上去）' : '已配置');
   openSheet('sheetSet');
 }
 function batchBind(){
@@ -1163,17 +1172,36 @@ function savePat(){
   closeSheet();
   updateSyncBar();
   toast('正在测试连接…');
-  fetch('https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE + '?ref=main', {
-    headers: { Authorization: 'Bearer ' + PAT, Accept: 'application/vnd.github+json' }
-  }).then(function(r){
-    if(!r.ok) throw new Error('HTTP ' + r.status + (r.status === 401 ? '（密钥无效或已过期）' : r.status === 404 ? '（没有这个仓库的读取权限）' : ''));
+  var hdr = { Authorization: 'Bearer ' + PAT, Accept: 'application/vnd.github+json' };
+  // F-354：先查这个密钥对仓库有没有 push 权限，别等真上传了才 403
+  fetch('https://api.github.com/repos/' + REPO, { headers: hdr }).then(function(r){
+    if(!r.ok) throw new Error('HTTP ' + r.status + (r.status === 401 ? '（密钥无效或已过期）' : r.status === 404 ? '（这个密钥看不到该仓库，可能没勾选仓库）' : ''));
     return r.json();
-  }).then(function(j){
-    SHA = j.sha;
-    DATA = JSON.parse(b64dec(j.content));
-    DATA.devices = DATA.devices || {};
-    render();
-    toast('连接成功，已接管云端名单');
+  }).then(function(repo){
+    var canWrite = !!(repo.permissions && repo.permissions.push);
+    return fetch('https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE + '?ref=main', { headers: hdr })
+      .then(function(r){
+        if(!r.ok) throw new Error('读取名单失败 HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function(j){
+        SHA = j.sha;
+        DATA = JSON.parse(b64dec(j.content));
+        DATA.devices = DATA.devices || {};
+        dirty = false;
+        try { localStorage.removeItem(LOCAL_KEY); } catch(e){}
+        updateSyncBar();
+        render();
+        if(canWrite){
+          window.__patReadonly = false;
+          toast('连接成功，这个密钥能改云端名单');
+        } else {
+          window.__patReadonly = true;
+          lastSyncErr = '密钥只有读权限，改动传不上去';
+          updateSyncBar();
+          toast('能读到名单，但这个密钥没有写权限——改完传不上去。请重新生成：Contents 选 Read and write');
+        }
+      });
   }).catch(function(e){
     toast('连接失败：' + e.message);
   });
@@ -1237,7 +1265,15 @@ function persist(msg, done){
       },
       body: JSON.stringify(body)
     }).then(function(r){
-      if(!r.ok) return r.text().then(function(t){ throw new Error('HTTP ' + r.status + ' ' + t.slice(0,160)); });
+      if(!r.ok) return r.text().then(function(t){
+        // F-354：403/401 翻成人话，别让客户对着 GitHub 英文发呆
+        var why = r.status === 401 ? '密钥无效或已过期（401），去设置里换一个'
+                : r.status === 403 ? '这个密钥只有读权限，没有写权限（403）——重新生成时把 Contents 选成 Read and write，或换一个勾了 repo 的经典密钥'
+                : r.status === 404 ? '看不到这个仓库（404），密钥可能没勾 chujian596/ai-stats'
+                : r.status === 409 ? '云端刚被别处改过（409），点「刷新名单」再来一次'
+                : ('HTTP ' + r.status);
+        throw new Error(why);
+      });
       return r.json();
     });
   }
