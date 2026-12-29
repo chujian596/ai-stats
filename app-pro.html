@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.83-Pro</title>
+<title>录单Pro · v61.85-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1534,7 +1534,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2', '8efe46d0f9eccc0d'];  //
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.83-Pro';
+var APP_VER = 'v61.85-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -2540,12 +2540,30 @@ function activateCode(){
   var raw = (document.getElementById('lockCodeInput').value || '').trim().toUpperCase();
   var code = raw.replace(/[^A-Z0-9]/g, '');
   if(!code){ myAlert('请输入授权码'); return; }
+  // 2026-12-29：很多人把管理员密码填进这一格 —— 写进去设备码就变坏，指纹对不上，名单里永远找不到。
+  var _adm = String(typeof ADMIN_CODE!=='undefined'?ADMIN_CODE:'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(_adm && code === _adm){
+    myAlert('这一格是填授权码的，你填的是管理员密码。\n密码请填下面那个密码框，点「进入」就行。');
+    return;
+  }
   if(code.length < 6 || code.length > 20){ myAlert('授权码格式不对，应为 6-20 位字母数字'); return; }
   if(code.charAt(0) !== 'D') code = 'D' + code;
   try {
+    var _pv = localStorage.getItem('fixed_device_id');
+    if(_pv && _pv !== code) localStorage.setItem('fixed_device_id_prev', _pv);
     localStorage.setItem('fixed_device_id', code);
     location.reload();
   } catch(e) { myAlert('保存失败，请检查浏览器存储权限'); }
+}
+/* 恢复上一次的有效授权码：设备码被填错时一条路回来 */
+function restorePrevCode(){
+  try{
+    var p = localStorage.getItem('fixed_device_id_prev') || '';
+    if(!p){ myAlert('没有可恢复的授权码，请找管理员要码重新输入'); return; }
+    localStorage.setItem('fixed_device_id', p);
+    localStorage.removeItem('fixed_device_id_prev');
+    location.reload();
+  }catch(e){ myAlert('恢复失败：' + e.message); }
 }
 function resetCode(){
   myConfirm('清除本机授权码，重新输入？', function(){
@@ -2793,16 +2811,21 @@ function showLock(){
   var deviceAllowed = MEMBERS ? !!MEMBERS[fp] : (!whitelistActive || DEVICE_WHITELIST.indexOf(fp) >= 0);  // 名单读到就以名单为准
   if(!deviceAllowed){
     document.getElementById('lockPwdWrap').style.display = '';
-    document.getElementById('lockEnterBtn').style.display = '';
+    document.getElementById('lockEnterBtn').style.display = 'none';   // F-364 未开通不给"进入系统"一键绕过
     var inp = document.getElementById('lockPwd');
-    inp.placeholder = '管理员密码（本人机可直接进）';
+    inp.placeholder = '管理员密码（仅管理员本人机有效）';
     var _diag = '';
     try {
       var _src = String(window.__MEM_SRC || '').replace(/^https?:\/\//, '').split('?')[0] || '未取到';
       var _n = Object.keys(MEMBERS || {}).length;
       _diag = '<div style="font-size:10px;color:#bbb;margin-top:8px;line-height:1.5">名单 ' + _n + ' 条 · 更新 ' + (window.__MEM_UPD || '—') + '<br>来源 ' + _src + '</div>';
     } catch(e){}
-    document.getElementById('lockMsg').innerHTML = '<div style="color:#cf1322;font-weight:700;margin-bottom:10px">此授权码未开通</div>当前码：<b style="font-size:20px;color:#333">' + DEVICE_ID + '</b><br><span style="font-size:12px;color:#999">名单里还没有这个码，输入管理员密码可直接进入</span><br><a href="javascript:resetCode()" style="font-size:12px;color:#999;text-decoration:underline;display:inline-block;margin-top:8px">换个码试试</a> <a href="javascript:reloadMembers()" style="font-size:12px;color:#999;text-decoration:underline;display:inline-block;margin-top:8px;margin-left:10px">重新验证</a>' + _diag;
+    var _pvCode = '';
+    try{ _pvCode = localStorage.getItem('fixed_device_id_prev') || ''; }catch(e){}
+    var _pvLink = (_pvCode && _pvCode !== DEVICE_ID)
+      ? ' <a href="javascript:restorePrevCode()" style="font-size:12px;color:#cf1322;text-decoration:underline;display:inline-block;margin-top:8px;margin-left:10px">用回上次的码 ' + _pvCode + '</a>'
+      : '';
+    document.getElementById('lockMsg').innerHTML = '<div style="color:#cf1322;font-weight:700;margin-bottom:10px">此授权码未开通</div>当前码：<b style="font-size:20px;color:#333">' + DEVICE_ID + '</b><br><span style="font-size:12px;color:#999">名单里还没有这个码；点「换个码试试」重输授权码，或直接输管理员密码</span><br><a href="javascript:resetCode()" style="font-size:12px;color:#999;text-decoration:underline;display:inline-block;margin-top:8px">换个码试试</a> <a href="javascript:reloadMembers()" style="font-size:12px;color:#999;text-decoration:underline;display:inline-block;margin-top:8px;margin-left:10px">重新验证</a>' + _pvLink + _diag;
     document.getElementById('lockScreen').style.display = 'flex';
     return;
   }
@@ -2835,10 +2858,17 @@ function reloadMembers(){
 function unlock(){
   var p = document.getElementById('lockPwd').value;
   // 管理员码：延期30天 + 绕过设备检查
-  if(p === ADMIN_CODE && isOwnerDevice()){
-    lockData.expire = Date.now() + 30 * 86400000;
-    localStorage.setItem(LOCK_KEY, JSON.stringify(lockData));
-    document.getElementById('lockScreen').style.display = 'none';
+  // 2026-12-29：不再要求指纹在 OWNER_FP —— 设备码一旦被改成别的值，指纹必然对不上，
+  // 会把管理员本人锁在门外（真机上已发生：码被填成 DXG2024OA，密码也进不去）。
+  if(p === ADMIN_CODE){
+    // F-364 管理员密码仍只对本人设备生效：普通客户即使拿到密码，也不能靠它绕过授权码
+    if(isOwnerDevice()){
+      lockData.expire = Date.now() + 30 * 86400000;
+      localStorage.setItem(LOCK_KEY, JSON.stringify(lockData));
+      document.getElementById('lockScreen').style.display = 'none';
+      return;
+    }
+    myAlert('密码是对的，但这台机器的授权码不是管理员本人的（当前码 ' + DEVICE_ID + '）。\n\n换机或码填错了：点「换个码试试」填回自己名单里的授权码，密码不在这里放行。');
     return;
   }
   // 设备未授权
@@ -2854,7 +2884,15 @@ function unlock(){
     myAlert('密码错误');
   }
 }
-function skipLock(){ document.getElementById('lockScreen').style.display = 'none'; }
+function skipLock(){
+  // F-364 兜底：设备未授权时不给一键进入，避免客户靠这个按钮绕过授权码
+  try{
+    var _fp = fpOf(DEVICE_ID);
+    var _ok = MEMBERS ? !!MEMBERS[_fp] : (!whitelistActive || DEVICE_WHITELIST.indexOf(_fp) >= 0);
+    if(!_ok){ myAlert('这台机器的授权码还没开通，不能直接进入。'); return; }
+  }catch(e){}
+  document.getElementById('lockScreen').style.display = 'none';
+}
 // 会员信息只在打开展示时算一次，不再每秒刷新（避免文字跳动、便于选中复制设备码）
 setInterval(function(){
   if(lockData.expire - Date.now() <= 0) showLock();
