@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.78-Pro</title>
+<title>录单Pro · v61.79-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1471,11 +1471,11 @@ if('serviceWorker' in navigator && (location.protocol === 'https:' || location.h
 var LOCK_KEY = 'app_lock_v1';
 var ADMIN_CODE = 'xg2024!oa';
 // 管理员码只在这两台自己的设备上有效，别人抄走这串码也用不了
-var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
+var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2', '8efe46d0f9eccc0d'];  // 2026-12-29 加本人新机 DGZS8ZFH5：管理员码即可进入，不再依赖名单
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.78-Pro';
+var APP_VER = 'v61.79-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -2603,7 +2603,7 @@ function loadAccessData(cb){
       if(i >= urls.length || tried >= 5){ finish(null); return; }
       tried++;
       var ms = tried === 1 ? 4000 : 5000;
-      fetchT(urls[i++], ms).then(function(r){ if(!r.ok) throw new Error('x'); return r.json(); })
+      fetchT(urls[i++], ms).then(function(r){ if(!r.ok) throw new Error('x'); try{ window.__MEM_SRC = urls[i-1]; }catch(e){} return r.json(); })
         .then(function(d){
           if(!d || !d.devices) return next();
           best = d;
@@ -2632,6 +2632,7 @@ function loadAccessData(cb){
   });
   getMembers(M, DEVICE_ID ? fpOf(DEVICE_ID) : '', function(md){
     MEMBERS = (md && md.devices) ? md.devices : null;
+    try { window.__MEM_UPD = (md && md.updated) || ''; } catch(e){}
     // 名单一到就先刷新锁屏，不再等另一份白名单（授权/到期以 members 为准）
     try { applyMemberExpire(); showLock(); } catch(e){}
     _gm = true; _fin();
@@ -2702,10 +2703,16 @@ function showLock(){
   var deviceAllowed = MEMBERS ? !!MEMBERS[fp] : (!whitelistActive || DEVICE_WHITELIST.indexOf(fp) >= 0);  // 名单读到就以名单为准
   if(!deviceAllowed){
     document.getElementById('lockPwdWrap').style.display = '';
-    document.getElementById('lockEnterBtn').style.display = 'none';
+    document.getElementById('lockEnterBtn').style.display = '';
     var inp = document.getElementById('lockPwd');
-    inp.placeholder = '此设备未授权';
-    document.getElementById('lockMsg').innerHTML = '<div style="color:#cf1322;font-weight:700;margin-bottom:10px">此授权码未开通</div>当前码：<b style="font-size:20px;color:#333">' + DEVICE_ID + '</b><br><span style="font-size:12px;color:#999">请把这个码发给管理员开通</span><br><a href="javascript:resetCode()" style="font-size:12px;color:#999;text-decoration:underline;display:inline-block;margin-top:8px">换个码试试</a>';
+    inp.placeholder = '管理员密码（本人机可直接进）';
+    var _diag = '';
+    try {
+      var _src = String(window.__MEM_SRC || '').replace(/^https?:\/\//, '').split('?')[0] || '未取到';
+      var _n = Object.keys(MEMBERS || {}).length;
+      _diag = '<div style="font-size:10px;color:#bbb;margin-top:8px;line-height:1.5">名单 ' + _n + ' 条 · 更新 ' + (window.__MEM_UPD || '—') + '<br>来源 ' + _src + '</div>';
+    } catch(e){}
+    document.getElementById('lockMsg').innerHTML = '<div style="color:#cf1322;font-weight:700;margin-bottom:10px">此授权码未开通</div>当前码：<b style="font-size:20px;color:#333">' + DEVICE_ID + '</b><br><span style="font-size:12px;color:#999">名单里还没有这个码，输入管理员密码可直接进入</span><br><a href="javascript:resetCode()" style="font-size:12px;color:#999;text-decoration:underline;display:inline-block;margin-top:8px">换个码试试</a> <a href="javascript:reloadMembers()" style="font-size:12px;color:#999;text-decoration:underline;display:inline-block;margin-top:8px;margin-left:10px">重新验证</a>' + _diag;
     document.getElementById('lockScreen').style.display = 'flex';
     return;
   }
@@ -2730,6 +2737,11 @@ function showLock(){
 showLock();
 loadAccessData(function(){ applyMemberExpire(); showLock(); reportDevice(); });
 
+function reloadMembers(){
+  MEMBERS = null; window.__MEM_SRC = ''; window.__MEM_UPD = '';
+  try { document.getElementById('lockMsg').innerHTML = '<div style="color:#666;font-size:13px">正在重新拉取名单…</div>'; } catch(e){}
+  loadAccessData(function(){ applyMemberExpire(); showLock(); });
+}
 function unlock(){
   var p = document.getElementById('lockPwd').value;
   // 管理员码：延期30天 + 绕过设备检查
