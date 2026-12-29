@@ -38,7 +38,7 @@ fi
 mkdir -p "$DEPLOY"
 cd "$SRC" || exit 1
 cp -f admin.html admin58.html
-for f in index.html app.html app-pro.html app-pro-backup.html app-pro-preview.html app-client-v59.03-test.html admin.html admin58.html portal.html start.html manifest.json sw.js icon-512.png apple-touch-icon.png draw-latest.json official-history.json stats.html ziliao-center.html independence.html forum-picks.html members.json whitelist.json version.txt version-client.txt version-client-test.txt system-guide.html 0491.html ai-analysis.html shengxiao.html update-tool.html zhengpiao.html ziliao.html apps.html lab.html issues.html manage.html max-zodiac-current.html max-zodiac.html compare.html nine-zodiac.html kill3-ledger.html six-seven-ledger.html extra-ledger.html site-registry.html sources.html engine.html dashboard.html crowd.html change-ledger.html independence.html; do
+for f in index.html app.html app-pro.html app-pro-backup.html app-pro-preview.html app-client-v59.03-test.html admin.html admin58.html portal.html start.html members-lite.json _headers manifest.json sw.js icon-512.png apple-touch-icon.png draw-latest.json official-history.json stats.html ziliao-center.html independence.html forum-picks.html members.json whitelist.json version.txt version-client.txt version-client-test.txt system-guide.html 0491.html ai-analysis.html shengxiao.html update-tool.html zhengpiao.html ziliao.html apps.html lab.html issues.html manage.html max-zodiac-current.html max-zodiac.html compare.html nine-zodiac.html kill3-ledger.html six-seven-ledger.html extra-ledger.html site-registry.html sources.html engine.html dashboard.html crowd.html change-ledger.html independence.html; do
   [ -f "$f" ] && cp -f "$f" "$DEPLOY/"
 done
 
@@ -102,7 +102,7 @@ fi
 # 只推 Cloudflare 的话，安卓端一直看到旧代码。这里补上同步。
 if git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1; then
   cd "$SRC" || exit 1
-  SYNC_PATHS=(app-pro.html app-pro-backup.html app-pro-preview.html app.html app-client-backup.html app-client-v59.03-test.html stats.html ziliao-center.html max-zodiac-current.html max-zodiac.html compare.html apps.html dashboard.html portal.html extra-ledger.html nine-zodiac.html kill3-ledger.html members.json whitelist.json version.txt version-client.txt version-client-test.txt sw.js manifest.json tests/qa_sim.js versions functions)
+  SYNC_PATHS=(app-pro.html app-pro-backup.html app-pro-preview.html app.html app-client-backup.html app-client-v59.03-test.html stats.html ziliao-center.html max-zodiac-current.html max-zodiac.html compare.html apps.html dashboard.html portal.html extra-ledger.html nine-zodiac.html kill3-ledger.html members.json members-lite.json _headers whitelist.json version.txt version-client.txt version-client-test.txt sw.js manifest.json tests/qa_sim.js versions functions)
   git add -- "${SYNC_PATHS[@]}" >/dev/null 2>&1
   # 只提交白名单路径：即使别的进程往暂存区放了无关改动（含删除），也不会被本脚本带走。
   if ! git diff --cached --quiet -- "${SYNC_PATHS[@]}"; then
