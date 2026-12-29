@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.79-Pro</title>
+<title>录单Pro · v61.80-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1475,7 +1475,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2', '8efe46d0f9eccc0d'];  //
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.79-Pro';
+var APP_VER = 'v61.80-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -1713,18 +1713,48 @@ function diagCopyFailList(){
   _copyText(txt, function(){ myAlert('已复制失败清单，含行号、原文和原因。'); }, function(){ myAlert('复制失败，请逐行复制。'); });
 }
 
-/* 统一复制入口：优先 Clipboard API，失败则退回 textarea + execCommand。 */
+/* 统一复制入口（2026-12-29 适配老内核：iQOO U5x / Android 11 的 WebView 里 navigator.clipboard 常被拒，
+   Promise 的 catch 里再调 execCommand 已脱离点击手势、也会失败 —— 所以顺序反过来：
+   ① 在点击手势内同步 textarea+execCommand（旧内核成功率最高）→ ② Clipboard API → ③ 弹手选框让人长按复制）。 */
+function _copyManual(txt){
+  try{
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:8px;right:8px;top:15%;z-index:99999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:12px;box-shadow:0 8px 24px rgba(0,0,0,.25)';
+    var h = document.createElement('div');
+    h.innerHTML = '<b style="font-size:15px">这台机器的自动复制没成功</b><div style="font-size:12px;color:#666;margin:6px 0 8px">下面内容已全选，长按选择「复制」，或点一下框再全选：</div>';
+    var ta = document.createElement('textarea');
+    ta.value = String(txt == null ? '' : txt);
+    ta.style.cssText = 'width:100%;height:130px;font-size:13px;line-height:1.5;border:1px solid #ddd;border-radius:8px;padding:8px;background:#fafafa;color:#222';
+    var bt = document.createElement('button');
+    bt.textContent = '关闭';
+    bt.style.cssText = 'margin-top:8px;width:100%;padding:10px;border:none;border-radius:8px;background:#2457d6;color:#fff;font-size:15px;font-weight:600';
+    bt.onclick = function(){ try{ d.parentNode.removeChild(d); }catch(e){} };
+    d.appendChild(h); d.appendChild(ta); d.appendChild(bt);
+    document.body.appendChild(d);
+    try{ ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); }catch(e){}
+  }catch(e){}
+}
 function _copyText(txt, ok, fail){
-  function fb(){
-    try{
-      var ta = document.createElement('textarea');
-      ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
-      if(ok) ok();
-    }catch(e){ if(fail) fail(); }
-  }
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(txt).then(function(){ if(ok) ok(); }).catch(fb);
-  } else fb();
+  var s0 = String(txt == null ? '' : txt);
+  try{
+    var ta = document.createElement('textarea');
+    ta.value = s0; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select(); try{ ta.setSelectionRange(0, s0.length); }catch(e){}
+    var r = false;
+    try{ r = document.execCommand('copy'); }catch(e){ r = false; }
+    document.body.removeChild(ta);
+    if(r){ if(ok) ok(); return true; }
+  }catch(e){}
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(s0).then(function(){ if(ok) ok(); }).catch(function(){ _copyManual(s0); if(fail) fail(); });
+      return true;
+    }
+  }catch(e){}
+  _copyManual(s0); if(fail) fail();
+  return false;
 }
 
 /* 从任意一行原文里抽号码（01-49）：没识别成功也要能把号码留进日志 */
@@ -5075,8 +5105,7 @@ function sideSplitCopy(){
   _lastFlyCopy = { grand: _grand, orig: _pg.origSum + _emSum };
   try { const _sr=document.getElementById('splitResult'); if(_sr){ _sr.style.display='block'; _sr.textContent=txt; } } catch(e){}
   try{
-    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
-    else { const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+    _copyText(txt);
   }catch(e){}
   var _tip = '已复制本轮飞单 ' + _grand.toFixed(0) + ' 元\n共' + copyLines.length + '行，直接粘贴发给上家';
   if(_pg.showSum !== _pg.origSum) _tip += '\n（凑整前 ' + (_pg.origSum + _emSum).toFixed(0) + '，' + (_pg.showSum > _pg.origSum ? '多飞 ' : '省 ') + Math.abs(_pg.showSum - _pg.origSum).toFixed(0) + '）';
@@ -5101,8 +5130,7 @@ function sideSplitCopyAuto(){
   });
   copyLines.push('合计 ' + autoTotal.toFixed(2));
   const txt = copyLines.join('\n');
-  if(navigator.clipboard) navigator.clipboard.writeText(txt);
-  else { const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  _copyText(txt);
   myAlert('已复制即飞单 ' + autoTotal.toFixed(0) + ' 元\n共' + copyLines.length + '项，直接粘贴发给上家');
 }
 
@@ -5562,8 +5590,7 @@ function hkCopyText(){
 }
 function copyHKFly(){
   var txt = hkCopyText();
-  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
-  else { var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  _copyText(txt);
   myAlert('已复制香港单\n' + txt);
 }
 function confirmHKFly(){
@@ -7123,8 +7150,7 @@ function sideSplitCopyEM(){
   });
   copyLines.push('合计 ' + emTotal.toFixed(2));
   const txt = copyLines.join('\n');
-  if(navigator.clipboard) navigator.clipboard.writeText(txt);
-  else { const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  _copyText(txt);
   myAlert('已复制二中二/三中三 ' + emTotal.toFixed(0) + ' 元');
 }
 
@@ -7136,8 +7162,7 @@ function sideSplitCopyLX(){
   const copyLines = lxLines.map(l => l.code + ' ' + l.amt.toFixed(2));
   copyLines.push('合计 ' + lxTotal.toFixed(2));
   const txt = copyLines.join('\n');
-  if(navigator.clipboard) navigator.clipboard.writeText(txt);
-  else { const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  _copyText(txt);
   myAlert('已复制连肖 ' + lxTotal.toFixed(0) + ' 元');
 }
 
@@ -7149,8 +7174,7 @@ function sideSplitCopyPte(){
   const copyLines = pteLines.map(l => l.code + ' ' + l.amt.toFixed(2));
   copyLines.push('合计 ' + pteTotal.toFixed(2));
   const txt = copyLines.join('\n');
-  if(navigator.clipboard) navigator.clipboard.writeText(txt);
-  else { const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  _copyText(txt);
   myAlert('已复制平特 ' + pteTotal.toFixed(0) + ' 元');
 }
 
@@ -7162,8 +7186,7 @@ function sideSplitCopySpec(){
   const copyLines = specLines.map(l => l.code + ' ' + l.amt.toFixed(2));
   copyLines.push('合计 ' + specTotal.toFixed(2));
   const txt = copyLines.join('\n');
-  if(navigator.clipboard) navigator.clipboard.writeText(txt);
-  else { const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  _copyText(txt);
   myAlert('已复制特号 ' + specTotal.toFixed(0) + ' 元');
 }
 
@@ -11229,7 +11252,13 @@ function handleSave(){
     window.__lastInputFp = _fp;
     window.__lastInputAt = Date.now();
   }
-  doSave();
+  try {
+    doSave();
+  } catch(e) {
+    var _m = String((e && e.message) || e || '未知错误');
+    try { logErr('save_crash', _m, {raw: String(raw0).slice(0, 200)}); } catch(_e){}
+    try { myAlert('保存出错了：' + _m + '\n\n这一笔没有入账。请把这条提示截图发给管理员。'); } catch(_e){}
+  }
 }
 
 function showFixDialog(rawLine, msg){
