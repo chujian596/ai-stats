@@ -233,7 +233,7 @@ body{
 <div class="top">
   <div class="top-in">
     <div>
-      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.14</span></h1>
+      <h1>会员管理<span style="font-size:12px;font-weight:600;color:#6b6b6b;margin-left:8px;letter-spacing:.5px;background:#efeef2;border-radius:4px;padding:2px 6px">admin 58.15</span></h1>
       <div class="sub" id="topSub">正在读取…</div>
     </div>
     <button class="iconbtn" onclick="openSettings()" aria-label="设置">
@@ -420,7 +420,7 @@ body{
       </div>
       <div class="field" style="align-items:flex-start;flex-direction:column;gap:8px">
         <label style="flex:none">仓库密钥</label>
-        <input id="setPat" type="password" placeholder="github_pat_..." autocomplete="off"
+        <input id="setPat" type="password" placeholder="github_pat_ / ghp_ / gho_ ..." autocomplete="off"
           style="width:100%;text-align:left;font-size:13px;letter-spacing:0;border:.5px solid var(--line);border-radius:8px;padding:10px">
       </div>
       <div class="field">
@@ -1168,7 +1168,7 @@ function batchBind(){
 function savePat(){
   var v = ($('setPat').value || '').trim();
   if(!v){ toast('请填写密钥'); return; }
-  if(!/^(github_pat_|ghp_)/.test(v)){ toast('密钥格式不对，应以 github_pat_ 或 ghp_ 开头'); return; }
+  if(!/^(github_pat_|ghp_|gho_)/.test(v)){ toast('密钥格式不对，应以 github_pat_ / ghp_ / gho_ 开头'); return; }
   PAT = v;
   try { localStorage.setItem(PAT_KEY, v); } catch(e){}
   dirty = false;
@@ -1177,13 +1177,29 @@ function savePat(){
   updateSyncBar();
   toast('正在测试连接…');
   var hdr = { Authorization: 'Bearer ' + PAT, Accept: 'application/vnd.github+json' };
-  // F-354：先查这个密钥对仓库有没有 push 权限，别等真上传了才 403
+  // F-354/F-356：permissions.push 对 fine-grained 密钥不可靠（显示 true 实际 PUT 仍 403）。
+  // 真探测用「对 members.json 带假 sha 试写」：无写权限=403；有写权限=409（sha 对不上，文件不动）。
+  // 这样不新建任何文件、不改云端内容。
+  function probeWrite(){
+    return fetch('https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE, {
+      method: 'PUT', headers: hdr,
+      body: JSON.stringify({ message: 'perm probe', content: b64enc('probe'), branch: 'main',
+        sha: '0000000000000000000000000000000000000000' })
+    }).then(function(r){
+      if(r.status === 401 || r.status === 403) return false;
+      if(r.status === 409 || r.status === 422 || r.status === 400) return true;
+      if(r.ok) return true;
+      return null;
+    }).catch(function(){ return null; });
+  }
   fetch('https://api.github.com/repos/' + REPO, { headers: hdr }).then(function(r){
     if(!r.ok) throw new Error('HTTP ' + r.status + (r.status === 401 ? '（密钥无效或已过期）' : r.status === 404 ? '（这个密钥看不到该仓库，可能没勾选仓库）' : ''));
     return r.json();
   }).then(function(repo){
-    var canWrite = !!(repo.permissions && repo.permissions.push);
-    return fetch('https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE + '?ref=main', { headers: hdr })
+    var hint = !!(repo.permissions && repo.permissions.push);
+    return probeWrite().then(function(probed){
+      var canWrite = (probed === null) ? hint : probed;
+      return fetch('https://api.github.com/repos/' + REPO + '/contents/' + DATAFILE + '?ref=main', { headers: hdr })
       .then(function(r){
         if(!r.ok) throw new Error('读取名单失败 HTTP ' + r.status);
         return r.json();
@@ -1196,6 +1212,7 @@ function savePat(){
         try { localStorage.removeItem(LOCAL_KEY); } catch(e){}
         updateSyncBar();
         render();
+        window.__patCanWrite = canWrite;
         if(canWrite){
           window.__patReadonly = false;
           toast('连接成功，这个密钥能改云端名单');
@@ -1206,6 +1223,7 @@ function savePat(){
           toast('能读到名单，但这把密钥没有写权限，改动传不上去——按上面步骤重新生成一把');
         }
       });
+    });
   }).catch(function(e){
     toast('连接失败：' + e.message);
   });
