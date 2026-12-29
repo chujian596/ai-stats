@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.80-Pro</title>
+<title>录单Pro · v61.81-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -859,7 +859,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
     </div>
     <div id="ordersList"></div>
     <div id="hkFlyBox" style="margin-top:8px"></div>
-    <div id="hkModeSheet" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeHKModeSheet()">
+    <div id="hkModeSheet" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.55);z-index:99999;align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeHKModeSheet()">
       <div style="background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:520px;padding:14px 16px calc(18px + env(safe-area-inset-bottom));box-sizing:border-box;box-shadow:0 -8px 30px rgba(0,0,0,.18)">
         <div style="width:36px;height:4px;background:#ddd;border-radius:2px;margin:0 auto 12px"></div>
         <div style="font-size:18px;font-weight:700;color:#1f2329">香港飞单默认</div>
@@ -976,7 +976,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
     </div>
   </section>
   <!-- 设置弹窗 -->
-  <div id="settingsModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99999;align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeSettings()">
+  <div id="settingsModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.7);z-index:99999;align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeSettings()">
     <div style="background:var(--modalBg,#1C1C1E);border-radius:20px 20px 0 0;max-width:420px;width:100%;max-height:85vh;overflow-y:auto;padding:24px 20px 34px;color:var(--modalText,#fff)">
       <div style="width:36px;height:4px;background:#48484A;border-radius:2px;margin:0 auto 20px"></div>
       <div style="font-size:17px;font-weight:600;margin-bottom:20px;text-align:center">设置</div>
@@ -1001,7 +1001,7 @@ html[data-system-theme="dark"] [style*="color:#b45309"]{color:#fcd34d!important}
   </div>
 
   <!-- 使用说明弹窗 -->
-  <div id="helpModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99999;align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeHelp()">
+  <div id="helpModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.7);z-index:99999;align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeHelp()">
     <div style="background:var(--modalBg,#1C1C1E);border-radius:20px 20px 0 0;max-width:420px;width:100%;max-height:85vh;overflow-y:auto;padding:24px 20px 34px;color:var(--modalText,#fff)">
       <div style="width:36px;height:4px;background:#48484A;border-radius:2px;margin:0 auto 20px"></div>
       <div style="font-size:17px;font-weight:600;margin-bottom:16px;text-align:center">使用说明</div>
@@ -1475,7 +1475,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2', '8efe46d0f9eccc0d'];  //
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.80-Pro';
+var APP_VER = 'v61.81-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -1833,7 +1833,7 @@ function showParseFailDialog(fails, errors){
   var ov = document.createElement('div');
   ov.id = 'pfMask';
   ov.className = 'ai-ov';
-  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:14px';
+  ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:14px';
   var _onlyMissing = list.length > 0 && list.every(function(f){ return /尾数没写目标|头数没写目标|平特后面没写生肖/.test(String(f.msg || '')); });
   var _title = _onlyMissing ? ('有 ' + n + ' 行没写全') : ('有 ' + n + ' 行没识别');
   var _hint = _onlyMissing ? '缺投注目标，补上尾数或生肖后再保存。<br>整批未入账，不会只存一部分。' : '整批未入账，不会只存一部分。<br>可逐行放回输入框单独试，或复制这一行。';
@@ -1925,7 +1925,7 @@ function showErrLog(){
   var logs = readErrLog();
   var ov = document.createElement('div');
   ov.className = 'ai-ov';
-  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
   var pf = parseFailGroups();
   var pfHtml = '';
   if(pf.total){
@@ -2347,7 +2347,7 @@ function autoPayout(){
     msg += (realNet >= 0 ? '实际盈利：' : '实际亏损：') + Math.abs(realNet).toFixed(2);
     // 自定义弹窗，标题"排行榜"
     var ov = document.createElement('div');
-    ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+    ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
     ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:320px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
       + '<div style="padding:20px 20px 10px;font-size:16px;font-weight:700;text-align:center;color:#333">排行榜</div>'
       + '<div style="padding:0 20px 6px;font-size:15px;text-align:center;color:#333;line-height:1.6;white-space:pre-line">' + msg + '</div>'
@@ -3959,7 +3959,7 @@ function upSettleOpen(){
   try{ upSettleClose(); }catch(e){}
   var wrap = document.createElement('div');
   wrap.id = 'upSettleOv';
-  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
+  wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
   wrap.onclick = function(e){ if(e.target === wrap) upSettleClose(); };
   var panel = document.createElement('div');
   panel.style.cssText = 'background:#fff;width:100%;max-height:88vh;overflow-y:auto;border-radius:14px 14px 0 0;padding:12px 12px 18px;box-sizing:border-box';
@@ -5833,7 +5833,7 @@ function manualFlyClose(){
 function manualFlyOpen(){
   var old=document.getElementById('mfWrap'); if(old&&old.parentNode)old.parentNode.removeChild(old);
   var wrap=document.createElement('div'); wrap.id='mfWrap';
-  wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:12060;display:flex;align-items:flex-end';
+  wrap.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:12060;display:flex;align-items:flex-end';
   wrap.onclick=function(e){ if(e.target===wrap) manualFlyClose(); };
   var h='<div style="background:#fff;width:100%;max-height:88vh;overflow-y:auto;border-radius:14px 14px 0 0;padding:14px 14px 18px">';
   h+='<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">记一笔飞单</b><span onclick="manualFlyClose()" style="font-size:20px;color:#999;padding:0 6px;cursor:pointer">×</span></div>';
@@ -7526,7 +7526,7 @@ function selfFlyOpen(){
   if(old && old.parentNode) old.parentNode.removeChild(old);
   var wrap = document.createElement('div');
   wrap.id = 'sfWrap';
-  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:12050;display:flex;align-items:flex-end';
+  wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:12050;display:flex;align-items:flex-end';
   wrap.onclick = function(e){ if(e.target === wrap) selfFlyClose(); };
   document.body.appendChild(wrap);
   selfFlyRender();
@@ -7709,7 +7709,7 @@ function emExtraOpen(){
   var wrap = document.createElement('div');
   wrap.id = 'emxWrap';
   wrap.className = 'ai-ov';
-  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
+  wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
   wrap.onclick = function(e){ if(e.target === wrap) emExtraClose(); };
   document.body.appendChild(wrap);
   emExtraRender();
@@ -8023,7 +8023,7 @@ function flyCompareOpen(){
   var old = document.getElementById('flyCmpOv'); if(old) old.remove();
   var ov = document.createElement('div');
   ov.id = 'flyCmpOv';
-  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:8px';
+  ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:8px';
   ov.innerHTML = '<div style="background:#fff;border-radius:14px;width:100%;max-width:392px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.25)">'
     + '<div style="padding:13px 14px 4px;font-size:16px;font-weight:700;text-align:center;color:#333">实际已飞对账</div>'
     + '<div style="padding:0 14px 6px;font-size:11.5px;color:#666;line-height:1.5">把我实际飞出去的钱贴进来（和录单一样写，一行一组）<br><span style="color:#999">19各130　31各110　／　13 30 42 各40　／　19 130</span></div>'
@@ -11311,7 +11311,7 @@ function showFixDialog(rawLine, msg){
     pingLine = '平特' + zods.join('') + '各' + price + '米';
   }
   var ov = document.createElement('div');
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
   ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:340px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
     + '<div style="padding:18px 20px 6px;font-size:16px;font-weight:700;text-align:center;color:#333">这行没认出来</div>'
     + '<div style="padding:0 20px 8px;font-size:12px;color:#999;text-align:center;word-break:break-all">' + src + '</div>'
@@ -11406,7 +11406,7 @@ function openManualEntry(){
   var old = document.getElementById('manualOverlay'); if(old) old.remove();
   var ov = document.createElement('div');
   ov.id = 'manualOverlay';
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
   ov.innerHTML = '<div style="background:#fff;border-radius:16px 16px 0 0;max-width:420px;width:100%;max-height:92vh;overflow-y:auto;padding:18px 16px 26px;color:#333">'
     + '<div style="font-size:17px;font-weight:700;text-align:center;margin-bottom:4px">手动录入（应急）</div>'
     + '<div style="font-size:12px;color:#888;text-align:center;margin-bottom:14px;line-height:1.6">识别不了时用这个：选类型 → 填内容 → 填金额，系统不再猜</div>'
@@ -11792,7 +11792,7 @@ function scanMultiItems(text){
 function showMultiDlg(items, text){
   var ans = items.map(function(){ return null; });
   var ov = document.createElement('div');
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
   var rows = '';
   items.forEach(function(it, i){
     var unit = (it.kind === 'ping') ? '肖' : '个号';
@@ -12005,7 +12005,7 @@ function showAmbigAmountDlg(hit, text){
   }
   var ov = document.createElement('div');
   ov.className = 'ai-ov';
-  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
   var sub = hit.kind === 'zod'
     ? (nZod + '肖 ' + nPcs + '号')
     : (nPcs + '个号');
@@ -12036,7 +12036,7 @@ function showAmbigAmountDlg(hit, text){
 
 function showPreviewDlg(info, onOk, onCancel){
   const ov = document.createElement('div');
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
   const rows = (info.lines || []).map(x => '<div style="text-align:left;font-size:12px;color:#555;padding:3px 0;border-bottom:1px dashed #eee">' + x + '</div>').join('');
   ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:360px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
     + '<div style="padding:16px 20px 8px;font-size:16px;font-weight:700;text-align:center;color:#333">保存前预览</div>'
@@ -12049,6 +12049,16 @@ function showPreviewDlg(info, onOk, onCancel){
     + '<button id="pvOk" style="flex:1;padding:14px;border:none;background:#fff;font-size:16px;color:#7c3aed;font-weight:700">确认保存</button>'
     + '</div></div>';
   document.body.appendChild(ov);
+  // 2026-12-29 老内核兜底：个别旧 WebView 对定位属性支持不全，遮罩会跑到屏幕外，
+  // 表现就是「点了保存没反应」。这里量一次位置，不在一屏内就强制拉回。
+  setTimeout(function(){
+    try{
+      var r = ov.getBoundingClientRect();
+      if(!(r.width > 60 && r.height > 60) || r.top > window.innerHeight || r.bottom < 0){
+        ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+      }
+    }catch(e){}
+  }, 60);
   ov.querySelector('#pvCancel').onclick = () => { ov.remove(); if(onCancel) onCancel(); };
   ov.querySelector('#pvOk').onclick = () => { ov.remove(); if(onOk) onOk(); };
 }
@@ -12463,7 +12473,7 @@ function doSave(overrideText){
       const pz = pingMatch[1], pp = parseFloat(pingMatch[3]);
       if(_zdanAbortAbsorb(text,'平特多肖归属待选择（每肖/平分）')) return;
       const ov = document.createElement('div');
-      ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+      ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
       ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:340px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
         + '<div style="padding:20px 20px 10px;font-size:16px;font-weight:700;text-align:center;color:#333">平特' + pz + ' ' + pp + '元，怎么算？</div>'
         + '<div style="border-top:1px solid #eee;margin-top:10px">'
@@ -12556,7 +12566,7 @@ function doSave(overrideText){
         let numCount = 0;
         zods.split('').forEach(z => { numCount += ((NUM2ZODIAC_REV[z] || []).length); });
         const ov = document.createElement('div');
-        ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+        ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
         const _aLabel = hasEach ? ('各肖' + price + '（' + zods.length + '肖共' + (price*zods.length) + '元）') : ('平分' + price + '（' + numCount + '号共' + price + '元）');
         const _bLabel = hasEach ? ('各数' + price + '（' + numCount + '号×' + price + '=' + (numCount*price) + '元）') : ('单个各' + price + '（' + numCount + '号×' + price + '=' + (numCount*price) + '元）');
         const _aChoice = hasEach ? 'perZod' : 'total';
@@ -12668,7 +12678,7 @@ function doSave(overrideText){
           window.__ambigAbort = true;
           warnBatchNotSaved();
           const ov = document.createElement('div');
-          ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+          ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
           ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:340px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
             + '<div style="padding:20px 20px 10px;font-size:16px;font-weight:700;text-align:center;color:#333">请选择注单方式</div>'
             + '<div style="padding:0 20px 16px;font-size:14px;text-align:center;color:#666">' + canonical + ' ' + price + '元（' + numCount + '个号）</div>'
@@ -17235,7 +17245,7 @@ function exportBackup(){
   } catch(e){}
   // 同时弹窗显示内容+复制按钮（手机端下载经常打不开）
   const ov = document.createElement('div');
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
   ov.innerHTML = '<div style="background:#fff;border-radius:12px;max-width:360px;width:100%;max-height:80vh;display:flex;flex-direction:column;overflow:hidden">'
     + '<div style="padding:14px;font-size:16px;font-weight:700;text-align:center;color:#333;border-bottom:1px solid #eee">📦 完整备份<br><span style="font-size:12px;color:#888;font-weight:400">'+orderCount+'单 · 归档'+dayCount+'天 · 客户'+custCount+'人</span></div>'
     + '<div style="margin:12px 12px 0;padding:10px;background:#e8f7ee;color:#16a34a;border-radius:8px;font-size:14px;font-weight:700;text-align:center;line-height:1.5">✓ 已自动存到 app 内部<br><span style="font-weight:400;font-size:12px">以后点绿色「一键恢复上次备份」即可找回，不用找文件</span></div>'
@@ -17323,7 +17333,7 @@ function openPasteImport(){
   var old = document.getElementById('pasteImportOv'); if(old) old.remove();
   var ov = document.createElement('div');
   ov.id = 'pasteImportOv';
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:999999;display:flex;align-items:flex-end;justify-content:center';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.6);z-index:999999;display:flex;align-items:flex-end;justify-content:center';
   ov.innerHTML = '<div style="background:#fff;border-radius:16px 16px 0 0;max-width:420px;width:100%;max-height:92vh;overflow-y:auto;padding:18px 16px 26px;color:#333">'
     + '<div style="font-size:17px;font-weight:700;text-align:center;margin-bottom:4px">粘贴导入备份</div>'
     + '<div style="font-size:12px;color:#888;text-align:center;margin-bottom:12px;line-height:1.6">把备份的全部内容粘进来（以 { 开头），点导入即可</div>'
@@ -17713,7 +17723,7 @@ function showTodayRecon(){
   h += '<button id="trClose" style="width:100%;padding:14px;border:none;border-top:1px solid #eee;background:#fff;font-size:15px;color:#7c3aed;font-weight:700">关闭</button>';
   h += '</div>';
   var ov = document.createElement('div');
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
   ov.innerHTML = h;
   document.body.appendChild(ov);
   ov.querySelector('#trCsv').onclick = exportTodayReconCSV;
@@ -17724,7 +17734,7 @@ function showTodayRecon(){
 
 function myAlert(msg){
   const ov = document.createElement('div');
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
   ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:320px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
     + '<div style="padding:20px 20px 10px;font-size:16px;font-weight:700;text-align:center;color:#333">提示</div>'
     + '<div style="padding:0 20px 20px;font-size:15px;text-align:center;color:#333;line-height:1.6;white-space:pre-line">' + msg + '</div>'
@@ -17737,7 +17747,7 @@ function myAlert(msg){
 // app 内确认框（不显示网址），用法：myConfirm('确定?', () => { 确定后做的事 })
 function myConfirm(msg, cb){
   const ov = document.createElement('div');
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
   ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:320px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
     + '<div style="padding:20px 20px 10px;font-size:16px;font-weight:700;text-align:center;color:#333">提示</div>'
     + '<div style="padding:0 20px 20px;font-size:15px;text-align:center;color:#333;line-height:1.6">' + msg.replace(/\n/g,'<br>') + '</div>'
@@ -17753,7 +17763,7 @@ function myConfirm(msg, cb){
 // 多选项弹窗：myChoice('标题', '说明', ['选项1','选项2'], pick=>{pick为下标})
 function myChoice(title, msg, opts, cb){
   const ov = document.createElement('div');
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
   let btns = '';
   opts.forEach((o,i)=>{ btns += '<button type="button" data-i="'+i+'" style="width:100%;padding:14px;border:none;border-top:1px solid #eee;background:#fff;font-size:16px;color:#333;font-weight:600">'+o+'</button>'; });
   ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:320px;width:100%;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.2)">'
@@ -18140,7 +18150,7 @@ function genStatement(){
   var text = header + '\n' + lines.join('\n');
 
   var ov = document.createElement('div');
-  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
+  ov.className = 'ai-ov'; ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.7);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
   ov.innerHTML = '<div style="background:#fff;border-radius:20px 20px 0 0;max-width:420px;width:100%;max-height:80vh;overflow-y:auto;padding:20px">'
     + '<div style="font-size:17px;font-weight:700;text-align:center;margin-bottom:14px">客户对账单</div>'
     + '<div style="font-size:14px;line-height:2;white-space:pre-wrap;color:#333;margin-bottom:16px">' + text + '</div>'
@@ -19361,7 +19371,7 @@ function zdanOpenArchive(){
   if(!ov){
     ov = document.createElement('div');
     ov.id = 'zdArchOv'; ov.className = 'ai-ov';
-    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99998;display:flex;align-items:flex-end;justify-content:center;padding:0';
+    ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(0,0,0,.45);z-index:99998;display:flex;align-items:flex-end;justify-content:center;padding:0';
     document.body.appendChild(ov);
   }
   var body = list.length ? list.map(function(a){ return zdanArchRow(a); }).join('')
@@ -19489,7 +19499,7 @@ function _zbCss(){
   if(document.getElementById('zbCss')) return;
   var st = document.createElement('style'); st.id='zbCss';
   st.textContent = [
-    '#zbOv{position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:99990;display:flex;align-items:flex-end;justify-content:center}',
+    '#zbOv{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(17,24,39,.45);z-index:99990;display:flex;align-items:flex-end;justify-content:center}',
     '.zb-sheet{width:100%;max-width:560px;max-height:92vh;background:#fff;border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -8px 28px rgba(0,0,0,.22)}',
     '.zb-head{padding:13px 15px 9px;border-bottom:1px solid #f1f2f4;flex:0 0 auto}',
     '.zb-head h3{margin:0;font-size:16px;color:#111827;display:flex;justify-content:space-between;align-items:center;font-weight:800}',
@@ -19556,7 +19566,7 @@ function _zbCss(){
     '.zb-unit .zb-row:last-child{border-bottom:none}',
     '.zb-segno{display:inline-block;font-size:9.5px;color:#8b93a1;font-variant-numeric:tabular-nums;margin-right:4px;min-width:17px}',
     '.zb-uno-in{margin-right:4px}',
-    '#zbEditOv{position:fixed;inset:0;background:rgba(17,24,39,.5);z-index:99995;display:flex;align-items:center;justify-content:center;padding:16px}',
+    '#zbEditOv{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;box-sizing:border-box;background:rgba(17,24,39,.5);z-index:99995;display:flex;align-items:center;justify-content:center;padding:16px}',
     '.zb-edit{width:100%;max-width:400px;background:#fff;border-radius:16px;overflow:hidden;max-height:92vh;display:flex;flex-direction:column}',
     '.zb-edit-h{padding:14px 16px 4px;flex:0 0 auto}',
     '.zb-edit-h h4{margin:0;font-size:16px;color:#111827}',

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>录单Pro 自检</title>
+<style>
+  body{margin:0;background:#0f1218;color:#e8ecf3;font-size:16px;line-height:1.7;
+       font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:14px 14px 40px}
+  h1{font-size:19px;margin:6px 0 2px}
+  .sub{font-size:12px;color:#8a93a5;margin-bottom:14px}
+  .card{background:#171c26;border:1px solid #232a38;border-radius:12px;padding:12px 13px;margin-bottom:10px}
+  .k{font-size:12px;color:#8a93a5}
+  .v{font-size:15px;color:#fff;word-break:break-all}
+  .ok{color:#38d17a}.bad{color:#ff6b6b}.warn{color:#ffb648}
+  button{width:100%;padding:13px;border:none;border-radius:10px;background:#2457d6;color:#fff;
+         font-size:16px;font-weight:700;margin-top:6px}
+  button.alt{background:#2c3548}
+  textarea{width:100%;height:170px;box-sizing:border-box;background:#0b0e14;color:#cfe1ff;
+           border:1px solid #232a38;border-radius:10px;padding:10px;font-size:13px;line-height:1.6}
+</style>
+</head>
+<body>
+<h1>录单Pro 自检</h1>
+<div class="sub">点下面按钮跑一遍，把结果截图发给管理员</div>
+
+<div class="card"><div class="k">打开时间</div><div class="v" id="t">—</div></div>
+<div class="card"><div class="k">浏览器内核（Chrome 版本）</div><div class="v" id="cv">—</div></div>
+<div class="card"><div class="k">系统 / 机型（UA）</div><div class="v" id="ua" style="font-size:12px">—</div></div>
+<div class="card"><div class="k">本地存储（订单能不能存进去）</div><div class="v" id="ls">未测</div></div>
+<div class="card"><div class="k">自动复制（老办法：execCommand）</div><div class="v" id="c1">未测</div></div>
+<div class="card"><div class="k">自动复制（新接口：clipboard）</div><div class="v" id="c2">未测</div></div>
+<div class="card"><div class="k">联网取名单</div><div class="v" id="net">未测</div></div>
+
+<button onclick="runAll()">一键自检</button>
+<button class="alt" onclick="makeReport()">生成报告（长按可复制）</button>
+<textarea id="out" placeholder="报告会出现在这里"></textarea>
+
+<script>
+var R = {};
+function $(id){ return document.getElementById(id); }
+function now(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)+' '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
+$('t').textContent = now();
+var ua = navigator.userAgent || '';
+$('ua').textContent = ua;
+var m = ua.match(/Chrome\/(\d+)/);
+$('cv').textContent = m ? ('Chrome ' + m[1] + (Number(m[1]) < 80 ? '（偏旧，部分接口会被限制）' : '（正常）')) : '取不到（可能不是 Chrome 内核）';
+R.chrome = m ? m[1] : 'n/a';
+
+function set(id, txt, cls){ var e=$(id); e.textContent = txt; e.className = 'v ' + (cls||''); }
+
+/* 1) 本地存储：写 200KB 再删，测能不能存订单 */
+function testLS(){
+  try{
+    var k='__diag_ls_'+Date.now();
+    var s=new Array(200*1024).join('a');
+    localStorage.setItem(k,s);
+    var back=localStorage.getItem(k).length;
+    localStorage.removeItem(k);
+    if(back===s.length){ set('ls','可写 · 200KB 测试通过','ok'); R.ls='ok'; }
+    else { set('ls','写得进但读出来不对','warn'); R.ls='partial'; }
+    try{
+      var used=0; for(var i=0;i<localStorage.length;i++){ var key=localStorage.key(i); used += (localStorage.getItem(key)||'').length + key.length; }
+      set('ls', $('ls').textContent + ' · 已用约 ' + (used/1024).toFixed(0) + ' KB', 'ok');
+      R.lsUsed = (used/1024).toFixed(0)+'KB';
+    }catch(e){}
+  }catch(e){
+    set('ls','写不进去：' + (e && e.name || '') + '（存储满或被禁用，订单存不上就是这个原因）','bad');
+    R.ls='fail:'+(e&&e.name||'');
+  }
+}
+
+/* 2) 老办法复制 */
+function testCopyOld(){
+  try{
+    var ta=document.createElement('textarea');
+    ta.value='DIAG-COPY-TEST';
+    ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    try{ ta.setSelectionRange(0, 16); }catch(e){}
+    var r=false;
+    try{ r=document.execCommand('copy'); }catch(e){ r=false; }
+    document.body.removeChild(ta);
+    set('c1', r ? '可用（老办法能复制）' : '不可用（返回 false）', r?'ok':'bad');
+    R.copyOld = r;
+  }catch(e){ set('c1','抛错：'+(e&&e.message||e),'bad'); R.copyOld='err'; }
+}
+
+/* 3) 新接口复制 */
+function testCopyNew(){
+  var done=false;
+  try{
+    if(!(navigator.clipboard && navigator.clipboard.writeText)){ set('c2','这台机器没有这个接口','warn'); R.copyNew='no-api'; return; }
+    navigator.clipboard.writeText('DIAG-COPY-TEST').then(function(){ set('c2','可用','ok'); R.copyNew='ok'; })
+      .catch(function(e){ set('c2','被系统拒绝：'+(e&&e.name||'') + '（旧内核常见）','bad'); R.copyNew='denied'; });
+  }catch(e){ set('c2','抛错：'+(e&&e.message||e),'bad'); R.copyNew='err'; }
+}
+
+/* 4) 联网取名单（顺带看网络与站点可达性） */
+function testNet(){
+  var urls=['https://aistats-9uo.pages.dev/members-lite.json?t='+Date.now(),
+            'https://chujian596.github.io/ai-stats/members-lite.json?t='+Date.now()];
+  var t0=Date.now(), i=0;
+  function next(){
+    if(i>=urls.length){ set('net','两个站点都没连上（网络或 CDN 问题）','bad'); R.net='fail'; return; }
+    var u=urls[i++], host=u.split('/')[2];
+    var done=false;
+    var to=setTimeout(function(){ if(done) return; done=true; next(); }, 6000);
+    fetch(u).then(function(r){ return r.json(); }).then(function(d){
+      if(done) return; done=true; clearTimeout(to);
+      var n=(d&&d.devices)?Object.keys(d.devices).length:0;
+      set('net','通 · '+host+' · 名单 '+n+' 条 · '+(Date.now()-t0)+'ms', n?'ok':'warn');
+      R.net=host+' n='+n;
+    }).catch(function(){ if(done) return; done=true; clearTimeout(to); next(); });
+  }
+  next();
+}
+
+function runAll(){
+  set('ls','测试中…',''); set('c1','测试中…',''); set('c2','测试中…',''); set('net','测试中…','');
+  setTimeout(function(){ testLS(); testCopyOld(); testCopyNew(); testNet(); }, 30);
+}
+runAll();
+
+function makeReport(){
+  var o = '录单Pro自检报告\n时间：'+now()
+        + '\n机型UA：'+ua
+        + '\nChrome：'+(R.chrome||'n/a')
+        + '\n本地存储：'+(R.ls||'未测')+(R.lsUsed?(' 已用'+R.lsUsed):'')
+        + '\n复制老办法：'+String(R.copyOld)
+        + '\n复制新接口：'+String(R.copyNew)
+        + '\n联网：'+String(R.net)
+        + '\n页面：'+location.href;
+  var ta=$('out'); ta.value=o; ta.focus(); ta.select();
+  try{ document.execCommand('copy'); }catch(e){}
+}
+</script>
+</body>
+</html>
