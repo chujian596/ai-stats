@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.82-Pro</title>
+<title>录单Pro · v61.83-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1534,7 +1534,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2', '8efe46d0f9eccc0d'];  //
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.82-Pro';
+var APP_VER = 'v61.83-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -1798,8 +1798,9 @@ function _copyText(txt, ok, fail){
   try{
     var ta = document.createElement('textarea');
     ta.value = s0; ta.setAttribute('readonly', '');
-    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    ta.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;padding:0;border:0;opacity:0.01;z-index:-1';
     document.body.appendChild(ta);
+    try{ ta.focus(); }catch(e){}
     ta.select(); try{ ta.setSelectionRange(0, s0.length); }catch(e){}
     var r = false;
     try{ r = document.execCommand('copy'); }catch(e){ r = false; }
@@ -6551,16 +6552,7 @@ function copyFlownList(){
   const head = '已飞清单　' + new Date().toLocaleString('zh-CN') + '　合计 ' + total.toFixed(0) + ' 元';
   const body = done.map(l => String(l.code).replace(':', ' ') + '　各' + l.full.toFixed(0)).join('\n');
   const txt = head + '\n' + body;
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(txt).then(function(){ myAlert('已复制已飞清单 ' + done.length + ' 项，合计 ' + total.toFixed(0) + ' 元'); }).catch(function(){ _fb(); });
-  } else { _fb(); }
-  function _fb(){
-    const ta = document.createElement('textarea'); ta.value = txt;
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); myAlert('已复制已飞清单 ' + done.length + ' 项'); }
-    catch(e){ myAlert('复制失败，请手动记录'); }
-    ta.remove();
-  }
+  _copyText(txt, function(){ myAlert('已复制已飞清单 ' + done.length + ' 项，合计 ' + total.toFixed(0) + ' 元'); }, function(){ myAlert('自动复制没成功，内容已弹出，长按框里文字复制'); });
 }
 
 
@@ -8694,14 +8686,9 @@ function copySplit(){
     });
   }
   const text = lines.join('\n') + '\n合计：' + partner.toFixed(2);
-  navigator.clipboard.writeText(text).then(() => {
-    document.getElementById('splitResult').style.display = 'block';
-    document.getElementById('splitResult').textContent = text;
-    myAlert('已复制到剪贴板');
-  }).catch(() => {
-    document.getElementById('splitResult').style.display = 'block';
-    document.getElementById('splitResult').textContent = text + '\n\n（手动长按复制）';
-  });
+  document.getElementById('splitResult').style.display = 'block';
+  document.getElementById('splitResult').textContent = text;
+  _copyText(text, () => myAlert('已复制到剪贴板'), () => { document.getElementById('splitResult').textContent = text + '\n\n（手动长按复制）'; });
 }
 
 function copyFlyType(type){
@@ -8763,7 +8750,7 @@ function copyFlyType(type){
   }
   const text = lines.join('\n');
   if(!text){ myAlert('无内容'); return; }
-  navigator.clipboard.writeText(text).then(() => myAlert('已复制')).catch(() => myAlert(text));
+  _copyText(text, () => myAlert('已复制'), () => myAlert(text));
 }
 
 const RKEY = sk('product_stats_customers_v1');
@@ -14139,7 +14126,7 @@ function copyProfit(){
     const g = custMap[c];
     text += c + ':下注' + g.bet.toFixed(0) + ' 赔' + g.win.toFixed(0) + ' 净' + (g.win-g.bet).toFixed(0) + '\n';
   });
-  navigator.clipboard.writeText(text).then(()=>myAlert('已复制盈亏明细'));
+  _copyText(text, ()=>myAlert('已复制盈亏明细'), ()=>myAlert('自动复制没成功，内容已弹出，长按框里文字复制'));
 }
 
 function orderDayKey(o){
@@ -15059,7 +15046,7 @@ function copyUpstream(mode){
     ? (window._upCopy || '')
     : (window._upCopyBrief || window._upCopy || '');
   if(!text){ myAlert('无内容'); return; }
-  navigator.clipboard.writeText(text).then(() => myAlert(mode === 'full' ? '已复制含号码明细' : '已复制上家摘要（类目总额）')).catch(() => myAlert(text));
+  _copyText(text, () => myAlert(mode === 'full' ? '已复制含号码明细' : '已复制上家摘要（类目总额）'), () => myAlert(text));
 }
 
 // 订单产品归类：号码 / 连肖 / 平特 / 二中二三中三
@@ -15148,9 +15135,7 @@ function buildCustOrdersText(cust){
 function copyCustOrders(cust){
   var text = buildCustOrdersText(cust);
   if(!text){ myAlert('该客户无订单'); return; }
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(text).then(function(){ myAlert('已复制'); }).catch(function(){ myAlert(text); });
-  } else { myAlert(text); }
+  _copyText(text, function(){ myAlert('已复制'); }, function(){ myAlert(text); });
 }
 
 function deleteCustOrders(cust){
@@ -15185,7 +15170,7 @@ function copyAllOrders(){
   Object.keys(groups).forEach(c => {
     text += c + ':' + groups[c].toFixed(2) + '\n';
   });
-  navigator.clipboard.writeText(text).then(()=>myAlert('已复制汇总'));
+  _copyText(text, ()=>myAlert('已复制汇总'), ()=>myAlert('自动复制没成功，内容已弹出，长按框里文字复制'));
 }
 
 // 持仓分析展开状态：重算时不重置，避免点一下/改个阈值就自动收回去
@@ -17311,7 +17296,7 @@ function exportBackup(){
     + '<div style="padding:12px;flex:1;overflow:auto;background:#f9f9f9;margin:10px;border-radius:6px"><textarea id="backupTxt" style="width:100%;height:160px;border:1px solid #ddd;border-radius:4px;padding:6px;font-size:11px;font-family:monospace;color:#333;resize:none">'+data.replace(/</g,'&lt;')+'</textarea></div>'
     + '<div style="display:flex;gap:8px;padding:0 14px 14px">'
     + '<button onclick="this.parentElement.parentElement.parentElement.remove()" style="flex:1;padding:12px;border:1px solid #ccc;background:#f5f5f5;color:#666;border-radius:8px;font-size:15px">关闭</button>'
-    + '<button onclick="var t=document.getElementById(\'backupTxt\');t.select();document.execCommand(\'copy\');this.textContent=\'已复制✓\';navigator.clipboard&&navigator.clipboard.writeText(t.value)" style="flex:1;padding:12px;border:1px solid #999;background:#fff;color:#222;border-radius:8px;font-size:15px;font-weight:700">复制备份留档</button>'
+    + '<button onclick="var t=document.getElementById(\'backupTxt\');var okx=false;try{t.select();okx=document.execCommand(\'copy\');}catch(e){};if(okx){this.textContent=\'已复制✓\';}else{_copyManual(t.value);}" style="flex:1;padding:12px;border:1px solid #999;background:#fff;color:#222;border-radius:8px;font-size:15px;font-weight:700">复制备份留档</button>'
     + '</div></div>';
   document.body.appendChild(ov);
 }
@@ -18220,7 +18205,7 @@ function genStatement(){
   document.body.appendChild(ov);
   ov.querySelector('#stmtClose').onclick = function(){ ov.remove(); };
   ov.querySelector('#stmtCopy').onclick = function(){
-    navigator.clipboard.writeText(text).then(function(){ myAlert('已复制'); });
+    _copyText(text, function(){ myAlert('已复制'); }, function(){ myAlert('自动复制没成功，内容已弹出，长按框里文字复制'); });
   };
 }
 // 订单页「开奖记录」那一行的撤销：澳门、香港一起撤，不再只撤当前店铺那一份
