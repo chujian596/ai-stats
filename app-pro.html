@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.85-Pro</title>
+<title>录单Pro · v61.86-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1534,7 +1534,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2', '8efe46d0f9eccc0d'];  //
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.85-Pro';
+var APP_VER = 'v61.86-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -2665,7 +2665,7 @@ function applyMemberExpire(){
     if(!isNaN(t)) exp = t;
   }
   lockData.expire = exp;               // 名单里没有这台设备 → 立即失效（删了就是删了）
-  try { localStorage.setItem(LOCK_KEY, JSON.stringify({expire: exp, pwd: lockData.pwd || ''})); } catch(e){}
+  try { lockData.expire = exp; lockData.fp = fpOf(DEVICE_ID); localStorage.setItem(LOCK_KEY, JSON.stringify({expire: exp, pwd: lockData.pwd || '', fp: lockData.fp})); } catch(e){}
 }
 function loadAccessData(cb){
   var isGH = location.hostname.indexOf('github.io') >= 0;
@@ -2777,9 +2777,18 @@ function reportDevice(){
 var BAKE_EXPIRE = 0;
 var savedLock = {};
 try { savedLock = JSON.parse(localStorage.getItem(LOCK_KEY) || '{}'); } catch(e){ savedLock = {}; }
-var lockData = { pwd: savedLock.pwd || '', expire: savedLock.expire || 0 };
+var lockData = { pwd: savedLock.pwd || '', expire: savedLock.expire || 0, fp: savedLock.fp || '' };
 
 function showLock(){
+  // F-365 本地免验证记录绑定设备指纹：授权码被改成别的值，旧记录立即作废，
+  // 不能靠"改码 + 旧记录"蒙过校验（改码后必须按名单或密码重新验证）
+  try{
+    var _curFp = fpOf(DEVICE_ID);
+    if(lockData.expire && lockData.fp && lockData.fp !== _curFp){
+      lockData.expire = 0;
+      localStorage.setItem(LOCK_KEY, JSON.stringify(lockData));
+    }
+  }catch(e){}
   var __local = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
   if(__local && new URLSearchParams(location.search).get('nock')==='1'){ document.getElementById('lockScreen').style.display='none'; return; }
   // 本机还没有授权码 → 让他先输入
@@ -2864,6 +2873,7 @@ function unlock(){
     // F-364 管理员密码仍只对本人设备生效：普通客户即使拿到密码，也不能靠它绕过授权码
     if(isOwnerDevice()){
       lockData.expire = Date.now() + 30 * 86400000;
+      lockData.fp = fpOf(DEVICE_ID);
       localStorage.setItem(LOCK_KEY, JSON.stringify(lockData));
       document.getElementById('lockScreen').style.display = 'none';
       return;
