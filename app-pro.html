@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.77-Pro</title>
+<title>录单Pro · v61.78-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1475,7 +1475,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2'];
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.77-Pro';
+var APP_VER = 'v61.78-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -2593,12 +2593,35 @@ function loadAccessData(cb){
         .catch(function(){ next(); });
     })();
   }
+  // 名单专用：逐个源试，谁的名单里有本机指纹就用谁；都没有就用最后一个拿到的
+  function getMembers(urls, fp, ok){
+    var i = 0, finished = false, best = null, tried = 0;
+    function finish(d){ if(finished) return; finished = true; ok(d || best); }
+    setTimeout(function(){ finish(null); }, 8000);
+    (function next(){
+      if(finished) return;
+      if(i >= urls.length || tried >= 5){ finish(null); return; }
+      tried++;
+      var ms = tried === 1 ? 4000 : 5000;
+      fetchT(urls[i++], ms).then(function(r){ if(!r.ok) throw new Error('x'); return r.json(); })
+        .then(function(d){
+          if(!d || !d.devices) return next();
+          best = d;
+          if(fp && d.devices[fp]) return finish(d);   // 名单里有本机 → 立刻采用
+          next();                                     // 没本机 → 怀疑是旧副本，换下一个源
+        })
+        .catch(function(){ next(); });
+    })();
+  }
   var RAW = 'https://raw.githubusercontent.com/chujian596/ai-stats/main/';
   var CF = 'https://aistats-9uo.pages.dev/';
   var GH = 'https://chujian596.github.io/ai-stats/';
   // Cloudflare 备用站实测约 1 秒且发布后最新；其次 GitHub Pages；最后 raw（raw 有 CDN 缓存，可能晚几分钟）。
   var W = [CF + 'whitelist.json?t=' + t, GH + 'whitelist.json?t=' + t, RAW + 'whitelist.json?t=' + t, 'whitelist.json?t=' + t];
-  var M = [CF + 'members.json?t=' + t, GH + 'members.json?t=' + t, RAW + 'members.json?t=' + t, 'members.json?t=' + t];
+  // 2026-12-29：换机授权写进云端但不生效 —— 手机上可能拿到旧的 members.json 副本（WebView/SW/边缘缓存）。
+  // 先拉新文件名 members-lite.json（任何旧缓存都不会命中），再回落 members.json；
+  // 并且按「名单里有没有本机指纹」判定，命中即用，避免拿着旧副本把人挡在门外。
+  var M = [CF + 'members-lite.json?t=' + t, GH + 'members-lite.json?t=' + t, CF + 'members.json?t=' + t, GH + 'members.json?t=' + t, RAW + 'members-lite.json?t=' + t, RAW + 'members.json?t=' + t, 'members-lite.json?t=' + t, 'members.json?t=' + t];
   // 两份名单并行拉，各自超时，都到齐才回调 —— 断网时最多等 6 秒，不叠加
   var _gw = false, _gm = false;
   function _fin(){ if(_gw && _gm) cb(); }
@@ -2607,7 +2630,7 @@ function loadAccessData(cb){
     whitelistActive = DEVICE_WHITELIST.length > 0;
     _gw = true; _fin();
   });
-  getFirst(M, function(md){
+  getMembers(M, DEVICE_ID ? fpOf(DEVICE_ID) : '', function(md){
     MEMBERS = (md && md.devices) ? md.devices : null;
     // 名单一到就先刷新锁屏，不再等另一份白名单（授权/到期以 members 为准）
     try { applyMemberExpire(); showLock(); } catch(e){}
