@@ -1313,17 +1313,28 @@
     var sub=t.slice(p,i+1);
     return JSON.parse(sub);
   }
-  function fetchJson(u, ms){
+  function fetchJsonOnce(u, ms, nonce){
     var ctl = typeof AbortController!=='undefined' ? new AbortController() : null;
-    var timer = setTimeout(function(){ try{ if(ctl) ctl.abort(); }catch(e){} }, ms||10000);
+    var timer = setTimeout(function(){ try{ if(ctl) ctl.abort(); }catch(e){} }, ms);
     function done(){ clearTimeout(timer); }
-    return fetch(u+(u.indexOf('?')>=0?'&':'?')+'t='+Date.now(),{cache:'no-cache', signal: ctl?ctl.signal:undefined}).then(function(r){
+    return fetch(u+(u.indexOf('?')>=0?'&':'?')+'t='+nonce,{cache:'no-cache', signal: ctl?ctl.signal:undefined}).then(function(r){
       if(!r.ok) throw new Error(u+' 读取失败 ('+r.status+')');
       return r.text().then(function(t){
         try { return JSON.parse(t); }
         catch(e){ return recoverJson(t); }
       });
     }).then(function(d){ done(); return d; }, function(e){ done(); throw e; });
+  }
+  // 首试 + 失败自动重试一次：弱网超时、冷启动 503/截断抖动可自愈；重试前等 700ms
+  function fetchJson(u, ms, tries){
+    var ms2=ms||14000, attempt=0, max=(tries==null?2:tries);
+    function go(){
+      return fetchJsonOnce(u, ms2, Date.now()+'-'+(attempt++)).catch(function(e){
+        if(attempt<max) return new Promise(function(res){ setTimeout(res,700); }).then(go);
+        throw e;
+      });
+    }
+    return go();
   }
   // ===== 台账按需加载：注册表 + inflight 缓存；回填后由 refreshAll 重绘当前视图 =====
   var LEDGER_DEFS={
@@ -1341,7 +1352,7 @@
     var def=LEDGER_DEFS[key]; if(!def) return Promise.resolve(S[def.target]);
     if(led.loaded[key]) return Promise.resolve(S[def.target]);
     if(led.inflight[key]) return led.inflight[key];
-    led.inflight[key]=fetchJson('data/'+def.file,10000).then(function(d){
+    led.inflight[key]=fetchJson('data/'+def.file,14000).then(function(d){
       led.loaded[key]=true; S[def.target]=d; delete led.inflight[key]; return d;
     }).catch(function(e){ led.loaded[key]=false; delete led.inflight[key]; S[def.target]=null; throw e; });
     return led.inflight[key];
@@ -1352,7 +1363,7 @@
     var k='x:'+dim;
     if(led.loaded[k]) return Promise.resolve(S.extraByDim&&S.extraByDim[dim]);
     if(led.inflight[k]) return led.inflight[k];
-    led.inflight[k]=fetchJson('data/'+f,10000).then(function(d){
+    led.inflight[k]=fetchJson('data/'+f,14000).then(function(d){
       S.extraByDim=S.extraByDim||{}; S.extraByDim[dim]=d; led.loaded[k]=true; delete led.inflight[k]; return d;
     }).catch(function(e){ led.loaded[k]=false; delete led.inflight[k]; S.extraByDim=S.extraByDim||{}; S.extraByDim[dim]=null; throw e; });
     return led.inflight[k];

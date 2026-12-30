@@ -500,7 +500,8 @@ var state = {
   forumVal:null, forumWeight:null, forumPingte:null, forumFreeze:null, forumPingteFreeze:null, forumSel:null, forumSeq:0,
   forumExpandAll:false, forumExpandPingte:false,
   loaded:{rank:false, draws:false, dir:false, forum:false},
-  inflight:{}
+  inflight:{},
+  failed:{}
 };
 
 // ===== 站池筛选档位：基线=core 站，全量=全部在册站；计数随目录动态计算；作用于站点列表收窄 =====
@@ -539,7 +540,7 @@ function renderTierBar(){
   var def=tierDef(), excluded=DIR.sites.filter(function(x){return x.tier==='added'&&curTierKey()==='100';});
   var hint=document.getElementById('tierHint'); if(hint) hint.textContent='本档 '+tierCount(def)+' 站'+(excluded.length?' · 未纳入 '+excluded.length:'');
 }
-function loadDir(){ return fetchJson('data/site-directory.json',9000).then(function(dir){ DIR.sites=dir.sites||[]; DIR.byId=dir.bySiteId||{}; DIR.byKey=dir.bySiteKey||{}; }).catch(function(){}); }
+function loadDir(){ return fetchJson('data/site-directory.json',10000).then(function(dir){ DIR.sites=dir.sites||[]; DIR.byId=dir.bySiteId||{}; DIR.byKey=dir.bySiteKey||{}; }).catch(function(){}); }
 var LEDGER_FILES = {
   nine:'data/max-zodiac-ledger.json',
   kill:'data/kill3-ledger.json',
@@ -582,10 +583,9 @@ function recoverJson(text){
   }
   return JSON.parse(t.slice(p,i+1));
 }
-function fetchJson(path, timeout){
-  var ms=timeout||6000;
+function fetchJsonOnce(path, ms, nonce){
   var ctl=(typeof AbortController!=='undefined')?new AbortController():null;
-  var url=path+(path.indexOf('?')>=0?'&':'?')+'v='+Date.now();
+  var url=path+(path.indexOf('?')>=0?'&':'?')+'v='+nonce;
   var p=fetch(url,{cache:'no-cache',signal:ctl?ctl.signal:undefined}).then(function(r){
     if(!r.ok) throw new Error('HTTP '+r.status);
     return r.text().then(function(t){ try{return JSON.parse(t);}catch(e){return recoverJson(t);} });
@@ -594,6 +594,17 @@ function fetchJson(path, timeout){
     setTimeout(function(){ try{ if(ctl) ctl.abort(); }catch(e){}; rej(new Error('timeout')); }, ms);
   });
   return Promise.race([p,t]);
+}
+// 首试 + 失败自动重试一次：弱网超时、冷启动 503/截断抖动可自愈；重试前等 700ms
+function fetchJson(path, timeout, tries){
+  var ms=timeout||6000, attempt=0, max=(tries==null?2:tries);
+  function go(){
+    return fetchJsonOnce(path, ms, Date.now()+'-'+(attempt++)).catch(function(e){
+      if(attempt<max) return new Promise(function(res){ setTimeout(res,700); }).then(go);
+      throw e;
+    });
+  }
+  return go();
 }
 function safe(p){ return p.catch(function(){ return null; }); }
 
@@ -742,12 +753,16 @@ function loadBase(){
   var nowP=$('panel-now');
   if(nowP) nowP.innerHTML=loadingShell('正在读取本期资料');
   setRefreshBusy(true);
+  state.failed={current:false,latest:false,periods:false,official:false,closure:false};
+  function baseFetch(key, path, ms){
+    return fetchJson(path,ms).catch(function(){ state.failed[key]=true; return null; });
+  }
   return Promise.all([
-    fetchJson('data/current-recommend.json',6000).catch(function(){return null;}),
-    fetchJson('data/latest-period.json',5000).catch(function(){return null;}),
-    fetchJson('data/periods.json',5000).catch(function(){return null;}),
-    fetchJson('official-history.json',6000).catch(function(){return null;}),
-    fetchJson('data/closure-report.json',6000).catch(function(){return null;})
+    baseFetch('current','data/current-recommend.json',8000),
+    baseFetch('latest','data/latest-period.json',7000),
+    baseFetch('periods','data/periods.json',7000),
+    baseFetch('official','official-history.json',8000),
+    baseFetch('closure','data/closure-report.json',8000)
   ]).then(function(r){
     state.current=r[0]; state.latest=r[1]||{}; state.periods=(r[2]&&r[2].periods)||[];
     state.official=r[3]||{}; state.closure=r[4]||null;
@@ -763,16 +778,23 @@ function loadBase(){
     lazyRankPos();
   });
 }
+// 单独重拉开奖记录台账，成功后补刷主榜；失败保留失败态供显式重试
+function reloadOfficial(){
+  state.failed.official=false;
+  fetchJson('official-history.json',8000).then(function(d){ state.official=d||{}; state.failed.official=false; })
+    .catch(function(){ state.failed.official=true; })
+    .then(function(){ renderNow(); });
+}
 
 // ===== 按需加载：各数据源只在用到时拉取，in-flight Promise 缓存防重复并发 =====
 function ensureData(key, fetcher, apply){
   if(state.loaded[key]) return Promise.resolve();
   if(state.inflight[key]) return state.inflight[key];
-  state.inflight[key]=fetcher().then(function(){ state.loaded[key]=true; delete state.inflight[key]; apply(); }).catch(function(){ delete state.inflight[key]; });
+  state.inflight[key]=fetcher().then(function(){ state.loaded[key]=true; state.failed[key]=false; delete state.inflight[key]; apply(); }).catch(function(){ state.failed[key]=true; delete state.inflight[key]; });
   return state.inflight[key];
 }
 function ensureRankPos(){
-  return ensureData('rank', function(){ return safe(fetchJson('data/rank-position-stats.json',6000)).then(function(d){ state.rankPos=d; }); },
+  return ensureData('rank', function(){ return safe(fetchJson('data/rank-position-stats.json',8000)).then(function(d){ state.rankPos=d; }); },
     function(){ refreshRankPosCard(); });
 }
 var rankPosObserver=null;
@@ -795,7 +817,7 @@ function refreshRankPosCard(){
   if(fresh) card.replaceWith(fresh);
 }
 function ensureDraws(){
-  return ensureData('draws', function(){ return safe(fetchJson('data/draws-recent.json',8000)).then(function(d){ state.draws=d; }); },
+  return ensureData('draws', function(){ return safe(fetchJson('data/draws-recent.json',10000)).then(function(d){ state.draws=d; }); },
     function(){ if(state.activeTab==='draws') renderDraws(); });
 }
 function ensureDir(){
@@ -804,7 +826,7 @@ function ensureDir(){
 }
 function ensureForum(){
   return ensureData('forum', function(){
-    return Promise.all([safe(fetchJson('data/crowd-validation.json',9000)), safe(fetchJson('data/weight-validation.json',9000)), safe(fetchJson('data/pingte-validation.json',9000))])
+    return Promise.all([safe(fetchJson('data/crowd-validation.json',12000)), safe(fetchJson('data/weight-validation.json',12000)), safe(fetchJson('data/pingte-validation.json',12000))])
       .then(function(r){ state.forumVal=r[0]; state.forumWeight=r[1]; state.forumPingte=r[2]; });
   }, function(){ if(state.activeTab==='forum') renderForum(); });
 }
@@ -958,6 +980,7 @@ function renderNow(){
   }
   var per=cur.period|| (state.latest&&state.latest.period) || '';
   var st=statusOf(per);
+  if(state.failed.official){ st={label:'开奖记录读取失败', detail:'上期特码/生肖没读下来，点下方重试', cls:'pending'}; }
   var sites=cur.sites, cov=cur.coverage||{};
   var named=sites.filter(function(s){ return !!s.siteName; }).length;
   var nine=countZodiac(sites,'zodiacs');
@@ -976,7 +999,7 @@ function renderNow(){
   var h='<div class="hero">'
     +'<div class="hero-top"><div><div class="kicker">本期资料 · ISSUE '+esc(per)+'</div><h2>第 '+esc(per)+' 期资料总览</h2></div>'
     +'<div class="status '+st.cls+'"><i></i>'+st.label+'</div></div>'
-    +'<div class="hero-sub">'+st.detail+'　数据截止 '+esc(fmtTime(cur.updatedAt))+'　来源 '+esc(cur.source||'同期快照合并')+'</div>'
+    +'<div class="hero-sub">'+st.detail+'　数据截止 '+esc(fmtTime(cur.updatedAt))+'　来源 '+esc(cur.source||'同期快照合并')+(state.failed.official?'　<button class="retry" onclick="reloadOfficial()">重试开奖记录</button>':'')+'</div>'
     +'<div class="kpis">'
       +'<div class="kpi"><span>纳入站点</span><b>'+sites.length+'</b><small>站</small></div>'
       +'<div class="kpi"><span>九肖覆盖</span><b>'+nineDen+'</b><small>站</small></div>'
@@ -1062,7 +1085,10 @@ function selectClosurePeriod(p){
 }
 function closureSection(){
   var c=state.closureView||state.closure;
-  if(!c || !Array.isArray(c.stages) || !c.stages.length) return '';
+  if(!c || !Array.isArray(c.stages) || !c.stages.length){
+    if(state.failed.closure) return '<section class="card"><div class="error">分段报告/命中率台账读取失败，可能是手机网络慢或文件暂时不可用。</div><button class="retry" onclick="loadBase()">重新读取</button></section>';
+    return '';
+  }
   var done=c.stages.filter(function(s){return s.done;});
   var cov=c.coverage||{};
   var drawn=(c.drawn&&c.drawn.specialNum)?(c.drawn.specialNum+' '+c.drawn.specialZod):'';
@@ -1325,7 +1351,7 @@ function loadLedger(key, force){
   if(force && state.ledgers) delete state.ledgers[key];
   if(force && state.activeTab==='history') renderHistory();
   state.ledgerPending[key]=true;
-  fetchJson(LEDGER_FILES[key],12000).then(function(d){
+  fetchJson(LEDGER_FILES[key],15000).then(function(d){
     state.ledgers=state.ledgers||{};
     state.ledgers[key]=d;
     delete state.ledgerPending[key];
@@ -1393,6 +1419,7 @@ function setDim(k){ state.dim=k; renderHistory(); }
 function renderDraws(){
   var p=$('panel-draws'), d=state.draws;
   if(!d || !d.periods || !d.periods.length){
+    if(state.failed.draws){ p.innerHTML='<div class="card"><div class="error">开奖记录读取失败，可能是手机网络慢或文件暂时不可用。</div><button class="retry" onclick="ensureDraws();renderDraws()">重新读取</button></div>'; return; }
     p.innerHTML = state.loaded.draws
       ? '<div class="card"><div class="error">还没有开奖记录。</div></div>'
       : '<div class="card"><div class="loading">正在读取开奖记录…</div></div>';
