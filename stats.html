@@ -175,6 +175,10 @@
   .mini-head span{font-size:10.5px;color:var(--faint);white-space:nowrap}
 
   .method{border-left:2px solid #d9e1ee;padding:2px 0 2px 10px;margin-top:12px;color:var(--muted);font-size:11.5px;line-height:1.75}
+  .ap-bar{display:inline-flex;gap:2px;flex-wrap:wrap}
+  .ap-cell{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:1px solid var(--line);border-radius:5px;font-size:10px;color:var(--faint);background:#fff}
+  .ap-cell.peak{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700}
+  .zp.hot{color:var(--red);font-weight:700}
   .method b{color:var(--ink)}
   .sub-block{margin-bottom:14px}
   .sub-block:last-child{margin-bottom:0}
@@ -496,10 +500,11 @@ var state = {
   ledgers:{}, ledgerPending:{}, closure:null, closureView:null, closureSel:null, activeTab:'now', dim:'nine',
   stationQuery:'', stationLimit:30, openSite:'', expanded:{},
   rankPos:null, rankTier:'100', rvWindow:'all',
+  analytics:null,
   baseLoading:false, baseFailed:false,
   forumVal:null, forumWeight:null, forumPingte:null, forumFreeze:null, forumPingteFreeze:null, forumSel:null, forumSeq:0,
   forumExpandAll:false, forumExpandPingte:false,
-  loaded:{rank:false, draws:false, dir:false, forum:false},
+  loaded:{rank:false, draws:false, dir:false, forum:false, analytics:false},
   inflight:{},
   failed:{}
 };
@@ -732,6 +737,146 @@ function bindRankTier(){
   Array.prototype.forEach.call(card.querySelectorAll('[data-rvwindow]'),function(b){
     b.addEventListener('click',function(){ state.rvWindow=b.dataset.rvwindow; renderNow(); });
   });
+}
+
+// ===== 规律分析（位置峰值 / 共识分档 / 冷热遗漏 / 改料方向 / 流转 / 号码结构） =====
+function ensureAnalytics(){
+  return ensureData('analytics', function(){ return safe(fetchJson('data/analytics.json',10000)).then(function(d){ state.analytics=d; }); },
+    function(){ refreshAnalyticsCard(); });
+}
+function refreshAnalyticsCard(){
+  var card=$('analyticsCard'); if(!card) return;
+  var wrap=document.createElement('div');
+  wrap.innerHTML=analyticsSection();
+  var fresh=wrap.firstElementChild;
+  if(fresh) card.replaceWith(fresh);
+}
+function analyticsSection(){
+  var a=state.analytics;
+  if(!a){
+    return '<section class="card" id="analyticsCard"><div class="card-head"><div class="card-title"><span class="sec-no">04</span><h3>规律分析 · 位置与冷热</h3></div></div><div class="loading-box"><div class="spinner"></div><div class="loading-step">正在读取规律分析统计</div></div></section>';
+  }
+  var h='<section class="card" id="analyticsCard"><div class="card-head"><div class="card-title"><span class="sec-no">04</span><h3>规律分析 · 位置与冷热</h3></div><span class="card-note">历史统计 · 不构成预测</span></div>';
+  if(a.position && a.position.boards){ h+=analyticsPosBlock(a.position); }
+  if(a.consensusSplit && a.consensusSplit.bands && a.consensusSplit.bands.length){ h+=analyticsConsensusBlock(a.consensusSplit); }
+  if(a.dimensionOverall){ h+=analyticsOverallBlock(a.dimensionOverall); }
+  if(a.coldHot){ h+=analyticsColdBlock(a.coldHot); }
+  if(a.changeDirection && a.changeDirection.byKind){ h+=analyticsChangeBlock(a.changeDirection); }
+  if(a.transition){ h+=analyticsTransitionBlock(a.transition); }
+  if(a.number){ h+=analyticsNumberBlock(a.number); }
+  if(a.exclusion){ h+=analyticsExclusionBlock(a.exclusion); }
+  h+='<div class="method">'+esc(a.disclaimer||'')+'</div></section>';
+  return h;
+}
+function miniBar(b){
+  var opts=b.opts||12, pct=b.rankPct||[], cells=[];
+  for(var i=0;i<opts;i++){
+    var v=pct[i]||0, peak=(b.peak&&b.peak.rank===i+1);
+    cells.push('<span class="ap-cell'+(peak?' peak':'')+'" title="第'+(i+1)+'位 '+v+'%">'+(i+1)+'</span>');
+  }
+  return '<span class="ap-bar">'+cells.join('')+'</span>';
+}
+function analyticsPosBlock(pos){
+  var keys=Object.keys(pos.boards);
+  var heads='<tr><th>维度</th><th>最常位置</th><th>占比</th><th>名次分布（1→右）</th></tr>';
+  var rows=keys.map(function(k){
+    var b=pos.boards[k], pk=b.peak||{};
+    var label=RANK_SHORT[k]||b.title;
+    var pct=pk.pct!=null?pk.pct+'%':'—';
+    return '<tr><td class="m-z">'+esc(label)+'</td><td><b>第'+(pk.rank||'—')+'位</b></td><td class="m-cell"><b>'+pct+'</b></td><td class="m-cell">'+miniBar(b)+'</td></tr>';
+  }).join('');
+  return '<div class="sub-block"><div class="sub-head"><b>共识榜 · 最常开出位置</b><span class="card-note">开出项落在共识票榜第几名最多</span></div>'
+    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+'</tbody></table></div>';
+}
+function analyticsConsensusBlock(cs){
+  var heads='<tr><th>共识档位</th><th>期数</th><th>前3命中</th><th>首推命中</th><th>避三成功</th></tr>';
+  var rows=cs.bands.map(function(x){
+    return '<tr><td class="m-z">'+esc(x.label)+'</td><td>'+x.n+'</td>'
+      +'<td><b>'+(x.top3==null?'—':x.top3+'%')+'</b></td>'
+      +'<td>'+(x.top1==null?'—':x.top1+'%')+'</td>'
+      +'<td>'+(x.bot3==null?'—':x.bot3+'%')+'</td></tr>';
+  }).join('');
+  return '<div class="sub-block"><div class="sub-head"><b>共识强度分档</b><span class="card-note">按票数集中度分两档对照</span></div>'
+    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+'</tbody></table>'
+    +'<div class="method">'+esc(cs.note||'')+'</div></div>';
+}
+function fmtDist(d){
+  if(!d||!d.total) return '—';
+  return Object.keys(d.total).map(function(k){return k+' '+d.total[k];}).join(' / ');
+}
+function analyticsColdBlock(ch){
+  var heads='<tr><th>生肖</th><th>全期</th><th>近20</th><th>当前遗漏</th><th>最长连开</th></tr>';
+  var rows=ch.zodiac.map(function(r){
+    var hot=r.total>=6?' hot':'';
+    return '<tr><td class="m-z"><span class="zp'+hot+'">'+esc(r.z)+'</span></td><td>'+r.total+'</td><td>'+r.recent20+'</td><td>'+r.currentGap+'</td><td>'+r.maxStreak+'</td></tr>';
+  }).join('');
+  return '<div class="sub-block"><div class="sub-head"><b>生肖冷热与遗漏</b><span class="card-note">窗口 '+ch.windowPeriods+' 期 · 近 '+ch.recentWindow+' 期</span></div>'
+    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+'</tbody></table>'
+    +'<div class="chips" style="margin-top:8px">波色 '+esc(fmtDist(ch.wave))+'　大小 '+esc(fmtDist(ch.size))+'　单双 '+esc(fmtDist(ch.parity))+'</div></div>';
+}
+function analyticsChangeBlock(cd){
+  var rows=Object.keys(cd.byKind).map(function(k){
+    var x=cd.byKind[k], label=k==='kill'?'杀三（反向）':'推榜';
+    return '<tr><td class="m-z">'+esc(label)+'</td><td>加入肖 '+(x.addedHitRate==null?'—':x.addedHitRate+'%')+'</td><td>移出肖 '+(x.removedHitRate==null?'—':x.removedHitRate+'%')+'</td></tr>';
+  }).join('');
+  var heads='<tr><th>口径</th><th>晚版加入命中</th><th>晚版移出命中</th></tr>';
+  return '<div class="sub-block"><div class="sub-head"><b>改料方向</b><span class="card-note">晚版增 / 删的肖命中对照</span></div>'
+    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+'</tbody></table>'
+    +'<div class="method">'+esc(cd.note||'')+'</div></div>';
+}
+function analyticsTransitionBlock(tr){
+  var map=[['wave','波色'],['size','大小'],['parity','单双'],['head','头数'],['tail','尾数']];
+  var heads='<tr><th>属性</th><th>下期跟随</th><th>下期反转</th></tr>';
+  var rows=map.map(function(m){
+    var x=tr[m[0]]; if(!x) return '';
+    var rev=x.sameRate==null?'—':(100-x.sameRate).toFixed(1)+'%';
+    return '<tr><td class="m-z">'+m[1]+'</td><td><b>'+(x.sameRate==null?'—':x.sameRate+'%')+'</b></td><td>'+rev+'</td></tr>';
+  }).join('');
+  var rep=tr.repeatZodiac;
+  return '<div class="sub-block"><div class="sub-head"><b>相邻期属性流转</b><span class="card-note">上期→下期跟随 / 反转</span></div>'
+    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+'</tbody></table>'
+    +'<div class="chips" style="margin-top:8px">特肖复号率 '+(rep&&rep.rate!=null?rep.rate+'%':'—')+'（随机基线 8.3%）</div></div>';
+}
+function analyticsNumberBlock(n){
+  var intv=Object.keys(n.interval).map(function(k){return k+' '+n.interval[k];}).join(' · ');
+  var tail=Object.keys(n.tailDist).map(function(k){return k+':'+n.tailDist[k];}).join(' ');
+  return '<div class="sub-block"><div class="sub-head"><b>号码结构</b><span class="card-note">特码区间 / 尾数</span></div>'
+    +'<div class="chips" style="margin-bottom:6px">区间 '+esc(intv)+'</div>'
+    +'<div class="chips">尾数 '+esc(tail)+'</div>'
+    +'<div class="chips" style="margin-top:6px">相邻期同尾重复 '+(n.adjacentTailRepeat&&n.adjacentTailRepeat.rate!=null?n.adjacentTailRepeat.rate+'%':'—')+'</div></div>';
+}
+function analyticsOverallBlock(ov){
+  var heads='<tr><th>维度</th><th>整体命中</th><th>站次</th><th>随机基线</th></tr>';
+  var rows=ov.dimensions.map(function(d){
+    var bl=d.baseline==null?'—':(Math.round(d.baseline*1000)/10)+'%';
+    return '<tr><td class="m-z">'+esc(d.label)+'</td><td><b>'+(d.rate==null?'—':d.rate+'%')+'</b></td><td>'+d.n+'</td><td>'+bl+'</td></tr>';
+  }).join('');
+  return '<div class="sub-block"><div class="sub-head"><b>各维度整体成绩</b><span class="card-note">站次口径 · 宽榜天然偏高</span></div>'
+    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+'</tbody></table>'
+    +'<div class="method">'+esc(ov.note||'')+'</div></div>';
+}
+function analyticsExclusionBlock(ex){
+  var heads='<tr><th>假设</th><th>未开/规避</th><th>随机基线</th><th>检验</th></tr>';
+  var rows=ex.items.map(function(x){
+    var bl=x.nullRate==null?'—':x.nullRate+'%';
+    var st=x.status==='not_significant'?'<span class="pending">未跑赢基线</span>':'<span class="hit">'+esc(x.status)+'</span>';
+    return '<tr><td class="m-z">'+esc(x.label)+'</td><td><b>'+x.rate+'%</b><div class="m-n">'+esc(x.observed||'')+'</div></td><td>'+bl+'</td><td>'+st+'</td></tr>';
+  }).join('');
+  return '<div class="sub-block"><div class="sub-head"><b>高票排除 / 未开结论</b><span class="card-note">复用引擎假设检验</span></div>'
+    +'<div class="table-scroll"><table class="matrix rank-matrix"><thead>'+heads+'</thead><tbody>'+rows+'</tbody></table>'
+    +'<div class="method">'+esc(ex.note||'')+'</div></div>';
+}
+var analyticsObserver=null;
+function lazyAnalytics(){
+  if(state.activeTab!=='now') return;
+  var card=$('analyticsCard'); if(!card) return;
+  if('IntersectionObserver' in window){
+    if(analyticsObserver) analyticsObserver.disconnect();
+    analyticsObserver=new IntersectionObserver(function(es){
+      es.forEach(function(e){ if(e.isIntersecting){ ensureAnalytics(); analyticsObserver.disconnect(); } });
+    },{rootMargin:'300px'});
+    analyticsObserver.observe(card);
+  } else { ensureAnalytics(); }
 }
 
 function setRefreshBusy(b){
@@ -1032,6 +1177,7 @@ function renderNow(){
 
   h+=rankPosSection();
 
+  h+=analyticsSection();
   h+='<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">06</span><h3>其他维度</h3></div><span class="card-note">'+esc(covLine)+'</span></div>'
     +'<div class="mini-grid">'
       +miniBlock('波色', cov.wave||siteDen(sites,'wave'), wave, 'blue', false)
@@ -1057,6 +1203,7 @@ function renderNow(){
 
   p.innerHTML=h;
   lazyRankPos();
+  lazyAnalytics();
 }
 
 function closurePeriodBar(c){

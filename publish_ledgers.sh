@@ -19,6 +19,7 @@ python3 tools/zodiac_rank_validation.py || exit 1
 python3 build_position_stats.py || exit 1
 python3 build_rank_position_stats.py || exit 1
 python3 build_kill_rank_stats.py || exit 1
+python3 build_analytics.py || exit 1
 # 全维度改料跟踪台账（父目录 change_ledger.py；去重追加 + 开奖后补结算，不回填历史）
 python3 ../change_ledger.py || exit 1
 # 刷新改料台账 markdown 视图（八维度分组汇总）
@@ -66,6 +67,7 @@ data/draws-recent.json
 data/quality-report.json
 data/closure-report.json
 data/rank-position-stats.json
+data/analytics.json
 data/zodiac-rank-validation.json
 $(ls data/closure-report-*.json 2>/dev/null | tr '\n' ' ')
 data/source-registry.json
