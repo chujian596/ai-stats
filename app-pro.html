@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.86-Pro</title>
+<title>录单Pro · v61.87-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1534,7 +1534,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2', '8efe46d0f9eccc0d'];  //
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.86-Pro';
+var APP_VER = 'v61.87-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -13851,7 +13851,7 @@ function hideSub(code){
   renderAll();
   });
 }
-function saveLastDraw(){ try { localStorage.setItem(sk('lastDraw'), JSON.stringify(lastDraw)); if(lastDraw && lastDraw.period) localStorage.setItem(sk('lastDrawPeriod'), String(lastDraw.period)); if(lastDraw && typeof shop !== 'undefined' && shop === 'A') localStorage.setItem(MAC_DRAW_GLOBAL_KEY, JSON.stringify(lastDraw)); } catch(e){} try{ rememberDraw(lastDraw); }catch(e){} updateDrawInfoBar(); try{ if(typeof renderBallsForStore==='function') renderBallsForStore(); }catch(e){} }
+function saveLastDraw(){ try { if(lastDraw && !lastDraw.drawnOn) lastDraw.drawnOn = todayStr(); localStorage.setItem(sk('lastDraw'), JSON.stringify(lastDraw)); if(lastDraw && lastDraw.period) localStorage.setItem(sk('lastDrawPeriod'), String(lastDraw.period)); if(lastDraw && typeof shop !== 'undefined' && shop === 'A') localStorage.setItem(MAC_DRAW_GLOBAL_KEY, JSON.stringify(lastDraw)); } catch(e){} try{ rememberDraw(lastDraw); }catch(e){} updateDrawInfoBar(); try{ if(typeof renderBallsForStore==='function') renderBallsForStore(); }catch(e){} }
 function macDrawGlobal(){
   try{
     var d = JSON.parse(localStorage.getItem(MAC_DRAW_GLOBAL_KEY) || 'null');
@@ -14089,10 +14089,22 @@ function zdanAggregate(orders, f, draw){
   return { full:full, included:included, blocked:blocked, byCat:byCat, byPartner:byPartner };
 }
 
+// 开奖是不是属于这笔单的那一期：开奖记录带 drawnOn（所属日期），与订单日不同就不算命中。
+// 老数据没有 drawnOn 时按原来的方式算（不误伤历史账）。
+function _drawFitsOrder(d, o){
+  try{
+    if(!d) return false;
+    if(!d.drawnOn) return true;
+    var od = orderDayKey(o);
+    if(!od) return true;
+    return d.drawnOn === od;
+  }catch(e){ return true; }
+}
 function calcOrderWinDetail(o, dr){
   // dr 传香港开奖对象；不传（undefined）就用澳门 lastDraw；显式传 null 表示港奖未到，按 0 算，绝不拿澳门号去顶港单
   var d = (dr === null) ? null : (dr || lastDraw);
   if(!d || !d.regularNums) return { total: 0, lines: [] };
+  if(!_drawFitsOrder(d, o)) return { total: 0, lines: [] };
   let total = 0;
   const lines = [];
   const seen = {};
@@ -18955,7 +18967,14 @@ function zdanPnlHtml(pnl){
   var sign = v >= 0 ? '+' : '−';
   return '<span class="zd-pnl '+cls+'">'+sign+zdanFmt(Math.abs(v))+'</span>';
 }
-function zdanDraw(){ return (typeof lastDraw !== 'undefined' && lastDraw) ? lastDraw : null; }
+function zdanDraw(){
+  var d = (typeof lastDraw !== 'undefined' && lastDraw) ? lastDraw : null;
+  if(!d) return null;
+  // 跨期不清开奖的旧问题：昨天那期的号会继续给今天的单算命中。
+  // 有 drawnOn 的（本次起写入）只认今天这期；没有日期的是老数据，照旧显示，用户可点「撤销」清掉。
+  try{ if(d.drawnOn && d.drawnOn !== todayStr()) return null; }catch(e){}
+  return d;
+}
 
 function zdanRenderPartners(){
   var box = document.getElementById('zdanPartnerChips'); if(!box) return;
