@@ -279,6 +279,8 @@
   .zrow .zname{display:block}
   .zrow .znote{display:block;font-size:9px;color:var(--faint);font-weight:400}
   .zrow .zp{font-size:10.5px;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+  .zrow.seven{background:#eef4ff;border-radius:8px;padding-left:6px;padding-right:6px}
+  .zrow.seven .zname{color:var(--blue)}
   .detail{background:var(--soft);border:1px solid #edf0f5;border-radius:11px;padding:12px 13px;margin-bottom:10px}
   .detail-top{display:flex;align-items:baseline;gap:8px;margin-bottom:9px;flex-wrap:wrap}
   .detail-top .act{font-size:18px;font-weight:800}
@@ -502,8 +504,8 @@ var state = {
   rankPos:null, rankTier:'100', rvWindow:'all',
   analytics:null,
   baseLoading:false, baseFailed:false,
-  forumVal:null, forumWeight:null, forumPingte:null, forumFreeze:null, forumPingteFreeze:null, forumSel:null, forumSeq:0,
-  forumExpandAll:false, forumExpandPingte:false,
+  forumVal:null, forumWeight:null, forumPingte:null, forumFreeze:null, forumPingteFreeze:null, forumSel:null, forumPingteSel:null, forumSeq:0,
+  forumExpandAll:false, forumExpandPingte:false, historySel:null,
   loaded:{rank:false, draws:false, dir:false, forum:false, analytics:false},
   inflight:{},
   failed:{}
@@ -1483,7 +1485,7 @@ function ledgerConfig(){
 }
 function reviewShell(cfg, body){
   var note=(cfg.key==='size'||cfg.key==='parity')?'大小/单双从 2026-11-13 起才有逐站台账。':'';
-  return '<div class="card"><div class="card-head"><div class="card-title"><span class="sec-no">01</span><h3>历期复盘</h3></div><span class="card-note">最近 8 期 · 逐站口径</span></div>'
+  return '<div class="card"><div class="card-head"><div class="card-title"><span class="sec-no">01</span><h3>历期复盘</h3></div><span class="card-note">全量期号 · 逐站口径</span></div>'
     + '<div class="dim-tabs">'+DIMS.map(function(d){ return '<button class="'+(d.key===cfg.key?'on':'')+'" onclick="setDim(\''+d.key+'\')">'+esc(d.short)+'</button>'; }).join('')+'</div>'
     + '<div class="fine" style="margin-bottom:8px">'+esc(cfg.label)+'：覆盖站数、中/错、命中率；只统计有明确站方栏目且已开奖的期。'+note+'</div>'
     + body
@@ -1528,7 +1530,13 @@ function renderHistory(){
     p.innerHTML=reviewShell(cfg,reviewError(cfg,'这一维还没有台账。',false));
     return;
   }
-  var ps=Object.keys(ledger.periods).map(Number).sort(function(a,b){ return b-a; }).slice(0,8);
+  var ps=Object.keys(ledger.periods).map(Number).sort(function(a,b){ return b-a; });
+  if(!ps.length){
+    p.innerHTML=reviewShell(cfg,reviewError(cfg,'这一维还没有台账。',false));
+    return;
+  }
+  if(state.historySel==null || ps.indexOf(state.historySel)<0) state.historySel=ps[0];
+  var sel=state.historySel;
   var rows=ps.map(function(per){
     var pd=ledger.periods[String(per)]||{};
     var st=pd.stations||{};
@@ -1540,16 +1548,22 @@ function renderHistory(){
     var actual=actualOf(cfg.key,pd);
     return {per:per, total:vals.length, hit:hit, miss:miss, rate:rate, actual:actual, num:pd.specialNum};
   });
-  var body='<table class="table"><thead><tr><th>期号</th><th>开奖</th><th>覆盖</th><th>中</th><th>错</th><th>命中率</th></tr></thead><tbody>';
+  var chips=ps.map(function(per){
+    var act=per===sel?' on':'';
+    return '<button type="button" class="pchip'+act+'" onclick="setHistorySel('+per+')">'+per+'</button>';
+  }).join('');
+  var body='<div class="dim-tabs">'+chips+'</div>';
+  body+='<table class="table"><thead><tr><th>期号</th><th>开奖</th><th>覆盖</th><th>中</th><th>错</th><th>命中率</th></tr></thead><tbody>';
   rows.forEach(function(r){
-    body+='<tr><td><span class="main">'+r.per+'</span></td>'
+    var rowCls=r.per===sel?' row-sel':'';
+    body+='<tr class="'+rowCls+'" id="hist-row-'+r.per+'"><td><span class="main">'+r.per+'</span></td>'
       +'<td>'+esc(r.actual||'—')+(r.num?'<span class="sub">特 '+r.num+'</span>':'')+'</td>'
       +'<td>'+r.total+'</td>'
       +'<td class="hit">'+r.hit+'</td>'
       +'<td class="miss">'+r.miss+'</td>'
       +'<td>'+(r.rate===null?'—':r.rate+'%')+'</td></tr>';
   });
-  body+='</tbody></table><div class="method"><b>说明：</b>九肖“中”=开奖特肖在 9 肖内；杀三肖“中”=开奖特肖不在 3 肖内；其余维度按对应栏目是否覆盖开奖值。命中率只做描述，不构成下期结论。</div>';
+  body+='</tbody></table><div class="method"><b>说明：</b>九肖“中”=开奖特肖在 9 肖内；杀三肖“中”=开奖特肖不在 3 肖内；其余维度按对应栏目是否覆盖开奖值。命中率只做描述，不构成下期结论。点上方期号可回看对应期。</div>';
   p.innerHTML=reviewShell(cfg,body);
 }
 function actualOf(key,pd){
@@ -1562,6 +1576,12 @@ function actualOf(key,pd){
   return '';
 }
 function setDim(k){ state.dim=k; renderHistory(); }
+function setHistorySel(per){
+  state.historySel=per;
+  renderHistory();
+  var el=$('hist-row-'+per);
+  if(el) el.scrollIntoView({block:'center'});
+}
 
 function renderDraws(){
   var p=$('panel-draws'), d=state.draws;
@@ -1737,20 +1757,8 @@ function forumCurrent(v){
 function forumPingte(pt){
   if(!pt){ return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">04</span><h3>论坛平特</h3></div></div><div class="loading">正在读取平特回测…</div></section>'; }
   var n=pt.n||0;
-  function kpi(cfg){
-    var d=pt[cfg.key]; if(!d) return '';
-    var beat=d.rate!=null&&d.baseline!=null&&d.rate>d.baseline;
-    var tag=beat?'<span class="base up">✓ 跑赢</span>':'<span class="base weak">偏弱</span>';
-    return '<div class="bcard '+cfg.cls+'"><div class="bl">'+esc(cfg.name)+'</div>'
-      +'<div class="bv"><b>'+fPct(d.rate)+'</b><span>'+(d.hits!=null?d.hits:0)+'/'+n+'</span></div>'
-      +'<div class="bs">基线 '+Math.round((d.baseline||0)*100)+'% · '+tag+'<br>'+cfg.sub+'</div></div>';
-  }
-  var h='<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">04</span><h3>论坛平特</h3></div><span class="card-note">论坛帖平特票 · 独立口径</span></div>';
-  h+='<div class="cards3">'
-    +kpi({key:'top3',name:'Top3 命中（主指标）',cls:'rec3',sub:'靠前是否占优'})
-    +kpi({key:'top1',name:'Top1 命中',cls:'rec',sub:'附注参考'})
-    +kpi({key:'top5',name:'Top5 命中',cls:'kill',sub:'平均名次 '+(pt.meanRank!=null?pt.meanRank:'—')+' / 12'})
-    +'</div>';
+  var h='<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">04</span><h3>论坛平特</h3></div><span class="card-note">1-12 票榜 · 七肖落位 · 独立统计</span></div>';
+
   var pf=state.forumPingteFreeze;
   if(pf && pf.pt && pf.pt.rec && pf.pt.rec.length){
     var rec=pf.pt.rec;
@@ -1759,23 +1767,36 @@ function forumPingte(pt){
     }
     var head=rec.slice(0,3).map(function(x,i){return prow(i,x);}).join('');
     var rest=rec.slice(3).map(function(x,i){return prow(i+3,x);}).join('');
-    h+='<div class="seg-title">本期 '+esc(pf.period)+' · 平特票排序（共 '+(pf.pt.total||rec.length)+' 条）</div>';
+    h+='<div class="seg-title">本期 '+esc(pf.period)+' · 平特票排序（共 '+(pf.pt.total||rec.length)+' 条，未开奖）</div>';
     h+='<div class="rank-list">'+head+(state.forumExpandPingte?rest:'')
       +'<button type="button" class="expand-btn" data-expand="pingte">'+(state.forumExpandPingte?'▴ 收起平特全榜':'▾ 展开平特全榜（默认收起，只显前 3）')+'</button></div>';
   }
+
   var desc=(pt.perPeriod||[]).slice().sort(function(a,b){return b.period-a.period;});
   if(desc.length){
-    var rows=desc.map(function(x){
-      return '<tr><td><span class="seq-no">#'+x.period+'</span></td><td><b>'+esc(x.actual||'—')+'</b></td>'
-        +'<td>'+(x.specialNum!=null?x.specialNum:'—')+'</td><td>'+(x.rank!=null?'第 '+x.rank+' 位':'—')+'</td>'
-        +'<td class="'+(x.top3Hit?'hit':'miss')+'">'+(x.top3Hit?'✓':'✗')+'</td>'
-        +'<td class="'+(x.top1Hit?'hit':'miss')+'">'+(x.top1Hit?'✓':'✗')+'</td>'
-        +'<td class="'+(x.top5Hit?'hit':'miss')+'">'+(x.top5Hit?'✓':'✗')+'</td></tr>';
+    if(state.forumPingteSel==null) state.forumPingteSel=desc[0].period;
+    var sel=desc.find(function(x){return x.period===state.forumPingteSel;})||desc[0];
+    var chips=desc.map(function(x){
+      var act=x.period===sel.period?' on':'';
+      return '<button type="button" class="pchip'+act+'" data-pingte="'+x.period+'">'+x.period+'</button>';
     }).join('');
-    h+='<div class="seg-title">平特历史复盘 · 全量 '+desc.length+' 期</div>';
-    h+='<div class="table-scroll"><table class="table"><thead><tr><th>期号</th><th>开肖</th><th>码</th><th>平特名次</th><th>Top3</th><th>Top1</th><th>Top5</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+    var rows=sel.order.map(function(z,i){
+      var hit=sel.seven.indexOf(z)>=0;
+      return '<div class="zrow'+(hit?' seven':'')+'"><span class="zn'+(i===0?' top':'')+'">'+(i+1)+'</span>'
+        +'<span class="zz"><span class="zname">'+esc(z)+'</span><span class="znote">'+(hit?'开出七肖':'')+'</span></span>'
+        +'<span class="zp">'+(sel.counts[z]!=null?sel.counts[z]:0)+' 票</span></div>';
+    }).join('');
+    var pl=pt.placement||{};
+    var hist=(pl.hist||[]).map(function(c,i){ return '<div class="cell"><div class="r">'+(i+1)+'</div><div class="c">'+c+'</div></div>'; }).join('');
+    h+='<div class="seg-title">历史复盘 · 全量 '+desc.length+' 期 · 点期号看该期 1-12 榜</div>';
+    h+='<div class="dim-tabs">'+chips+'</div>';
+    h+='<div class="detail" style="margin:8px 0"><span class="seq-no">#'+sel.period+'</span><span class="act">开出七肖：'+esc(sel.seven.join('、'))+'</span><span class="num">特码 '+(sel.specialNum!=null?String(sel.specialNum).padStart(2,'0'):'—')+'</span></div>';
+    h+='<div class="rank-list">'+rows+'</div>';
+    if(hist){
+      h+='<div class="seg-title">七肖落位分布（各名次位被开出肖占据的期数）</div><div class="hist">'+hist+'</div>';
+    }
   }
-  h+='<div class="method"><b>口径：</b>本榜只统计论坛帖里标「平特/平肖」的条目，按生肖计数排序；与 192 站站次平特台账是两套票，不相加、不混算。近 '+n+' 期 Top3 未跑赢随机基线，<b>仅作参考，不作必中信号</b>。样本 &lt;30 标待定，&lt;45 期 REVIEW。</div></section>';
+  h+='<div class="method"><b>口径：</b>本榜只统计论坛帖里标「平特/平肖」的条目，按生肖计数排序；开出=6 平码肖 ∪ 特肖共七肖，直接看七肖落在 1-12 榜的哪些位置，不做 TopN 命中判定、不配随机基线。与 192 站站次平特台账是两套票，不相加、不混算。样本 &lt;30 标待定，&lt;45 期 REVIEW。</div></section>';
   return h;
 }
 
@@ -1793,13 +1814,18 @@ function forumBands(v,pt){
   }
   var h='<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">05</span><h3>名次段复盘 · 开在哪个位置多</h3></div><span class="card-note">全量历史</span></div>';
   if(v.rankBands){ h+='<div class="seg-title">论坛共识榜（'+v.rankBands.n+' 期）· 拥挤分排序</div>'+bandTable(v.rankBands); }
-  if(pt&&pt.rankBands){ h+='<div class="seg-title">论坛平特榜（'+pt.rankBands.n+' 期）· 票数排序</div>'+bandTable(pt.rankBands); }
+  if(pt&&pt.placement){
+    var pb=pt.placement.bands||[];
+    var pRows=pb.map(function(x){ return '<tr><td>'+esc(x.label)+'</td><td>'+x.hits+'</td></tr>'; }).join('');
+    h+='<div class="seg-title">论坛平特榜（'+pt.placement.n+' 期）· 七肖落位次数（不判命中）</div>'
+      +'<table class="seg-table"><thead><tr><th>名次段</th><th>七肖出现次数</th></tr></thead><tbody>'+pRows+'</tbody></table>';
+  }
   if(v.rankBands&&v.rankBands.hist){
     h+='<div class="seg-title">共识榜 · 实开名次分布（每期实开肖排第几）</div><div class="hist">'
       +v.rankBands.hist.map(function(c,i){ return '<div class="cell'+(i<3?' lead':'')+'"><div class="r">'+(i+1)+'</div><div class="c">'+c+'</div></div>'; }).join('')
       +'</div>';
   }
-  h+='<div class="method">分段后每段样本很小（后段仅 5 次上下），<b>只看倾向、不下定论</b>；样本 &lt;30 待定，&lt;45 期 REVIEW。共识榜信号集中在前 3、后段偏冷；平特榜名次分散、靠前不占优，全榜仅作参考。</div></section>';
+  h+='<div class="method">分段后每段样本很小（后段仅 5 次上下），<b>只看倾向、不下定论</b>；样本 &lt;30 待定，&lt;45 期 REVIEW。共识榜信号集中在前 3、后段偏冷；平特榜只看七肖落位分布，不做命中判定。</div></section>';
   return h;
 }
 
@@ -1870,6 +1896,12 @@ function bindForumEvents(){
       if(k==='all') state.forumExpandAll=!state.forumExpandAll;
       if(k==='pingte') state.forumExpandPingte=!state.forumExpandPingte;
       renderForum();
+      return;
+    }
+    var ptb=e.target.closest('[data-pingte]');
+    if(ptb){
+      var pn=Number(ptb.getAttribute('data-pingte'));
+      if(pn!==state.forumPingteSel){ state.forumPingteSel=pn; renderForum(); }
       return;
     }
     var b=e.target.closest('[data-p]'); if(!b) return;

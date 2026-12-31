@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.87-Pro</title>
+<title>录单Pro · v61.88-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1534,7 +1534,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2', '8efe46d0f9eccc0d'];  //
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.87-Pro';
+var APP_VER = 'v61.88-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -2277,8 +2277,8 @@ function autoPayout(){
   // 防止把更旧的期当成新开奖重复结算
   if(period){
     var settledP = parseInt(localStorage.getItem(sk('lastDrawPeriod')) || '0');
-    if(period < settledP){
-      myAlert('这期（' + period + '）已经结算过了。\n当前已结算到 ' + settledP + ' 期，请核对后再录入。');
+    if(settledP && _periodCmp(period, settledP) < 0){
+      myAlert('这期（' + period + '）比已结算的 ' + settledP + ' 期更旧，请核对后再录入。\n（跨年后期号会从 1 重新开始，系统已按年份区分）');
       return;
     }
   }
@@ -3310,7 +3310,36 @@ let payTail19 = _oddsNum(odds.tail19, 1.8);      // 平尾·1–9 尾
 let payMultEr2 = _oddsNum(odds.er2, 60);          // 二中二
 let payMultEr3 = _oddsNum(odds.er3, 600);        // 三中三
 let payMultEr23 = _oddsNum(odds.er23, 20);       // 三中二
-let lastDraw = null; // {specialNum, regularNums, period}
+let lastDraw = null; // {specialNum, regularNums, period, drawnOn}
+/* ===== F-367 跨年期号重置 =====
+   澳门/香港开奖期号每年 1 月 1 日重置（上年 365/366 期 → 新年第 1 期）。
+   老逻辑用纯数字比大小（incoming < settled 就当旧数据），跨年第一天必然把新年 001 期当成旧数据拒掉、
+   或者反过来把上年末期当新期重复结算。这里统一改成"年度感知"比较。 */
+function _storedPeriodYear(){
+  try{ return parseInt(localStorage.getItem(sk('lastDrawYear')) || '0', 10) || 0; }catch(e){ return 0; }
+}
+function _savePeriodYear(y){
+  try{ localStorage.setItem(sk('lastDrawYear'), String(parseInt(y,10) || new Date().getFullYear())); }catch(e){}
+}
+function _isYearRollover(incoming, settled){
+  try{
+    if(!(incoming < settled)) return false;
+    if(settled < 200) return false;                       // 上年末期号要够大
+    if(incoming > 60) return false;                       // 新年头几期
+    var mon = (new Date()).getMonth() + 1;
+    if(mon <= 2) return true;                             // 一、二月：年头正常跨年
+    return (settled - incoming) > 100;                    // 差一百多期，只能是跨年重置
+  }catch(e){ return false; }
+}
+/* 返回 1=更新的一期 / 0=同一期 / -1=更旧的一期 */
+function _periodCmp(incoming, settled, inYear){
+  if(incoming === settled) return 0;                      // 同号一定是同一期，避免源头年份抖动导致重复结算
+  var iy = parseInt(inYear || 0, 10) || 0;
+  var sy = _storedPeriodYear();
+  if(iy && sy && iy !== sy) return iy > sy ? 1 : -1;      // 有年份就以年份为准
+  if(incoming > settled) return 1;
+  return _isYearRollover(incoming, settled) ? 1 : -1;
+}
 let sidePaySel = '';
 try { pays = JSON.parse(localStorage.getItem(PAY_KEY) || '[]'); } catch(e){ pays = []; }
 // 旧单键迁移：新键缺省时沿用旧键已存值；之后一律以新 odds JSON 为准
@@ -10903,13 +10932,15 @@ function autoFetchDraw(){
       return;
     }
     // 服务器给的是更旧的期：不覆盖、不结算，避免把上一天的开奖当成当期
-    if(incoming < settled){
+    // F-367：跨年时上年 365 期 → 新年第 1 期，纯数字比大小会误判成"旧数据"，改用 _periodCmp
+    var _pcmp = _periodCmp(incoming, settled, m.year);
+    if(_pcmp < 0){
       done();
-      myAlert('已结算到 ' + settled + ' 期。\n服务器这次返回的是旧数据（' + incoming + ' 期），请过一两分钟再点一次。');
+      myAlert('已结算到 ' + settled + ' 期。\n服务器这次返回的是更旧的期（' + incoming + ' 期），请过一两分钟再点一次。');
       return;
     }
     renderLiveBalls(m.winner_numbers, true);
-    if(incoming === settled){
+    if(_pcmp === 0){
       // 同一期重复获取：只刷新显示，不重复结算；这里必须解锁按钮
       lastDraw = { specialNum: m.winner_numbers[6], regularNums: m.winner_numbers.slice(0,6), period: m.draw };
       try{ saveLastDraw(); }catch(e){}   // 同期重复获取也要落盘，否则刷新页面开奖记录就没了
@@ -10922,6 +10953,7 @@ function autoFetchDraw(){
     var drawStr = '开' + m.draw + ' ' + nums.join('.');
     document.getElementById('input').value = drawStr;
     localStorage.setItem(sk('lastDrawPeriod'), String(incoming));
+    _savePeriodYear(m.year || ((m.drawn_at || m.draw_at || '').slice(0,4)) || new Date().getFullYear());
     try { autoPayout(); } finally { done(); }
     try{ _refreshZdanDraw(); }catch(e){}
   }
@@ -11131,7 +11163,8 @@ setInterval(function(){
       var _autoDay = drawDayOf(m2);
       if(_autoDay && _autoDay !== todayStr()) return;
       var newPeriod = parseInt(m2.draw);
-      if(newPeriod <= already) return;
+      // F-367 跨年：新年 1 期 < 上年 365 期，不能直接按数字大小 return
+      if(_periodCmp(newPeriod, already, m2.year) <= 0) return;
       var nums = m2.winner_numbers;
       // 实时显示当前已出号码（即使不完整，也不刷新页面只改文字）
       var numsStr = nums.map(function(n){ return String(n).padStart(2,'0'); }).join(' ');
@@ -13851,7 +13884,7 @@ function hideSub(code){
   renderAll();
   });
 }
-function saveLastDraw(){ try { if(lastDraw && !lastDraw.drawnOn) lastDraw.drawnOn = todayStr(); localStorage.setItem(sk('lastDraw'), JSON.stringify(lastDraw)); if(lastDraw && lastDraw.period) localStorage.setItem(sk('lastDrawPeriod'), String(lastDraw.period)); if(lastDraw && typeof shop !== 'undefined' && shop === 'A') localStorage.setItem(MAC_DRAW_GLOBAL_KEY, JSON.stringify(lastDraw)); } catch(e){} try{ rememberDraw(lastDraw); }catch(e){} updateDrawInfoBar(); try{ if(typeof renderBallsForStore==='function') renderBallsForStore(); }catch(e){} }
+function saveLastDraw(){ try { if(lastDraw && !lastDraw.drawnOn) lastDraw.drawnOn = todayStr(); if(lastDraw && lastDraw.drawnOn) _savePeriodYear(String(lastDraw.drawnOn).slice(0,4)); localStorage.setItem(sk('lastDraw'), JSON.stringify(lastDraw)); if(lastDraw && lastDraw.period) localStorage.setItem(sk('lastDrawPeriod'), String(lastDraw.period)); if(lastDraw && typeof shop !== 'undefined' && shop === 'A') localStorage.setItem(MAC_DRAW_GLOBAL_KEY, JSON.stringify(lastDraw)); } catch(e){} try{ rememberDraw(lastDraw); }catch(e){} updateDrawInfoBar(); try{ if(typeof renderBallsForStore==='function') renderBallsForStore(); }catch(e){} }
 function macDrawGlobal(){
   try{
     var d = JSON.parse(localStorage.getItem(MAC_DRAW_GLOBAL_KEY) || 'null');
@@ -19359,6 +19392,28 @@ function zdanUndoLast(){
 /* ===== F-337 总单按期归档：一期一档，跨天同期归一起；归档后可回看每人/单笔，可作废 ===== */
 var ZDAN_ARCHIVE_KEY = sk('zdan_archive_v1');
 var zdanArchOpen = {};
+/* F-367 跨年：归档按「年份+期号」定位，否则 2027 年第 1 期会合并进 2026 年第 1 期的老档。
+   老档没有 year 字段，一律视为 2026 及以前的旧年。 */
+var ZDAN_ARCH_OLD_YEAR = 2026;
+function _archYearOf(a){ var y = parseInt((a&&a.year)||0,10)||0; return y || ZDAN_ARCH_OLD_YEAR; }
+function _archMatch(a, period, year){
+  if(!a) return false;
+  if(Number(a.period) !== Number(period)) return false;
+  var ay = _archYearOf(a), ny = parseInt(year||0,10) || ZDAN_ARCH_OLD_YEAR;
+  return ay === ny;
+}
+function _archLabel(period, year){
+  var y = parseInt(year||0,10) || ZDAN_ARCH_OLD_YEAR;
+  var cur = new Date().getFullYear();
+  return (y !== cur ? (y + ' 年 ') : '') + period;
+}
+function zdanPeriodYearNow(){
+  try{
+    if(typeof lastDraw !== 'undefined' && lastDraw && lastDraw.drawnOn) return parseInt(String(lastDraw.drawnOn).slice(0,4),10) || 0;
+    var y = _storedPeriodYear(); if(y) return y;
+  }catch(e){}
+  return new Date().getFullYear();
+}
 function zdanLoadArchive(){
   try{ var a = JSON.parse(localStorage.getItem(ZDAN_ARCHIVE_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; }
 }
@@ -19388,8 +19443,9 @@ function zdanArchiveAsk(){
   if(!orders.length){ myAlert('本期总单是空的，没什么可归档。'); return; }
   var period = zdanPeriodNow();
   if(!period){ myAlert('这一期还没拿到开奖期号，先点「自动获取开奖」再归档；否则归档里没有期号和开奖号，中奖与盈亏都算不出来。'); return; }
+  var _ay = zdanPeriodYearNow();
   var list = zdanLoadArchive();
-  var same = list.filter(function(a){ return a && a.period === period; })[0];
+  var same = list.filter(function(a){ return _archMatch(a, period, _ay); })[0];
   var s = zdanArchTotals(orders, zdanDraw());
   var unN = zdanLoadUnrecog().length;
   var msg = '把第 ' + period + ' 期的总单一整批归档？\n\n'
@@ -19399,15 +19455,17 @@ function zdanArchiveAsk(){
     + '\n\n归档后总单清空，下一期从空白开始；旧单可以在「历史归档」里翻。';
   myConfirm(msg, function(){ zdanArchiveNow(period, false); });
 }
-function zdanArchiveNow(period, silent){
+function zdanArchiveNow(period, silent, year){
   var orders = zdanLoadOrders();
   var unrecog = zdanLoadUnrecog();
   var list = zdanLoadArchive();
+  var _ay = parseInt(year||0,10) || zdanPeriodYearNow();
   var idx = -1;
-  list.forEach(function(a,i){ if(a && a.period === period) idx = i; });
+  list.forEach(function(a,i){ if(_archMatch(a, period, _ay)) idx = i; });
   var drawSnap = null;
   try{ var d = zdanDraw(); if(d) drawSnap = JSON.parse(JSON.stringify(d)); }catch(e){ drawSnap = null; }
-  var base = idx >= 0 ? list[idx] : { period:period, orders:[], unrecog:[], voided:[], draw:null };
+  var base = idx >= 0 ? list[idx] : { period:period, year:_ay, orders:[], unrecog:[], voided:[], draw:null };
+  base.year = base.year || _ay;
   base.orders = (base.orders||[]).concat(orders);
   base.unrecog = (base.unrecog||[]).concat(unrecog);
   base.draw = base.draw || drawSnap;
@@ -19438,11 +19496,11 @@ function zdanClearAll(){
   });
 }
 function zdanArchRow(a){
-  var p = a.period, t = a.totals || {n:0,bet:0,payout:0,pnl:0};
-  var open = !!zdanArchOpen['k'+p];
+  var p = a.period, _apy = _archYearOf(a), t = a.totals || {n:0,bet:0,payout:0,pnl:0};
+  var open = !!zdanArchOpen['k'+_apy+'-'+p];
   return '<div class="zd-arch-item">'
-    + '<div class="zd-arch-head" onclick="zdanArchToggle(' + p + ')">'
-      + '<div><b>第 ' + p + ' 期</b> <span class="zd-arch-sub">' + t.n + ' 单 · ' + (a.archivedAt||'') + '</span></div>'
+    + '<div class="zd-arch-head" onclick="zdanArchToggle(' + p + ',' + _apy + ')">'
+      + '<div><b>第 ' + _archLabel(p,_apy) + ' 期</b> <span class="zd-arch-sub">' + t.n + ' 单 · ' + (a.archivedAt||'') + '</span></div>'
       + '<div class="zd-arch-nums"><span>本金 ' + zdanFmt(t.bet) + '</span><span>中 ' + zdanFmt(t.payout) + '</span>'
         + '<b class="' + (t.pnl>=0?'win':'lose') + '">' + (t.pnl>=0?'+':'−') + zdanFmt(Math.abs(t.pnl)) + '</b>'
         + '<i>' + (open?'▴':'▾') + '</i></div>'
@@ -19465,17 +19523,19 @@ function zdanArchBody(a){
       html += '<div class="zd-arch-o"><span class="raw">' + esc(String(o.raw||'').slice(0,60)) + '</span>'
         + '<span class="amt">' + zdanFmt(o.amount) + '</span>'
         + (w>0 ? '<span class="hit">中 ' + zdanFmt(w) + '</span>' : '')
-        + '<button class="zd-arch-void" onclick="zdanArchiveVoid(' + a.period + ',\'' + String(o.id||'').replace(/'/g,"\\'") + '\')">作废</button></div>';
+        + '<button class="zd-arch-void" onclick="zdanArchiveVoid(' + a.period + ',' + _apy + ',\'' + String(o.id||'').replace(/'/g,"\\'") + '\')">作废</button></div>';
     });
   });
   if((a.unrecog||[]).length){
     html += '<div class="zd-hint">随档封存的未识别 ' + a.unrecog.length + ' 条（原样留存，可查原文）</div>';
   }
-  html += '<div class="zd-arch-foot"><button class="zd-arch-del" onclick="zdanArchiveDel(' + a.period + ')">删掉这一档</button></div>';
+  html += '<div class="zd-arch-foot"><button class="zd-arch-del" onclick="zdanArchiveDel(' + a.period + ',' + _apy + ')">删掉这一档</button></div>';
   html += '</div>';
   return html;
 }
-function zdanArchToggle(period){ zdanArchOpen['k'+period] = !zdanArchOpen['k'+period]; zdanOpenArchive(); }
+function zdanArchToggle(period, year){ var k = 'k' + (parseInt(year||0,10)||ZDAN_ARCH_OLD_YEAR) + '-' + period;
+  if(typeof year === 'undefined'){ k = 'k' + period; }   // 兼容旧调用
+  zdanArchOpen[k] = !zdanArchOpen[k]; zdanOpenArchive(); }
 function zdanOpenArchive(){
   var list = zdanLoadArchive();
   var ov = document.getElementById('zdArchOv');
@@ -19492,10 +19552,11 @@ function zdanOpenArchive(){
     + '<div class="zd-arch-list">' + body + '</div></div>';
   ov.onclick = function(e){ if(e.target === ov) ov.remove(); };
 }
-function zdanArchiveVoid(period, id){
+function zdanArchiveVoid(period, year, id){
+  if(typeof id === 'undefined'){ id = year; year = 0; }   // 兼容旧签名 (period,id)
   if(!id){ myAlert('这条没有编号，无法作废'); return; }
   var list = zdanLoadArchive();
-  var a = list.filter(function(x){ return x && x.period === period; })[0];
+  var a = list.filter(function(x){ return _archMatch(x, period, year); })[0];
   if(!a) return;
   var o = (a.orders||[]).filter(function(x){ return x && String(x.id) === String(id); })[0];
   if(!o) return;
@@ -19509,12 +19570,12 @@ function zdanArchiveVoid(period, id){
     zdanRenderArchiveCnt();
   });
 }
-function zdanArchiveDel(period){
+function zdanArchiveDel(period, year){
   var list = zdanLoadArchive();
-  var a = list.filter(function(x){ return x && x.period === period; })[0];
+  var a = list.filter(function(x){ return _archMatch(x, period, year); })[0];
   if(!a) return;
   myConfirm('删掉第 ' + period + ' 期这一整档？\n' + ((a.totals&&a.totals.n)||0) + ' 单 · 本金 ' + zdanFmt((a.totals||{}).bet||0) + ' 元\n\n删了就找不回来（不做备份）。', function(){
-    zdanSaveArchive(list.filter(function(x){ return !(x && x.period === period); }));
+    zdanSaveArchive(list.filter(function(x){ return !_archMatch(x, period, year); }));
     zdanOpenArchive();
     zdanRenderArchiveCnt();
   });
