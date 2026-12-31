@@ -2,11 +2,11 @@
 # -*- coding: utf-8 -*-
 """论坛平特料回测：按每期论坛平特帖票数排 1-12 榜，标注开出七肖落位。
 
-口径（2027-01-01 起去掉 Top1/Top3/Top5 命中与随机基线，改为纯 1-12 榜单落位）：
+口径（2027-01-01 起：1-12 票榜 + 七肖落位，槽位占据率对照随机基线，不做 TopN 命中二分类）：
 - 数据来源 data/pingte-{期}.json（论坛 API 帖子分类为 pingte 的条目，rec 为各肖帖数排序）。
 - 与 192 站站次平特台账是两套票，不相加、不混算。
 - 开出 = 当期 6 平码生肖 ∪ 特肖（七肖集合，去重后 k 个肖）；榜 1-12 位上哪些肖属于七肖，直接高亮落位。
-- 不做 TopN 命中判定、不设随机基线、不给跑赢/偏弱结论；七肖成员落在各名次位置的次数只作计数描述。
+- 占比=某名次位被七肖占据的期数/总期数（段内=段内占据次数/(段内位数×期数)）；基线=平均七肖数/12，只作描述对照，不出投注结论。
 - 样本 <30 待定；<45 REVIEW；≥45 HARD_REVIEW。历史不回填。
 - oldSpecial 段保留旧口径（特肖单肖 TopN）结果对照，不并入当前口径结论。
 只读公开推荐数据；不接订单、资金、上家。
@@ -111,18 +111,25 @@ def score_period(period):
 
 
 def placement_stats(scores):
-    """七肖落位纯计数：12 个位置各有多少期该位是七肖成员；分段计数。不设基线。"""
+    """七肖落位：12 位置各有多少期是七肖成员；槽位占据率 = 占据期数/期数，基线=平均七肖数/12。"""
     n = len(scores)
     hist = [0] * 12
     for x in scores:
         for r in x['positions']:
             if 1 <= r <= 12:
                 hist[r - 1] += 1
+    avgK = sum(x['sevenK'] for x in scores) / n if n else 0
+    baseline = avgK / 12
+    histRate = [round(h / n, 4) if n else None for h in hist]
     bands = []
     for label, lo, hi in RANK_BANDS:
-        hits = sum(c for c in hist[lo - 1:hi])
-        bands.append({'label': label, 'hits': hits, 'n': n})
-    return {'hist': hist, 'bands': bands, 'n': n}
+        m = hi - lo + 1
+        hits = sum(hist[lo - 1:hi])
+        rate = round(hits / (m * n), 4) if n else None
+        bands.append({'label': label, 'hits': hits, 'n': n, 'm': m,
+                      'rate': rate, 'baseline': round(baseline, 4)})
+    return {'hist': hist, 'histRate': histRate, 'bands': bands,
+            'n': n, 'avgK': round(avgK, 2), 'baseline': round(baseline, 4)}
 
 
 def _old_special_section():
@@ -154,12 +161,12 @@ def aggregate():
     n = len(scores)
 
     doc = {
-        'schema': 'pingte-validation/v3',
+        'schema': 'pingte-validation/v4',
         'updatedAt': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'n': n,
         'lastPeriod': scores[-1]['period'] if scores else None,
         'status': 'COLLECTING' if n < 20 else ('REVIEW' if n < 45 else 'HARD_REVIEW'),
-        'sampleNote': '样本不足 30 期只作参考；论坛帖平特票独立统计，不与站次平特台账相加。展示 1-12 票榜与开出七肖落位，不做 TopN 命中判定。',
+        'sampleNote': '样本不足 30 期只作参考；论坛帖平特票独立统计，不与站次平特台账相加。展示 1-12 票榜与开出七肖落位，给槽位占据率与随机基线对照，不做 TopN 命中判定。',
         'caliber': 'seven-set-placement',
         'placement': placement_stats(scores),
         'perPeriod': scores,

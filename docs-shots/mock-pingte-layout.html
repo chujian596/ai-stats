@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>平特榜布局示意</title>
+<style>
+  :root{
+    --bg:#f3f5f8;--surface:#fff;--soft:#f7f9fc;--line:#e3e8ef;
+    --ink:#17202b;--muted:#6b7785;--faint:#98a2ae;
+    --blue:#2457d6;--red:#b23a34;--green:#1d6b4f;--gold:#9b7737;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#f5f7fb;color:var(--ink);font-family:-apple-system,"PingFang SC","Noto Sans SC",sans-serif;font-size:15px;line-height:1.55}
+  .shell{max-width:375px;margin:0 auto;padding:0 14px 42px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;margin-top:14px;overflow:hidden}
+  .card-head{display:flex;justify-content:space-between;align-items:baseline;padding:13px 14px 4px}
+  .card-head h3{margin:0;font-size:14.5px}
+  .card-note{font-size:10.5px;color:var(--faint)}
+  .seg-title{color:var(--muted);font-size:12px;margin:12px 14px 6px;font-weight:700}
+  .detail{margin:10px 14px;background:var(--soft);border:1px solid #edf0f5;border-radius:11px;padding:11px 13px;font-size:13px}
+  .detail .act{font-weight:800}
+  .detail .num{color:var(--muted);font-size:12px;margin-left:8px}
+
+  /* 12 行榜：每行 名次 / 生肖+标注 / 票数 / 历史占比+基线 */
+  .rank-list{padding:0 14px 8px}
+  .prow{display:flex;align-items:center;gap:8px;padding:8px 6px;border-top:1px solid #f0f3f7}
+  .prow .zn{width:18px;height:18px;border-radius:6px;background:#eef2f8;color:#5b6675;font-size:9.5px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+  .prow .zz{flex:1;min-width:0;display:flex;flex-direction:column}
+  .prow .zname{font-weight:750;font-size:13.5px}
+  .prow .znote{font-size:9.5px;color:var(--faint)}
+  .prow .mid{text-align:right;flex:0 0 auto}
+  .prow .zp{font-weight:700;font-size:11.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+  .prow .right{text-align:right;flex:0 0 62px}
+  .prow .rate{font-weight:700;font-size:12.5px;font-variant-numeric:tabular-nums}
+  .prow .base{display:block;font-size:9.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .prow.seven{background:#eef4ff;border-radius:8px}
+  .prow.seven .zname{color:var(--blue)}
+  .rate.hot{color:var(--blue)} .rate.cool{color:var(--gold)} .rate.near{color:var(--ink)}
+
+  /* 05 段表 */
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{color:var(--faint);font-size:10.5px;text-align:right;padding:0 6px 7px;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  td{padding:8px 6px;border-top:1px solid #edf0f4;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .seg-hit{color:var(--green);font-weight:700}
+  .seg-weak{color:var(--gold);font-weight:700}
+  .note{padding:12px 14px;font-size:10.5px;color:var(--faint);line-height:1.7}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="card">
+    <div class="card-head"><h3>04 论坛平特</h3><span class="card-note">1-12 票榜 · 七肖落位</span></div>
+    <div class="detail"><span class="seq">#360</span><span class="act">开出七肖：鼠、牛、虎、龙、蛇、马、猴</span><span class="num">特码 17</span></div>
+    <div class="seg-title">历史落位 · 41 期 · 基线 49.8%（随机期望）</div>
+    <div class="rank-list">
+      <!-- 每行: 名次 生肖 票数 | 该名次位历史占比 / 基线 -->
+      <div class="prow seven"><span class="zn">1</span><span class="zz"><span class="zname">虎</span><span class="znote">开出七肖</span></span><span class="mid"><span class="zp">12 票</span></span><span class="right"><span class="rate hot">51.2%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow seven"><span class="zn">2</span><span class="zz"><span class="zname">蛇</span><span class="znote">开出七肖</span></span><span class="mid"><span class="zp">10 票</span></span><span class="right"><span class="rate hot">56.1%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow seven"><span class="zn">3</span><span class="zz"><span class="zname">马</span><span class="znote">开出七肖</span></span><span class="mid"><span class="zp">10 票</span></span><span class="right"><span class="rate hot">61.0%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow"><span class="zn">4</span><span class="zz"><span class="zname">狗</span></span><span class="mid"><span class="zp">9 票</span></span><span class="right"><span class="rate cool">43.9%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow seven"><span class="zn">5</span><span class="zz"><span class="zname">鼠</span><span class="znote">开出七肖</span></span><span class="mid"><span class="zp">8 票</span></span><span class="right"><span class="rate near">48.8%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow seven"><span class="zn">6</span><span class="zz"><span class="zname">牛</span><span class="znote">开出七肖</span></span><span class="mid"><span class="zp">7 票</span></span><span class="right"><span class="rate hot">56.1%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow"><span class="zn">7</span><span class="zz"><span class="zname">鸡</span></span><span class="mid"><span class="zp">7 票</span></span><span class="right"><span class="rate cool">41.5%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow"><span class="zn">8</span><span class="zz"><span class="zname">猪</span></span><span class="mid"><span class="zp">7 票</span></span><span class="right"><span class="rate hot">53.7%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow"><span class="zn">9</span><span class="zz"><span class="zname">羊</span></span><span class="mid"><span class="zp">5 票</span></span><span class="right"><span class="rate cool">41.5%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow seven"><span class="zn">10</span><span class="zz"><span class="zname">龙</span><span class="znote">开出七肖</span></span><span class="mid"><span class="zp">4 票</span></span><span class="right"><span class="rate near">46.3%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow"><span class="zn">11</span><span class="zz"><span class="zname">兔</span></span><span class="mid"><span class="zp">2 票</span></span><span class="right"><span class="rate near">48.8%</span><span class="base">基 49.8%</span></span></div>
+      <div class="prow seven"><span class="zn">12</span><span class="zz"><span class="zname">猴</span><span class="znote">开出七肖</span></span><span class="mid"><span class="zp">1 票</span></span><span class="right"><span class="rate near">48.8%</span><span class="base">基 49.8%</span></span></div>
+    </div>
+    <div class="note">口径：占比=该名次位被七肖占据的期数÷41 期；基线=平均七肖数 5.98÷12≈49.8%。高于基线标蓝、低于标金、贴近为黑。</div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>05 名次段复盘</h3><span class="card-note">41 期 · 槽位占据率</span></div>
+    <div style="padding:6px 14px 0">
+      <table>
+        <thead><tr><th>名次段</th><th>七肖次数</th><th>占比</th><th>基线</th><th>倾向</th></tr></thead>
+        <tbody>
+          <tr><td>第1位</td><td>21</td><td>51.2%</td><td>49.8%</td><td class="seg-hit">接近</td></tr>
+          <tr><td>第2–3位</td><td>48</td><td>58.5%</td><td>49.8%</td><td class="seg-hit">偏热</td></tr>
+          <tr><td>第4–6位</td><td>61</td><td>49.6%</td><td>49.8%</td><td>接近</td></tr>
+          <tr><td>第7–9位</td><td>56</td><td>45.5%</td><td>49.8%</td><td class="seg-weak">偏冷</td></tr>
+          <tr><td>第10–12位</td><td>59</td><td>48.0%</td><td>49.8%</td><td>接近</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">占比=段内被占据次数÷(段内位数×41)；基线同为 49.8%。只作描述，不下结论。</div>
+  </div>
+
+</div>
+</body>
+</html>

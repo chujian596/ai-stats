@@ -32,7 +32,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>录单Pro · v61.88-Pro</title>
+<title>录单Pro · v61.89-Pro</title>
 <style>
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1534,7 +1534,7 @@ var OWNER_FP = ['41c40742f50851bc', 'e5690e7d2be068d2', '8efe46d0f9eccc0d'];  //
 function isOwnerDevice(){ try { return OWNER_FP.indexOf(fpOf(DEVICE_ID)) >= 0; } catch(e){ return false; } }
 // 设备白名单：从whitelist.json远程拉取
 // 强制版本检查
-var APP_VER = 'v61.88-Pro';
+var APP_VER = 'v61.89-Pro';
 /* ===== 可观测性：本地错误日志 + 诊断导出 ===== */
 var ERR_KEY = 'ai_err_log_v1';
 var _errMem = null;
@@ -2226,10 +2226,67 @@ function _safeUpdate(v){
       }
     }).catch(function(){});
 })();
-// 生肖映射：号码→生肖
-var NUM2ZODIAC = {};
-[['马',[1,13,25,37,49]],['蛇',[2,14,26,38]],['龙',[3,15,27,39]],['兔',[4,16,28,40]],['虎',[5,17,29,41]],['牛',[6,18,30,42]],['鼠',[7,19,31,43]],['猪',[8,20,32,44]],['狗',[9,21,33,45]],['鸡',[10,22,34,46]],['猴',[11,23,35,47]],['羊',[12,24,36,48]]].forEach(function(z){ z[1].forEach(function(n){ NUM2ZODIAC[n] = z[0]; }); });
-var NUM2ZODIAC_REV = {'马':[1,13,25,37,49],'蛇':[2,14,26,38],'龙':[3,15,27,39],'兔':[4,16,28,40],'虎':[5,17,29,41],'牛':[6,18,30,42],'鼠':[7,19,31,43],'猪':[8,20,32,44],'狗':[9,21,33,45],'鸡':[10,22,34,46],'猴':[11,23,35,47],'羊':[12,24,36,48]};
+/* ===== F-368 生肖按农历春节分界（不是公历 1 月 1 日） =====
+   六合彩生肖每年春节（正月初一）当天开奖起换新生肖：除夕那晚仍是旧生肖。
+   所以 2027-01-01 到 2027-02-05 仍按马（2026 丙午年）算，2027-02-06 起才是羊（丁未年）。
+   LUNAR_NEWYEAR 每年补一行即可（春节公历日期 + 当年生肖）。 */
+var ZODIAC_SEQ = ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
+var LUNAR_NEWYEAR = [
+  {d:'2024-02-10', z:'龙'},
+  {d:'2025-01-29', z:'蛇'},
+  {d:'2026-02-17', z:'马'},
+  {d:'2027-02-06', z:'羊'},
+  {d:'2028-01-26', z:'猴'},
+  {d:'2029-02-13', z:'鸡'},
+  {d:'2030-02-03', z:'狗'},
+  {d:'2031-01-23', z:'猪'},
+  {d:'2032-02-11', z:'鼠'},
+  {d:'2033-01-31', z:'牛'},
+  {d:'2034-02-19', z:'虎'},
+  {d:'2035-02-08', z:'兔'}
+];
+/* 指定日期的生肖年（含春节当天算新年） */
+function zodiacYearOf(dateStr){
+  var d = String(dateStr || '').slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ try{ d = todayStr(); }catch(e){ d = ''; } }
+  var cur = LUNAR_NEWYEAR[0].z;
+  for(var i=0;i<LUNAR_NEWYEAR.length;i++){
+    if(d && d >= LUNAR_NEWYEAR[i].d) cur = LUNAR_NEWYEAR[i].z; else break;
+  }
+  return cur;
+}
+/* 某生肖年的号码表：当年生肖占 1/13/25/37/49，其余按十二生肖逆序排 */
+function _zodMapOf(animal){
+  var idx = ZODIAC_SEQ.indexOf(animal);
+  if(idx < 0) idx = ZODIAC_SEQ.indexOf('马');
+  var map = {}, rev = {};
+  for(var i=0;i<12;i++){
+    var z = ZODIAC_SEQ[(idx - i + 120) % 12];
+    var nums = [1+i, 13+i, 25+i, 37+i];
+    if(i === 0) nums.push(49);
+    rev[z] = nums;
+    for(var j=0;j<nums.length;j++) map[nums[j]] = z;
+  }
+  return { map:map, rev:rev };
+}
+// 生肖映射：号码→生肖（按"今天"所属生肖年）
+var NUM2ZODIAC = {}, NUM2ZODIAC_REV = {};
+var _zodAnimalCur = '';
+function _applyZodiac(animal){
+  var t = _zodMapOf(animal);
+  NUM2ZODIAC = t.map; NUM2ZODIAC_REV = t.rev; _zodAnimalCur = animal;
+}
+// 日期跨过春节就自动换表：每次渲染前调一次，防止 App 常驻后台不重启导致表不切
+function _zodiacRefresh(){
+  try{
+    var want = zodiacYearOf(todayStr());
+    if(want !== _zodAnimalCur) _applyZodiac(want);
+    return want;
+  }catch(e){ return _zodAnimalCur; }
+}
+(function(){ var a = '马'; try{ a = zodiacYearOf(typeof todayStr==='function' ? todayStr() : ''); }catch(e){}
+  _applyZodiac(a);
+})();
 
 // 自动结算：解析开奖结果，自动计算所有命中赔付
 function autoPayout(){
@@ -2288,7 +2345,7 @@ function autoPayout(){
   var allZodiacs = regularZodiacs.concat([specialZodiac]);
   var hitZodiacSet = {};
   allZodiacs.forEach(function(z){ hitZodiacSet[z] = true; });
-  lastDraw = { specialNum, regularNums: [...regularNums], period };
+  lastDraw = { specialNum, regularNums: [...regularNums], period, animal: zodiacYearOf((typeof todayStr==='function') ? todayStr() : '') };
   saveLastDraw();
   // 香港店手动录入开奖时，同步写香港开奖缓存，香港飞单/独立结算才有开奖可用
   if(typeof shop !== 'undefined' && shop === 'B'){
@@ -10942,7 +10999,7 @@ function autoFetchDraw(){
     renderLiveBalls(m.winner_numbers, true);
     if(_pcmp === 0){
       // 同一期重复获取：只刷新显示，不重复结算；这里必须解锁按钮
-      lastDraw = { specialNum: m.winner_numbers[6], regularNums: m.winner_numbers.slice(0,6), period: m.draw };
+      lastDraw = { specialNum: m.winner_numbers[6], regularNums: m.winner_numbers.slice(0,6), period: m.draw, animal: zodiacYearOf((typeof todayStr==='function') ? todayStr() : '') };
       try{ saveLastDraw(); }catch(e){}   // 同期重复获取也要落盘，否则刷新页面开奖记录就没了
       updateDrawInfoBar();
       if(typeof renderOrdersList==='function') renderOrdersList();
@@ -13884,7 +13941,7 @@ function hideSub(code){
   renderAll();
   });
 }
-function saveLastDraw(){ try { if(lastDraw && !lastDraw.drawnOn) lastDraw.drawnOn = todayStr(); if(lastDraw && lastDraw.drawnOn) _savePeriodYear(String(lastDraw.drawnOn).slice(0,4)); localStorage.setItem(sk('lastDraw'), JSON.stringify(lastDraw)); if(lastDraw && lastDraw.period) localStorage.setItem(sk('lastDrawPeriod'), String(lastDraw.period)); if(lastDraw && typeof shop !== 'undefined' && shop === 'A') localStorage.setItem(MAC_DRAW_GLOBAL_KEY, JSON.stringify(lastDraw)); } catch(e){} try{ rememberDraw(lastDraw); }catch(e){} updateDrawInfoBar(); try{ if(typeof renderBallsForStore==='function') renderBallsForStore(); }catch(e){} }
+function saveLastDraw(){ try { if(lastDraw && !lastDraw.drawnOn) lastDraw.drawnOn = todayStr(); if(lastDraw && !lastDraw.animal) lastDraw.animal = zodiacYearOf(lastDraw.drawnOn); if(lastDraw && lastDraw.drawnOn) _savePeriodYear(String(lastDraw.drawnOn).slice(0,4)); localStorage.setItem(sk('lastDraw'), JSON.stringify(lastDraw)); if(lastDraw && lastDraw.period) localStorage.setItem(sk('lastDrawPeriod'), String(lastDraw.period)); if(lastDraw && typeof shop !== 'undefined' && shop === 'A') localStorage.setItem(MAC_DRAW_GLOBAL_KEY, JSON.stringify(lastDraw)); } catch(e){} try{ rememberDraw(lastDraw); }catch(e){} updateDrawInfoBar(); try{ if(typeof renderBallsForStore==='function') renderBallsForStore(); }catch(e){} }
 function macDrawGlobal(){
   try{
     var d = JSON.parse(localStorage.getItem(MAC_DRAW_GLOBAL_KEY) || 'null');
@@ -13952,8 +14009,11 @@ function lxOddsOf(zs){
 function _drawZodiacSet(draw){
   var set = {};
   if(!draw) return set;
+  // F-368：这一期开奖若记了 animal（生肖年），用它自己的生肖表，不受当前日期换表影响
+  var _map = NUM2ZODIAC;
+  try{ if(draw.animal && draw.animal !== _zodAnimalCur) _map = _zodMapOf(draw.animal).map; }catch(e){}
   (draw.regularNums || []).concat([draw.specialNum]).forEach(function(n){
-    var v = typeof NUM2ZODIAC !== 'undefined' ? NUM2ZODIAC[n] : null;
+    var v = typeof _map !== 'undefined' ? _map[n] : null;
     if(Array.isArray(v)) v.forEach(function(z){ if(z) set[z] = true; });
     else if(v) set[v] = true;
   });
@@ -14289,6 +14349,7 @@ function loadMoreCustOrdersByIndex(gi){
   renderOrdersList();
 }
 function renderOrdersList(){
+  try{ _zodiacRefresh(); }catch(e){}
   const box = document.getElementById('ordersList');
   if(!box) return;
   renderHKGlobalModeBtn();
@@ -19590,6 +19651,7 @@ function zdanToggleHint(){
 }
 
 function zdanRender(){
+  try{ _zodiacRefresh(); }catch(e){}
   var orders = zdanLoadOrders();
   var filter = zdanLoadFilter();
   var draw = zdanDraw();

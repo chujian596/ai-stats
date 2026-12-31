@@ -281,6 +281,10 @@
   .zrow .zp{font-size:10.5px;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
   .zrow.seven{background:#eef4ff;border-radius:8px;padding-left:6px;padding-right:6px}
   .zrow.seven .zname{color:var(--blue)}
+  .zrow .pstat{flex:0 0 62px;text-align:right}
+  .zrow .pstat .rate{display:block;font-weight:700;font-size:12.5px;font-variant-numeric:tabular-nums}
+  .zrow .pstat .base{display:block;font-size:9.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .rate.hot{color:var(--blue)} .rate.cool{color:var(--gold)} .rate.near{color:var(--ink)}
   .detail{background:var(--soft);border:1px solid #edf0f5;border-radius:11px;padding:12px 13px;margin-bottom:10px}
   .detail-top{display:flex;align-items:baseline;gap:8px;margin-bottom:9px;flex-wrap:wrap}
   .detail-top .act{font-size:18px;font-weight:800}
@@ -331,6 +335,7 @@
   .seg-table td:first-child{text-align:left}
   .seg-hit{color:var(--green);font-weight:700}
   .seg-weak{color:var(--gold);font-weight:700}
+  .seg-hot{color:var(--blue);font-weight:700}
   .hist{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;margin-top:8px}
   .hist .cell{border:1px solid var(--line);border-radius:8px;padding:6px 2px;text-align:center;background:#fff}
   .hist .cell .r{color:var(--faint);font-size:10px}
@@ -422,7 +427,7 @@
       </div>
     </div>
     <div class="top-actions">
-      <span class="version">v59.20</span>
+      <span class="version">v59.21</span>
       <button class="icon-btn" onclick="loadBase()" aria-label="刷新">↻</button>
       <button class="icon-btn" onclick="openHelp()" aria-label="说明">?</button>
     </div>
@@ -1780,15 +1785,27 @@ function forumPingte(pt){
       var act=x.period===sel.period?' on':'';
       return '<button type="button" class="pchip'+act+'" data-pingte="'+x.period+'">'+x.period+'</button>';
     }).join('');
+    var pl=pt.placement||{};
+    var histRate=pl.histRate||[];
+    var baseLine=pl.baseline!=null?pl.baseline:null;
+    function placCls(rate,base){
+      if(rate==null||base==null) return 'near';
+      if(rate-base>=0.04) return 'hot';
+      if(base-rate>=0.04) return 'cool';
+      return 'near';
+    }
     var rows=sel.order.map(function(z,i){
       var hit=sel.seven.indexOf(z)>=0;
+      var rate=histRate[i];
+      var cls=placCls(rate,baseLine);
+      var baseTxt=fPct(baseLine);
       return '<div class="zrow'+(hit?' seven':'')+'"><span class="zn'+(i===0?' top':'')+'">'+(i+1)+'</span>'
         +'<span class="zz"><span class="zname">'+esc(z)+'</span><span class="znote">'+(hit?'开出七肖':'')+'</span></span>'
-        +'<span class="zp">'+(sel.counts[z]!=null?sel.counts[z]:0)+' 票</span></div>';
+        +'<span class="zp">'+(sel.counts[z]!=null?sel.counts[z]:0)+' 票</span>'
+        +'<span class="pstat"><span class="rate '+cls+'">'+fPct(rate)+'</span><span class="base">基 '+baseTxt+'</span></span></div>';
     }).join('');
-    var pl=pt.placement||{};
     var hist=(pl.hist||[]).map(function(c,i){ return '<div class="cell"><div class="r">'+(i+1)+'</div><div class="c">'+c+'</div></div>'; }).join('');
-    h+='<div class="seg-title">历史复盘 · 全量 '+desc.length+' 期 · 点期号看该期 1-12 榜</div>';
+    h+='<div class="seg-title">历史复盘 · 全量 '+desc.length+' 期 · 点期号看该期 1-12 榜（占比=该名次位开出七肖的期数占比，基线 '+fPct(baseLine)+'）</div>';
     h+='<div class="dim-tabs">'+chips+'</div>';
     h+='<div class="detail" style="margin:8px 0"><span class="seq-no">#'+sel.period+'</span><span class="act">开出七肖：'+esc(sel.seven.join('、'))+'</span><span class="num">特码 '+(sel.specialNum!=null?String(sel.specialNum).padStart(2,'0'):'—')+'</span></div>';
     h+='<div class="rank-list">'+rows+'</div>';
@@ -1796,7 +1813,7 @@ function forumPingte(pt){
       h+='<div class="seg-title">七肖落位分布（各名次位被开出肖占据的期数）</div><div class="hist">'+hist+'</div>';
     }
   }
-  h+='<div class="method"><b>口径：</b>本榜只统计论坛帖里标「平特/平肖」的条目，按生肖计数排序；开出=6 平码肖 ∪ 特肖共七肖，直接看七肖落在 1-12 榜的哪些位置，不做 TopN 命中判定、不配随机基线。与 192 站站次平特台账是两套票，不相加、不混算。样本 &lt;30 标待定，&lt;45 期 REVIEW。</div></section>';
+  h+='<div class="method"><b>口径：</b>本榜只统计论坛帖里标「平特/平肖」的条目，按生肖计数排序；开出=6 平码肖 ∪ 特肖共七肖，看七肖落在 1-12 榜的哪些位置。占比为槽位占据率，对照随机基线（平均七肖数/12），高于基线标蓝、低于标金，只作描述、不做 TopN 命中判定。与 192 站站次平特台账是两套票，不相加、不混算。样本 &lt;30 标待定，&lt;45 期 REVIEW。</div></section>';
   return h;
 }
 
@@ -1816,16 +1833,25 @@ function forumBands(v,pt){
   if(v.rankBands){ h+='<div class="seg-title">论坛共识榜（'+v.rankBands.n+' 期）· 拥挤分排序</div>'+bandTable(v.rankBands); }
   if(pt&&pt.placement){
     var pb=pt.placement.bands||[];
-    var pRows=pb.map(function(x){ return '<tr><td>'+esc(x.label)+'</td><td>'+x.hits+'</td></tr>'; }).join('');
-    h+='<div class="seg-title">论坛平特榜（'+pt.placement.n+' 期）· 七肖落位次数（不判命中）</div>'
-      +'<table class="seg-table"><thead><tr><th>名次段</th><th>七肖出现次数</th></tr></thead><tbody>'+pRows+'</tbody></table>';
+    function placTend(rate,base){
+      if(rate==null||base==null) return ['','接近'];
+      if(rate-base>=0.04) return ['seg-hot','偏热'];
+      if(base-rate>=0.04) return ['seg-weak','偏冷'];
+      return ['','接近'];
+    }
+    var pRows=pb.map(function(x){
+      var t=placTend(x.rate,x.baseline);
+      return '<tr><td>'+esc(x.label)+'</td><td>'+x.hits+'</td><td>'+fPct(x.rate)+'</td><td>'+fPct(x.baseline)+'</td><td class="'+t[0]+'">'+t[1]+'</td></tr>';
+    }).join('');
+    h+='<div class="seg-title">论坛平特榜（'+pt.placement.n+' 期）· 七肖落位 · 槽位占据率对照基线</div>'
+      +'<table class="seg-table"><thead><tr><th>名次段</th><th>七肖次数</th><th>占比</th><th>基线</th><th>倾向</th></tr></thead><tbody>'+pRows+'</tbody></table>';
   }
   if(v.rankBands&&v.rankBands.hist){
     h+='<div class="seg-title">共识榜 · 实开名次分布（每期实开肖排第几）</div><div class="hist">'
       +v.rankBands.hist.map(function(c,i){ return '<div class="cell'+(i<3?' lead':'')+'"><div class="r">'+(i+1)+'</div><div class="c">'+c+'</div></div>'; }).join('')
       +'</div>';
   }
-  h+='<div class="method">分段后每段样本很小（后段仅 5 次上下），<b>只看倾向、不下定论</b>；样本 &lt;30 待定，&lt;45 期 REVIEW。共识榜信号集中在前 3、后段偏冷；平特榜只看七肖落位分布，不做命中判定。</div></section>';
+  h+='<div class="method">分段后每段样本很小（后段仅 5 次上下），<b>只看倾向、不下定论</b>；样本 &lt;30 待定，&lt;45 期 REVIEW。共识榜信号集中在前 3、后段偏冷；平特榜占比为槽位占据率，对照随机基线，偏热/偏冷仅作描述。</div></section>';
   return h;
 }
 
