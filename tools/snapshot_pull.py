@@ -568,6 +568,10 @@ def main():
         "failed_not_updated": [_fail_tag(b) for b in bad_update],
     }
     os.makedirs(os.path.join(BASE, 'snapshots'), exist_ok=True)
+    if (not issue) and not ok:
+        # 站方本期尚未放料、未探到待开期号：不写空快照，避免冲掉既有在册名册；沿用最近有效快照。
+        print('NO_NEW_PERIOD 站方尚未放料，未写空快照，沿用最近有效快照')
+        return None
     path = os.path.join(BASE, 'snapshots', f"snapshot-{issue}-{now.strftime('%H%M')}.json")
     json.dump(snap, open(path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('SNAPSHOT', path)
