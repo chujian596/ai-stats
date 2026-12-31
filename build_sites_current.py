@@ -91,4 +91,5 @@ for key, rec in (latest.get('sites') or {}).items():
 out = {'period': issue, 'updatedAt': latest.get('generated_at',''), 'sites': sites}
 (ROOT/'data'/'sites-current.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',',':')), encoding='utf-8')
 print(f'sites-current.json: {len(sites)} sites, period {issue}, updated {out["updatedAt"]}')
-print('sample', sites[0]['id'], sites[0]['kill3'], sites[0]['kill6'])
+if sites:
+    print('sample', sites[0]['id'], sites[0]['kill3'], sites[0]['kill6'])
