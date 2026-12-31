@@ -53,6 +53,7 @@ data/max-zodiac-ledger.json
 data/site-registry.json
 data/site-directory.json
 data/site-aliases.json
+data/latest-period.json
 data/current-recommend.json
 data/zodiac-position-stats.json
 data/kill-rank-stats.json
@@ -64,12 +65,22 @@ data/size-ledger.json
 data/parity-ledger.json
 data/change-ledger.json
 data/draws-recent.json
+data/periods.json
+data/six-zodiac-ledger.json
+data/seven-zodiac-ledger.json
 data/quality-report.json
 data/closure-report.json
 data/rank-position-stats.json
 data/analytics.json
 data/zodiac-rank-validation.json
 $(ls data/closure-report-*.json 2>/dev/null | tr '\n' ' ')
+$(ls data/forum-*.json 2>/dev/null | tr '\n' ' ')
+$(ls data/tpl-*.json 2>/dev/null | tr '\n' ' ')
+$(ls data/ratio-*.json 2>/dev/null | tr '\n' ' ')
+$(ls data/three-*.json 2>/dev/null | tr '\n' ' ')
+$(ls data/pingte-*.json 2>/dev/null | tr '\n' ' ')
+$(ls data/cross-*.json 2>/dev/null | tr '\n' ' ')
+$(ls data/archive-report-*.json 2>/dev/null | tr '\n' ' ')
 data/source-registry.json
 data/site-performance.json
 data/engine.json
