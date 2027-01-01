@@ -510,14 +510,14 @@ function renderPending(){
   var rank=document.getElementById('pendRank');
   var wrap=document.getElementById('pendTableWrap');
   if(PEND.status!=='pending'){
-    title.textContent='第'+PEND.period+'期 · 资料待抓取';
+    title.textContent=(PEND.periodLabel||('第'+PEND.period+'期'))+' · 资料待抓取';
     sub.textContent='开奖前各站快照入库后，这里会自动显示该期待开期的首肖排行与逐站九肖；开奖对账后并入下方复盘台账。';
     rank.innerHTML=''; wrap.style.display='none';
     return;
   }
   var sites=(PEND.sites||[]).filter(function(s){return tierAllowed(s)&&s.status==='有九肖'&&s.zodiacs&&s.zodiacs.length;});
   var carryNine=sites.filter(function(s){return s.carried;}).length;
-  title.textContent='待开期推荐 · 第'+PEND.period+'期（待开奖 · 未对账）';
+  title.textContent='待开期推荐 · '+(PEND.periodLabel||('第'+PEND.period+'期'))+'（待开奖 · 未对账）';
   var prev=PEND.prevSnapshot||{};
   var miss=PEND.missingStations||[];
   var subTxt='快照时间 '+(PEND.updatedAt||'—')+' · 本轮新料 '+(sites.length-carryNine)+' 站有九肖';
@@ -646,7 +646,7 @@ function buildSelect(){
   sel.innerHTML='';
   if(PEND){
     var op=document.createElement('option');
-    op.value='pending'; op.textContent='待开 · 第'+PEND.period+'期（未开奖）';
+    op.value='pending'; op.textContent='待开 · '+(PEND.periodLabel||('第'+PEND.period+'期'))+'（未开奖）';
     sel.appendChild(op);
   }
   issues.slice().reverse().forEach(function(i){var o=document.createElement('option');o.value=i;o.textContent='第'+i+'期';sel.appendChild(o);});
@@ -796,7 +796,8 @@ function render(){
   document.getElementById('ruleNote').textContent='更新时间：'+(LG.updated_at||'—')+'　口径：'+(LG.rule||'—');
   var lastIssue=issues[issues.length-1];
   var nextIssue=PEND?PEND.period:(parseInt(lastIssue,10)+1);
-  document.getElementById('issueNote').textContent='台账/快照期号 '+lastIssue+' · 待开 '+nextIssue;
+  var nextLabel=PEND?(PEND.periodLabel||String(PEND.period)):String(nextIssue);
+  document.getElementById('issueNote').textContent='台账/快照期号 '+lastIssue+' · 待开 '+nextLabel;
   renderRank(cur);
   renderPeriodCard(cur,per);
 }

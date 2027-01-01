@@ -581,6 +581,9 @@ function esc(s){
   });
 }
 function fmtTime(s){ return String(s||'').replace('T',' ').slice(0,16); }
+// 期号展示：优先读后端复合号拆分出的短号/标签，旧数据回退 period 原始值
+function perShort(c){ return (c && c.periodShort) ? String(c.periodShort) : String((c && c.period) || '—'); }
+function perLabel(c){ return (c && c.periodLabel) ? String(c.periodLabel) : ('第 ' + String((c && c.period) || '—') + ' 期'); }
 function seqTag(s){return (s && s.seq)?'<span class="seq-no">#'+esc(s.seq)+'</span>':'';}
 function num(n){ return Number(n||0); }
 
@@ -1043,10 +1046,11 @@ function retryIntensity(){
   if(per) loadIntensity(per);
 }
 function intensitySection(per){
+  var pl=perLabel(state.current), ps=perShort(state.current);
   var rt=state.ratio, f=state.forum, c=state.core;
   var h='<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">01</span><h3>本期数据 · 推杀强度</h3></div><span class="card-note">论坛推杀 × 站方核心杀</span></div>';
   if(state.intensityLoading){
-    h+='<div class="loading-box"><div class="spinner"></div><div class="loading-step">正在读取第 '+esc(per)+' 期推杀强度</div></div>';
+    h+='<div class="loading-box"><div class="spinner"></div><div class="loading-step">正在读取第 '+esc(pl)+' 期推杀强度</div></div>';
     h+='<div class="method"><b>这一节是什么：</b>旧版“本期数据”里的相对强度，把论坛推票和杀票归一后分四档；不是开奖概率。</div>';
     h+='</section>'; return h;
   }
@@ -1070,7 +1074,7 @@ function intensitySection(per){
   var sumRec=rt.sumRec||0, sumKill=rt.sumKill||0;
   var avgRec=Math.round(sumRec/12), avgKill=(sumKill/12).toFixed(1);
   h+='<div class="intensity-meta">'
-    +'<span class="tag">第 '+esc(per)+' 期</span>'
+    +'<span class="tag">第 '+esc(pl)+' 期</span>'
     +'<span class="tag">论坛 '+totalPosts+'/'+totalFetched+' 条</span>'
     +'<span class="tag">推 '+sumRec+' · 杀 '+sumKill+'</span>'
     +'<span class="tag">核心杀 '+(coreDen?coreDen+'/'+coreSites+' 站':'未生成')+'</span>'
@@ -1131,6 +1135,7 @@ function renderNow(){
     return;
   }
   var per=cur.period|| (state.latest&&state.latest.period) || '';
+  var perS=perShort(cur), perL=perLabel(cur);
   var st=statusOf(per);
   if(state.failed.official){ st={label:'开奖记录读取失败', detail:'上期特码/生肖没读下来，点下方重试', cls:'pending'}; }
   var sites=cur.sites, cov=cur.coverage||{};
@@ -1146,10 +1151,10 @@ function renderNow(){
   var covLine=[['平特',cov.pingte||siteDen(sites,'pingte')],['波色',cov.wave||siteDen(sites,'wave')],['尾数',cov.tail||siteDen(sites,'tail')],['头数',cov.head||siteDen(sites,'head')],['大小',cov.size||siteDen(sites,'size')],['单双',cov.parity||siteDen(sites,'parity')]]
     .map(function(x){ return x[0]+' '+x[1]; }).join(' · ');
 
-  setTopKpis(per,sites.length,nineDen,killDen,cov.pingte||siteDen(sites,'pingte'));
+  setTopKpis(perS,sites.length,nineDen,killDen,cov.pingte||siteDen(sites,'pingte'));
 
   var h='<div class="hero">'
-    +'<div class="hero-top"><div><div class="kicker">本期资料 · ISSUE '+esc(per)+'</div><h2>第 '+esc(per)+' 期资料总览</h2></div>'
+    +'<div class="hero-top"><div><div class="kicker">本期资料 · ISSUE '+esc(perS)+'</div><h2>'+esc(perL)+' 资料总览</h2></div>'
     +'<div class="status '+st.cls+'"><i></i>'+st.label+'</div></div>'
     +'<div class="hero-sub">'+st.detail+'　数据截止 '+esc(fmtTime(cur.updatedAt))+'　来源 '+esc(cur.source||'同期快照合并')+(state.failed.official?'　<button class="retry" onclick="reloadOfficial()">重试开奖记录</button>':'')+'</div>'
     +'<div class="kpis">'
@@ -1219,7 +1224,7 @@ function closurePeriodBar(c){
   var cur=(c&&c.period)||'';
   return '<div class="period-bar"><span class="period-label">选期</span>'+list.map(function(p){
     var act=(String(p.period)===String(cur))?' active':'';
-    return '<button type="button" class="period-chip'+act+'" data-p="'+esc(p.period)+'"><b>'+esc(p.period)+'</b><span>'+(p.drawn?esc(p.drawn):esc(p.changes)+'改')+'</span></button>';
+    return '<button type="button" class="period-chip'+act+'" data-p="'+esc(p.period)+'"><b>'+esc(perShort(p))+'</b><span>'+(p.drawn?esc(p.drawn):esc(p.changes)+'改')+'</span></button>';
   }).join('')+'</div>';
 }
 function selectClosurePeriod(p){
@@ -1247,7 +1252,7 @@ function closureSection(){
   var cov=c.coverage||{};
   var drawn=(c.drawn&&c.drawn.specialNum)?(c.drawn.specialNum+' '+c.drawn.specialZod):'';
   var h='<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">08</span><h3>资料闭环 · 分段报告</h3></div>'
-    +'<span class="card-note">第 '+esc(c.period)+' 期 · '+done.length+'/4 段 · 并集 '+esc(c.unionSites||0)+' 站</span></div>'
+    +'<span class="card-note">'+esc(perLabel(c))+' · '+done.length+'/4 段 · 并集 '+esc(c.unionSites||0)+' 站</span></div>'
     +closurePeriodBar(c);
   if(!done.length){
     h+='<div class="closure-note">本期资料还没出，四段都未执行；等首段抓取后这里自动填。</div></div>';
