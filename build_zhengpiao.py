@@ -17,6 +17,7 @@
     -> ai-stats/data/zhengpiao-<期>.json + zhengpiao.html 内联 DATA
 """
 import argparse, csv, datetime, io, json, os, re, shutil, sys
+import period_key as PK
 from collections import Counter
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -62,37 +63,58 @@ def load_history():
 
 
 def sync_draw_latest(hist):
-    """draw-latest 已更新、official-history 还没补时，先把最新一期接进来。"""
+    """draw-latest 已更新、official-history 还没补时，先把最新一期接进来。
+
+    跨年修正：原来用 `q not in hist` 判存在，2027 第 1/2 期会撞 2026 同号期而被判「已存在」，
+    新年度开奖永远进不了库。改成按 (年份, 期号) 判重，写入用 PK 复合号键（2027001）。
+    """
     p = os.path.join(ROOT, "draw-latest.json")
     if not os.path.exists(p):
         return None
     d = json.load(open(p, encoding="utf-8")).get("macao") or {}
     q = int(d.get("draw") or 0)
     nums = d.get("numbers") or []
-    if q and q not in hist and len(nums) == 7:
-        dt = datetime.datetime.fromisoformat(d.get("drawn_at", "")).date() if d.get("drawn_at") else datetime.date.today()
-        seg = seg_of(dt)
-        hist[q] = {"specialNum": nums[6], "specialZod": zodiac(nums[6], seg), "all": nums}
-        return q
-    return None
+    if not q or len(nums) != 7:
+        return None
+    dt = datetime.datetime.fromisoformat(d.get("drawn_at", "")).date() if d.get("drawn_at") else datetime.date.today()
+    year = int(d.get("year") or dt.year)
+    if PK.hist_rec(hist, q, year):
+        return None
+    seg = seg_of(dt)
+    PK.hist_set(hist, q, {"specialNum": nums[6], "specialZod": zodiac(nums[6], seg),
+                          "all": nums, "drawnOn": dt.isoformat()}, year)
+    return q
 
 
 def append_sequence(hist, seq_path):
+    """把开奖库里还未进序列的期追加到 943 期序列 CSV。
+
+    跨年修正：原来 `range(last_q+1, max(hist)+1)`，max(hist) 变成复合号 2027001 会撑爆循环；
+    且新年度期号会沿用上年末 +1（推成 366）。改为逐日推进 + 跨年把期号重置为 1。
+    """
     rows = list(csv.reader(open(seq_path, encoding="utf-8-sig")))
     last_q = int(rows[-1][1])
     last_date = datetime.date.fromisoformat(rows[-1][2])
+    last_year = int(rows[-1][0]) if str(rows[-1][0]).isdigit() else last_date.year
+    y_latest, p_latest, _c = PK.hist_latest(hist)
+    if not p_latest:
+        return 0
     added = 0
-    for q in range(last_q + 1, max(hist) + 1):
-        rec = hist.get(q)
+    d, q = last_date, last_q
+    while (last_year, q) != (y_latest, p_latest):
+        d = d + datetime.timedelta(days=1)
+        if d.year != last_year:
+            q, last_year = 1, d.year      # 跨年：新年第 1 期
+        else:
+            q += 1
+        rec = PK.hist_rec(hist, q, d.year)
         if not rec:
-            raise SystemExit(f"official-history 缺 {q} 期，无法出下一期")
-        d = last_date + datetime.timedelta(days=q - last_q)
+            raise SystemExit(f"official-history 缺 {d.year} 年第 {q} 期（{d.isoformat()}），无法出下一期")
         seg = seg_of(d)
         alln = rec["all"]
         ping = " ".join(f"{n:02d}{zodiac(n, seg)}" for n in alln[:6])
         te = alln[6]
-        rows.append(["2026" if d.year == 2026 else str(d.year), str(q), d.isoformat(),
-                     seg, ping, f"{te:02d}{zodiac(te, seg)}"])
+        rows.append([str(d.year), str(q), d.isoformat(), seg, ping, f"{te:02d}{zodiac(te, seg)}"])
         added += 1
     if added:
         with open(seq_path, "w", newline="", encoding="utf-8") as f:
@@ -340,7 +362,8 @@ def main():
     seq, added = ensure_engine(hist)
     # 取 q 期日期：上一期日期 + 1
     seqrows = list(csv.reader(open(seq, encoding="utf-8")))
-    lastrow = next(r for r in seqrows if r[0] == "2026" and int(r[1]) == latest)
+    # 跨年：latest 已是复合号（2027001），不能再按「2026 + 纯号」找行；序列末行就是最新期
+    lastrow = seqrows[-1]
     target_date = datetime.date.fromisoformat(lastrow[2]) + datetime.timedelta(days=target - latest)
     print(f"引擎序列补 {added} 期；目标 {target} 期（{target_date}）")
     g = run_engine(target_date)

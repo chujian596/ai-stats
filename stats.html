@@ -427,7 +427,7 @@
       </div>
     </div>
     <div class="top-actions">
-      <span class="version">v59.21</span>
+      <span class="version">v59.22</span>
       <button class="icon-btn" onclick="loadBase()" aria-label="刷新">↻</button>
       <button class="icon-btn" onclick="openHelp()" aria-label="说明">?</button>
     </div>
@@ -625,9 +625,32 @@ function fetchJson(path, timeout, tries){
 }
 function safe(p){ return p.catch(function(){ return null; }); }
 
+function officialOf(per, year){
+  // 2027-01-02 修：跨年后同号期撞车。优先按「年4+期3」复合号（2027001）查，
+  // 纯号只在年份吻合时才认；2027 第 2 期不会读到 2026 年第 2 期。
+  var a=state.official||{};
+  var n=Number(String(per||'').replace(/^0+/,''));
+  var y=Number(year||new Date().getFullYear());
+  if(!n) return a[per]||null;
+  var c=a[String(y*1000+n)];
+  if(c && (!c.year || Number(c.year)===y)) return c;
+  var o=a[n]||a[String(n)];
+  if(o && Number(o.year||2026)===y) return o;
+  return null;
+}
 function statusOf(per){
-  var o=state.official[per]||state.official[String(per)];
-  if(o && o.specialZod) return {label:'已开奖', detail:'特码 '+o.specialNum+' · '+o.specialZod, cls:'ok'};
+  // 2027-01-02 修：按年度复合号取开奖，年份不符一律当未开奖（见 officialOf）。
+  var o=officialOf(per);
+  if(o && o.specialZod){
+    var curY=new Date().getFullYear();
+    var oy=o.year?Number(o.year):2026;   // 老记录（本轮之前写入的 2026 数据）没有 year 字段
+    if(oy===curY) return {label:'已开奖', detail:'特码 '+o.specialNum+' · '+o.specialZod, cls:'ok'};
+    return {label:'待开奖', detail:'新年度第 '+Number(String(per).replace(/^0+/,''))+' 期，开奖前资料口径', cls:'pending'};
+  }
+  var _old=(state.official||{})[Number(String(per).replace(/^0+/,''))];
+  if(_old&&_old.specialZod&&Number(_old.year||2026)!==new Date().getFullYear()){
+    return {label:'待开奖', detail:'新年度第 '+Number(String(per).replace(/^0+/,''))+' 期，开奖前资料口径', cls:'pending'};
+  }
   return {label:'待开奖', detail:'开奖前资料口径', cls:'pending'};
 }
 function countZodiac(sites, field){

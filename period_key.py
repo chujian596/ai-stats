@@ -170,3 +170,83 @@ def zodiac_seg(d):
 def zod_of(num, seg):
     """号码 -> 当年生肖。seg 为 zodiac_seg 返回的基准生肖。"""
     return Z[(Z.index(seg) - (num - 1) % 12) % 12]
+
+
+# ===== 开奖库 official-history 读取（跨年撞号） =====
+# 约定：2026 及以前的记录用纯号键（'1'..'365'，无 year 字段时按 DEFAULT_YEAR 认）；
+# 2027 起用 7 位复合号键（'2027001'）。同号期不再互相覆盖。
+
+def hist_year(key, rec):
+    """开奖库单条记录的所属年度。"""
+    try:
+        if isinstance(rec, dict) and rec.get("year"):
+            return int(rec["year"])
+    except Exception:
+        pass
+    s = str(key)
+    if s.isdigit() and len(s) >= 6:
+        return int(s[:4])
+    return DEFAULT_YEAR
+
+
+def hist_rec(hist, period, year=None):
+    """按期号取开奖记录，兼容纯号（=DEFAULT_YEAR）与 7 位复合号。
+
+    period: 1..365（纯号）或 2027001（复合号）；year 可显式指定归属年。
+    年份不符一律返回 None —— 跨年后 2027 第 2 期绝不能读到 2026 第 2 期。
+    """
+    if not isinstance(hist, dict) or period is None:
+        return None
+    s = str(period).strip()
+    if not s.isdigit():
+        return None
+    p = int(s) % 1000 if len(s) >= 6 else int(s)
+    y = int(year) if year else (int(s) // 1000 if len(s) >= 6 else None)
+    # 1) 复合号直接命中
+    if y:
+        for k in (str(y * 1000 + p), y * 1000 + p):
+            if k in hist:
+                return hist[k]
+    # 2) 纯号键：年份要对得上
+    for k in (str(p), p):
+        if k in hist:
+            rec = hist[k]
+            if y is None or hist_year(k, rec) == y:
+                return rec
+    # 3) 扫一遍 7 位复合号
+    for k, v in hist.items():
+        ks = str(k)
+        if ks.isdigit() and len(ks) >= 6 and int(ks) % 1000 == p:
+            if y is None or hist_year(k, v) == y:
+                return v
+    return None
+
+
+def hist_set(hist, period, rec, year=None):
+    """写入一条开奖记录，并返回实际使用的键（跨年用复合号，同年用纯号）。"""
+    s = str(period).strip()
+    p = int(s) % 1000 if len(s) >= 6 else int(s)
+    y = int(year) if year else (int(s) // 1000 if len(s) >= 6 else None) or DEFAULT_YEAR
+    key = str(p) if y == DEFAULT_YEAR else str(y * 1000 + p)
+    rec = dict(rec or {})
+    rec["year"] = y
+    # 内存里与 load_history() 的 int 键保持一致，避免 int/str 混键让 max()/sorted() 崩
+    hist[int(key)] = rec
+    return key
+
+
+def hist_latest(hist):
+    """返回 (year, period, composite) —— 开奖库里最新一期（跨年按复合号比大小）。"""
+    best = None
+    if not isinstance(hist, dict):
+        return None, None, 0
+    for k, v in hist.items():
+        ks = str(k)
+        if not ks.isdigit():
+            continue
+        y = hist_year(k, v)
+        p = int(ks) % 1000 if len(ks) >= 6 else int(ks)
+        c = y * 1000 + p
+        if best is None or c > best[2]:
+            best = (y, p, c)
+    return best or (None, None, 0)

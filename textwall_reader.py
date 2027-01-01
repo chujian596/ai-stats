@@ -16,6 +16,7 @@
   reconcile : 只用已落盘的解析结果重算统计（不重新下载）
 """
 import json, os, re, subprocess, sys, time, datetime, base64, hashlib
+import period_key as PK
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RULES = os.path.join(ROOT, "textwall-rules.json")
@@ -233,7 +234,7 @@ def reconcile_columns(columns, official):
         hit = miss = unresolved = 0
         mismatch = []
         for r in c["rows"]:
-            off = official.get(str(r["period"]))
+            off = PK.hist_rec(official, r["period"], datetime.date.today().year)
             off_zod = off["specialZod"] if off else None
             r["officialZod"] = off_zod
             v = judge(c["kind"], r["zods"], off_zod)

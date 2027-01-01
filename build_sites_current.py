@@ -15,7 +15,10 @@ def zchars(v):
 def load(p):
     return json.loads(Path(p).read_text(encoding='utf-8'))
 
+import period_key as PK
+import datetime as _dt
 official = load(ROOT/'official-history.json')
+_CUR_YEAR = _dt.date.today().year
 try:
     removed = set(load(ROOT/'data/removed-sites.json').get('sites', []))
 except Exception:
@@ -64,7 +67,7 @@ for key, rec in (latest.get('sites') or {}).items():
     def score(col):
         hit=miss=0
         for p, v in (h.get(col) or {}).items():
-            off = official.get(str(p))
+            off = PK.hist_rec(official, p, _CUR_YEAR)   # 跨年：2027 第 2 期绝不能读到 2026 第 2 期
             if not off or not off.get('specialZod'): continue
             sp = off['specialZod']
             if col in ('杀特3肖','杀特6肖'):

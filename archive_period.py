@@ -16,11 +16,17 @@ ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def load_last_drawn_period():
-    """读开奖库 official-history.json，返回最新已开奖期号（int）；读不到返回 None。"""
+    """读开奖库，返回最新已开奖期号。
+
+    跨年修正：原来 max(纯期号) —— 2027 第 1 期进来后仍会返回 365，
+    新年度期永远被当「未开奖」。现按复合号取最新：2026 及以前返回纯号，新年返回 2027001。
+    """
     try:
         off = json.load(open(os.path.join(ROOT_DIR, "official-history.json"), encoding="utf-8"))
-        ks = [int(k) for k in off.keys() if str(k).isdigit()]
-        return max(ks) if ks else None
+        y, p, c = PK.hist_latest(off)
+        if not c:
+            return None
+        return p if y == PK.DEFAULT_YEAR else c
     except Exception:
         return None
 
@@ -176,7 +182,7 @@ def main():
 
     last_drawn = load_last_drawn_period()
     # 跨年感知：已结算期复合号 → 下一期复合号（跨年自动回到新年第 1 期），不再纯号 +1 推成 366。
-    settled_comp = PK.to_composite(last_drawn, year=PK.DEFAULT_YEAR) if last_drawn else 0
+    settled_comp = PK.to_composite(last_drawn) if last_drawn else 0
     next_comp = PK.next_composite(settled_comp, datetime.datetime.now()) if settled_comp else 0
     target = (next_comp % 1000) if next_comp else None
 

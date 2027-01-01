@@ -19,6 +19,7 @@ import json, os, sys, glob, re, datetime
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from json_safe import load_json_safe, atomic_write_json
+import period_key as PK
 
 ROOT = Path(__file__).resolve().parent
 PARENT = ROOT.parent
@@ -254,7 +255,7 @@ def main():
         issues = [k for k in hist_all if find_snapshots(k)[0]]
 
     for issue in sorted(issues, key=int):
-        hist = hist_all.get(str(issue)) or hist_all.get(int(issue))
+        hist = PK.hist_rec(hist_all, issue, datetime.date.today().year)   # 跨年：不读上年同号期
         if not hist:
             print(f"  {issue}期: 历史缺失，跳过")
             continue

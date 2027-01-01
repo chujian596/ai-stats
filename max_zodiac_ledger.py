@@ -20,6 +20,7 @@ import json, os, sys, glob, datetime, re
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from json_safe import load_json_safe, atomic_write_json
+import period_key as PK
 
 BASE = "/home/user/Doubao/chats/36344898080638210"
 LEDGER = os.path.join(BASE, "max-zodiac-ledger.json")
@@ -305,7 +306,7 @@ def main():
         sys.exit(1)
 
     for issue in sorted(issues, key=int):
-        hist = hist_all.get(issue)
+        hist = PK.hist_rec(hist_all, issue, datetime.date.today().year)   # 跨年：不读上年同号期
         if not hist:
             print(f"  {issue}期: 历史缺失，跳过")
             continue

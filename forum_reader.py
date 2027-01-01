@@ -16,6 +16,7 @@
   reconcile : 只用已落盘详情缓存重算统计（不重新下载）
 """
 import json, os, re, subprocess, sys, time, datetime, html, hashlib
+import period_key as PK
 
 BASE = "https://ismkog.xn--n8jaf0byahm4a2c4cybyssjl201en76e.xn--q9jyb4c:21044"
 UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15"
@@ -235,7 +236,7 @@ def reconcile(columns, official):
         hit = miss = unresolved = 0
         mismatch = []
         for r in c["rows"]:
-            off = official.get(str(r["period"]))
+            off = PK.hist_rec(official, r["period"], datetime.date.today().year)
             off_zod = off["specialZod"] if off else None
             r["officialZod"] = off_zod
             v = judge(c["kind"], r["zods"], off_zod)

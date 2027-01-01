@@ -297,7 +297,7 @@ def period_report(issue):
         kil = eval(kil) if kil.startswith('{') else {}
 
     hist = load(os.path.join(ROOT, 'official-history.json'), {}) or {}
-    drawn = hist.get(str(issue)) or {}
+    drawn = PK.hist_rec(hist, issue, datetime.now().year) or {}   # 跨年：不读上年同号期
 
     lp = load(os.path.join(DATA, 'latest-period.json'), {}) or {}
     cf = gh = ''
