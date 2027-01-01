@@ -20,15 +20,22 @@ def load(p):
     return json.loads(Path(p).read_text(encoding='utf-8'))
 
 
+def _comp(draws, k):
+    """期号排序键：优先 full_issue 复合号（年×1000+期），跨年新期不再被纯号挤掉；缺失回退纯号。"""
+    fi = draws.get(k, {}).get('full_issue')
+    return int(fi) if str(fi).isdigit() else int(k)
+
+
 def main():
     draws = load(DRAW)
-    issues = sorted((int(k) for k in draws.keys() if str(k).isdigit()))
-    recent = issues[-RECENT_N:]
+    issues_keys = [k for k in draws.keys() if str(k).isdigit()]
+    issues_keys.sort(key=lambda k: _comp(draws, k))
+    recent = issues_keys[-RECENT_N:]
 
     periods = []
     latest_at = ''
     for iss in reversed(recent):
-        v = draws[str(iss)]
+        v = draws[iss]
         meta = {m['n']: m for m in v.get('meta', [])}
         plains = v.get('plains') or []
         sp = v.get('special')
@@ -51,7 +58,7 @@ def main():
             numbers.append(cell(sp, True))
         sp_meta = meta.get(sp, {})
         periods.append({
-            'issue': iss,
+            'issue': int(iss),
             'special': sp,
             'specialZodiac': sp_meta.get('zodiac') or v.get('special_zodiac'),
             'specialWave': sp_meta.get('wave'),
