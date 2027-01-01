@@ -4,11 +4,13 @@
 wanpz-h2 / wanpz-h9 / bdmijg
 """
 import requests, re, base64, zlib, json, os, sys, time, glob
-from datetime import datetime
+from datetime import datetime, date
 from concurrent.futures import ThreadPoolExecutor
 
 requests.packages.urllib3.disable_warnings()
 BASE = "/home/user/Doubao/chats/36344898080638210"
+sys.path.insert(0, os.path.join(BASE, "ai-stats"))
+import period_key as PK
 HEAD = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15"}
 ZODIAC = "鼠牛虎兔龙蛇马羊猴鸡狗猪"
 # 掉站回补规矩：上一版有票、本轮漏抓的站，先重试，再兜底沿用当天上一版；跨期不补
@@ -91,6 +93,31 @@ def _settled_period():
         return max(iss) if iss else 0
     except Exception:
         return 0
+
+
+def _target_period():
+    """当期资料期：读 latest-period.json 系统指针，返回 (短号, 复合号)。读不到返回 (0, 0)。"""
+    try:
+        d = json.load(open(os.path.join(BASE, "ai-stats", "data", "latest-period.json"), encoding="utf-8"))
+        p = int(d.get("period") or 0)
+    except Exception:
+        p = 0
+    if not p:
+        return 0, 0
+    y = date.today().year
+    return p, y * 1000 + p
+
+
+def _comp_of(issue, target_pure):
+    """站方纯期号 → 年度感知复合号。
+
+    与当期目标同号判当年；其余纯号（旧年末大期号 360+）默认归历史年 DEFAULT_YEAR。
+    历史 JSON 无年度字段、站方 issues 上下文不足时，不靠当前日历年硬推断旧期。
+    """
+    if issue is None:
+        return 0
+    y = date.today().year if target_pure and int(issue) == int(target_pure) else PK.DEFAULT_YEAR
+    return y * 1000 + int(issue)
 
 
 def hourly_hash():
@@ -305,7 +332,7 @@ def pull_bdmijg(jsid, target_issue=None):
         if '更新' in name or '更新' in val:
             continue
         counts[iss] = counts.get(iss, 0) + 1
-    target = target_issue or max((int(k) for k in counts), default=0)
+    target = int(target_issue) if target_issue else max((int(k) for k in counts), default=0)
     cols = {}
     for iss, name, val in pairs:
         if int(iss) != target:
@@ -353,6 +380,8 @@ def main():
 
     from collections import Counter
     settled = _settled_period()
+    settled_comp = PK.to_composite(settled, year=PK.DEFAULT_YEAR) if settled else 0
+    target_pure, target_comp = _target_period()
 
     def _iss(r):
         try:
@@ -361,15 +390,18 @@ def main():
             return None
 
     ok_iss = [i for r in results if 'columns' in r for i in (_iss(r),) if i is not None]
-    future_iss = [i for i in ok_iss if i > settled]
-    # 目标期定向：存在已翻到下期(>settled)的料时，取下期众数；否则回落全站众数(白天待开同期场景)。
-    # 不靠整份众数定号，避免过渡期先翻篇的站被多数派上期料带走。
-    if future_iss:
-        main_issue = Counter(future_iss).most_common(1)[0][0]
-    elif ok_iss:
-        main_issue = Counter(ok_iss).most_common(1)[0][0]
+    # 目标期定向：优先系统资料期指针（跨年新期不靠 wanpz 成功站反推、也不被字符串 max 带偏）；
+    # 无指针时回落：存在已翻到下期(>settled)的料取下期众数，否则全站众数。
+    if target_pure:
+        main_issue = target_pure
     else:
-        main_issue = 0
+        future_iss = [i for i in ok_iss if _comp_of(i, target_pure) > settled_comp]
+        if future_iss:
+            main_issue = Counter(future_iss).most_common(1)[0][0]
+        elif ok_iss:
+            main_issue = Counter(ok_iss).most_common(1)[0][0]
+        else:
+            main_issue = 0
 
     with ThreadPoolExecutor(max_workers=5) as ex:
         futs2 = {ex.submit(pull_bdmijg, k, main_issue): ('bd', k) for k in bd}
@@ -422,21 +454,24 @@ def main():
             time.sleep(min(5 * (rnd + 1), 20))
     results = list(by_key.values())
 
-    # 期号隔离：有料但回报期号仍属上期(<=settled)的站，不进下期快照，转为未更新；
+    # 期号隔离：有料但回报期号仍属上期(复合号<=settled)的站，不进下期快照，转为未更新；
     # 上期料不冒充下期，也不参与下期快照的合并/carry/栏目并集。原始 issue 留痕 legacyIssue。
+    # 年度感知：跨年新期 001（2027）不能用纯号 <=365 误判为旧期。
     legacy = []
     for r in results:
         if 'columns' not in r:
             continue
         i = _iss(r)
-        if settled and i is not None and i <= settled:
+        if i is None:
+            continue
+        if settled and _comp_of(i, target_pure) <= settled_comp:
             r['legacyIssue'] = i
             r['issue'] = main_issue
             r.pop('columns', None)
             r['error'] = 'not_updated'
             legacy.append(f"{r['system']}-{r['siteKey']}")
     if legacy:
-        print(f'  上期料隔离 {len(legacy)} 站（issue<={settled}，未进下期快照）')
+        print(f'  上期料隔离 {len(legacy)} 站（复合号<={settled_comp}，未进下期快照）')
 
     now = datetime.now()
     issue = main_issue or max((r.get('issue', 0) for r in results if 'columns' in r), default=0)
