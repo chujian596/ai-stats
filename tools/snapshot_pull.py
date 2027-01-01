@@ -169,6 +169,19 @@ def fetch_js(url):
         return None, "bad_json"
 
 
+def fetch_wanpz_js(host, rel, hh):
+    """先 HTTPS，失败回退 HTTP(80)。2027-01-01 跨年期 wanpz 443 边缘回源 503，后端 80 仍正常。
+    返回 (js, err, scheme)；全失败时 scheme=None。"""
+    last = None
+    for scheme in ("https", "http"):
+        url = f"{scheme}://{host}.wanpz.com/script/{rel}?v={hh}"
+        js, err = fetch_js(url)
+        if js is not None:
+            return js, err, scheme
+        last = err
+    return None, last, None
+
+
 def extract_wanpz(system, site_key, js):
     """从 temps_result js 提取当期各栏目推荐"""
     items = js.get('data') if isinstance(js, dict) else None
@@ -177,6 +190,25 @@ def extract_wanpz(system, site_key, js):
     # 只保留新澳彩(Macau)
     valid = []
     target = 0
+    def _ii(v):
+        try:
+            return int(str(v).strip().lstrip('0') or '0')
+        except (ValueError, AttributeError):
+            return None
+    # 当期锚点：cacheKey 里的 7 位复合号（年×1000+期）。跨年重置后 001 纯号小于上期 365，
+    # 不能再用 shortIssue 数值 max 定当期；复合号末三位即当期纯号。
+    # 复合号在 rule 行位于第 6 段（index5）、api 行位于第 4 段（index3）；ruleId 段位不同，勿混入。
+    def _comp_from_ck(ck):
+        parts = (ck or '').split(':')
+        for idx in (5, 3):
+            if idx < len(parts):
+                p = parts[idx]
+                if len(p) == 7 and p.isdigit():
+                    return int(p)
+        return None
+    comps = [c for c in (_comp_from_ck(it.get('cacheKey')) for it in items) if c]
+    target_comp = max(comps) if comps else 0
+    target = target_comp % 1000 if target_comp else 0
     for it in items:
         dd = it.get('data')
         if not isinstance(dd, dict) or not dd.get('data'):
@@ -191,12 +223,16 @@ def extract_wanpz(system, site_key, js):
         if not title or '获取' in title:
             continue
         rows = dd['data']
-        for r in rows:
-            si = r.get('shortIssue')
-            if isinstance(si, (int, float)) and si:
-                target = max(target, int(si))
         valid.append((it.get('widgetId'), dd.get('ruleId'), title, rows))
 
+    if target == 0:
+        mx = 0
+        for _, _, _, rows in valid:
+            for r in rows:
+                si = _ii(r.get('shortIssue'))
+                if si:
+                    mx = max(mx, si)
+        target = mx
     if not valid or target == 0:
         return None
 
@@ -206,7 +242,9 @@ def extract_wanpz(system, site_key, js):
         for r in rows:
             g = r.get('g') or {}
             issues = g.get('issues') or []
-            if r.get('shortIssue') == target or (str(target) in [str(x) for x in issues]):
+            rsi = _ii(r.get('shortIssue'))
+            iss_n = [_ii(x) for x in issues]
+            if rsi == target or target in iss_n:
                 cur = r
                 break
         if not cur:
@@ -239,8 +277,7 @@ def extract_wanpz(system, site_key, js):
 
 def pull_h2(site_key):
     hh = hourly_hash()
-    url = f"https://h2.wanpz.com/script/{site_key}/temps_result_1.js?v={hh}"
-    js, ferr = fetch_js(url)
+    js, ferr, _ = fetch_wanpz_js("h2", f"{site_key}/temps_result_1.js", hh)
     if not js:
         return {"system": "wanpz-h2", "siteKey": site_key, "error": ferr or "no_data"}
     res = extract_wanpz("wanpz-h2", site_key, js)
@@ -252,8 +289,7 @@ def pull_h2(site_key):
 
 def pull_h9(site_key):
     hh = hourly_hash()
-    url = f"https://h9.wanpz.com/script/{site_key}/temps_result_1.js?v={hh}"
-    js, ferr = fetch_js(url)
+    js, ferr, _ = fetch_wanpz_js("h9", f"{site_key}/temps_result_1.js", hh)
     if not js:
         return {"system": "wanpz-h9", "siteKey": site_key, "error": ferr or "no_data"}
     res = extract_wanpz("wanpz-h9", site_key, js)
@@ -261,7 +297,7 @@ def pull_h9(site_key):
         return {"system": "wanpz-h9", "siteKey": site_key, "error": "empty"}
     # 12460 绝杀三肖在 dynamic_1036811
     if site_key == '12460':
-        dj, _ = fetch_js(f"https://h9.wanpz.com/script/12460/dynamic_1036811_1.js?v={hh}")
+        dj, _, _ = fetch_wanpz_js("h9", "12460/dynamic_1036811_1.js", hh)
         if dj:
             txt = dj.get('html') if isinstance(dj, dict) else ''
             txt = re.sub(r'<[^>]+>', '', str(txt)).replace('\n', '')
@@ -282,8 +318,7 @@ def pull_wanpz(system, site_key):
         return pull_h2(site_key)
     host = system.replace('wanpz-', '')
     hh = hourly_hash()
-    url = f"https://{host}.wanpz.com/script/{site_key}/temps_result_1.js?v={hh}"
-    js, ferr = fetch_js(url)
+    js, ferr, _ = fetch_wanpz_js(host, f"{site_key}/temps_result_1.js", hh)
     if not js:
         return {"system": system, "siteKey": site_key, "error": ferr or "no_data"}
     res = extract_wanpz(system, site_key, js)
