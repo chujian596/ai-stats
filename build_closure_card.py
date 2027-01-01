@@ -205,7 +205,7 @@ def latest_issue():
         latest = sorted(issues)[-1][1]
     else:
         latest = 0
-    return latest, [i for _, i in sorted(issues, reverse=True)]
+    return latest, sorted({i for _, i in issues}, reverse=True)
 
 
 def consensus_block(issue, stages, files):
@@ -334,8 +334,8 @@ def period_report(issue):
 
     return {
         'period': int(issue),
-        'cohort': ('194' if int(issue) >= 327 else ('100' if int(issue) >= 325 else '77')),
-        'cohortLabel': ('194 站（100 基线 + 94 候选）' if int(issue) >= 327
+        'cohort': ('194' if (_comp(issue) >= 2027001 or int(issue) >= 327) else ('100' if int(issue) >= 325 else '77')),
+        'cohortLabel': ('194 站（100 基线 + 94 候选）' if (_comp(issue) >= 2027001 or int(issue) >= 327)
                         else ('100 站基线' if int(issue) >= 325 else '77 站基线')),
         'updatedAt': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'currentStage': stages_done[-1]['key'] if stages_done else None,
