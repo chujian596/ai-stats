@@ -13,6 +13,7 @@
 显示层只做格式化，不参与判重/结算。
 """
 from datetime import date
+import json as _json
 
 # 历史纯期号默认归属年度（2026 台账样本起点）
 DEFAULT_YEAR = 2026
@@ -82,6 +83,41 @@ def next_composite(c, now_date=None):
     if now_date.year > y:
         return now_date.year * 1000 + 1
     return c + 1
+
+
+def read_settled_from_latest(latest_path):
+    """从 draw-latest.json 的 macao 锚点读取已开奖期。
+
+    macao 条目同时带 year / draw / drawn_at，是跨年时唯一可靠的「已结算年度」锚点
+    （纯号开奖史无年度字段，跨年 max 纯号会把上年 365 误当最新）。
+
+    返回 (year, period, composite)；读不到或缺 year/draw 返回 (None, None, 0)。
+    """
+    try:
+        with open(latest_path, encoding="utf-8") as f:
+            d = _json.load(f)
+        m = d.get("macao") or {}
+        y, p = m.get("year"), m.get("draw")
+        if y and p:
+            return int(y), int(p), int(y) * 1000 + int(p)
+    except Exception:
+        pass
+    return None, None, 0
+
+
+def pure_year(pure, settled_comp, legacy_pure=()):
+    """纯号归属年度。
+
+    - 命中 legacy_pure（历史年已归档纯号集合）→ DEFAULT_YEAR；
+    - 有已结算锚点时归已结算年；
+    - 都没有 → DEFAULT_YEAR。
+    不靠当前日历年硬推断旧末年大期号。
+    """
+    if pure in legacy_pure:
+        return DEFAULT_YEAR
+    if settled_comp:
+        return settled_comp // 1000
+    return DEFAULT_YEAR
 
 
 def year_of(raw, year=None):

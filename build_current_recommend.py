@@ -305,10 +305,16 @@ def _snapshot_score(snap):
 def main():
     ledger = load_json(LEDGER_PUB) or {"periods": {}}
     now = datetime.datetime.now()
-    cur_year = now.year
+    # 已结算锚点优先 draw-latest.macao（带 year+draw，跨年可靠）；台账纯号 max 兜底。
+    _ly, _lp, settled_comp = PK.read_settled_from_latest(os.path.join(ROOT, "draw-latest.json"))
     _led_keys = list(ledger.get("periods", {}).keys())
     _comps = [PK.to_composite(k) for k in _led_keys if PK.to_composite(k)]
-    max_comp = max(_comps) if _comps else 0
+    _ledger_max = max(_comps) if _comps else 0
+    max_comp = settled_comp or _ledger_max
+    cur_year = _ly or now.year
+    # 历史归档纯号集合（台账键），用于纯号归年时排除；剔除本期已结算号。
+    _ledger_pure = [int(k) for k in _led_keys if str(k).isdigit()]
+    LEGACY_PURE = set(_ledger_pure) - {_lp}
 
     # 系统资料期指针（latest-period 短号）：跨年新期短号回到 1，需据此判纯号归属年；
     # 与快照抓取侧 snapshot_pull._comp_of 同口径。读不到则回落保守（纯号全归历史年）。
@@ -319,7 +325,7 @@ def main():
         target_pure = 0
 
     def _comp(issue):
-        """站方期号 → 年度感知复合号。复合号直解；纯号与指针短号同号归当前年，其余归历史年。"""
+        """站方期号 → 年度感知复合号。复合号直解；纯号归已结算年，历史归档号归历史年。"""
         if issue is None:
             return 0
         s = str(issue).strip()
@@ -328,9 +334,8 @@ def main():
         if len(s) >= 6:
             return PK.to_composite(s)
         pure = int(s)
-        if target_pure and pure == target_pure:
-            return cur_year * 1000 + pure
-        return PK.to_composite(pure)
+        y = cur_year if pure not in LEGACY_PURE else PK.DEFAULT_YEAR
+        return y * 1000 + pure
 
     # 收集所有待开期快照（排除 -raw 原始留档），按 issue 分组、文件名时间升序
     pending = {}

@@ -108,15 +108,15 @@ def _target_period():
     return p, y * 1000 + p
 
 
-def _comp_of(issue, target_pure):
+def _comp_of(issue, target_pure=None, cur_year=None):
     """站方纯期号 → 年度感知复合号。
 
-    与当期目标同号判当年；其余纯号（旧年末大期号 360+）默认归历史年 DEFAULT_YEAR。
-    历史 JSON 无年度字段、站方 issues 上下文不足时，不靠当前日历年硬推断旧期。
+    纯号默认归已结算/当前资料年 cur_year；cur_year 缺省回落历史年 DEFAULT_YEAR。
+    历史归档大期号不会出现在当期快照；不靠当前日历年硬推断旧末年。
     """
     if issue is None:
         return 0
-    y = date.today().year if target_pure and int(issue) == int(target_pure) else PK.DEFAULT_YEAR
+    y = cur_year or PK.DEFAULT_YEAR
     return y * 1000 + int(issue)
 
 
@@ -414,8 +414,16 @@ def main():
                 results.append({"system": meta[0], "siteKey": meta[1], "error": str(e)})
 
     from collections import Counter
-    settled = _settled_period()
-    settled_comp = PK.to_composite(settled, year=PK.DEFAULT_YEAR) if settled else 0
+    # 已结算锚点优先取 draw-latest.macao（带 year+draw，跨年可靠）；
+    # 读不到再回落开奖史纯号 max（旧年场景，保持原兜底）。
+    _ly, _lp, settled_comp = PK.read_settled_from_latest(
+        os.path.join(BASE, "ai-stats", "draw-latest.json"))
+    if not settled_comp:
+        settled = _settled_period()
+        settled_comp = PK.to_composite(settled, year=PK.DEFAULT_YEAR) if settled else 0
+        settled_year = PK.DEFAULT_YEAR
+    else:
+        settled_year = _ly
     target_pure, target_comp = _target_period()
 
     def _iss(r):
@@ -430,7 +438,7 @@ def main():
     if target_pure:
         main_issue = target_pure
     else:
-        future_iss = [i for i in ok_iss if _comp_of(i, target_pure) > settled_comp]
+        future_iss = [i for i in ok_iss if _comp_of(i, target_pure, settled_year) > settled_comp]
         if future_iss:
             main_issue = Counter(future_iss).most_common(1)[0][0]
         elif ok_iss:
@@ -499,7 +507,7 @@ def main():
         i = _iss(r)
         if i is None:
             continue
-        if settled and _comp_of(i, target_pure) <= settled_comp:
+        if settled_comp and _comp_of(i, target_pure, settled_year) <= settled_comp:
             r['legacyIssue'] = i
             r['issue'] = main_issue
             r.pop('columns', None)
