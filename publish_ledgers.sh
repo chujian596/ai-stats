@@ -25,6 +25,7 @@ python3 ../change_ledger.py || exit 1
 # 刷新改料台账 markdown 视图（八维度分组汇总）
 python3 ../build_change_report.py || exit 1
 python3 build_draws_recent.py || exit 1
+python3 build_same_day.py || exit 1
 python3 build_quality_check.py || exit 1
 # 资料闭环分段报告卡片（stats.html 08 卡；每次跑完四段任一动作后自动重建）
 python3 build_closure_card.py || exit 1
@@ -65,6 +66,7 @@ data/size-ledger.json
 data/parity-ledger.json
 data/change-ledger.json
 data/draws-recent.json
+data/draws-same-day.json
 data/periods.json
 data/six-zodiac-ledger.json
 data/seven-zodiac-ledger.json

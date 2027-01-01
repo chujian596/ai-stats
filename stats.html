@@ -502,7 +502,7 @@
 <script>
 var ZOD = ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
 var state = {
-  current:null, latest:null, periods:[], official:{}, draws:null,
+  current:null, latest:null, periods:[], official:{}, draws:null, sameDay:null,
   ratio:null, core:null, forum:null, intensityLoading:false, intensityPending:false, intensitySeq:0,
   ledgers:{}, ledgerPending:{}, closure:null, closureView:null, closureSel:null, activeTab:'now', dim:'nine',
   stationQuery:'', stationLimit:30, openSite:'', expanded:{},
@@ -511,7 +511,7 @@ var state = {
   baseLoading:false, baseFailed:false,
   forumVal:null, forumWeight:null, forumPingte:null, forumFreeze:null, forumPingteFreeze:null, forumSel:null, forumPingteSel:null, forumSeq:0,
   forumExpandAll:false, forumExpandPingte:false, historySel:null,
-  loaded:{rank:false, draws:false, dir:false, forum:false, analytics:false},
+  loaded:{rank:false, draws:false, dir:false, forum:false, analytics:false, sameDay:false},
   inflight:{},
   failed:{}
 };
@@ -973,6 +973,10 @@ function refreshRankPosCard(){
 }
 function ensureDraws(){
   return ensureData('draws', function(){ return safe(fetchJson('data/draws-recent.json',10000)).then(function(d){ state.draws=d; }); },
+    function(){ if(state.activeTab==='draws') renderDraws(); });
+}
+function ensureSameDay(){
+  return ensureData('sameDay', function(){ return safe(fetchJson('data/draws-same-day.json',10000)).then(function(d){ state.sameDay=d; }); },
     function(){ if(state.activeTab==='draws') renderDraws(); });
 }
 function ensureDir(){
@@ -1593,17 +1597,38 @@ function setHistorySel(per){
   if(el) el.scrollIntoView({block:'center'});
 }
 
+function waveCls(w){ return w==='红'?'red':(w==='蓝'?'blue':(w==='绿'?'green':'gray')); }
+function sameDayKey(){ var n=new Date(); return String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0'); }
+function sameDayDist(obj){ return Object.keys(obj||{}).map(function(k){ return k+' '+obj[k]; }).join(' · '); }
+function sameDayCard(){
+  var sd=state.sameDay, key=sameDayKey();
+  if(!sd) return '<div class="card"><div class="loading">正在读取往年今日…</div></div>';
+  var day=sd.days&&sd.days[key];
+  if(!day||!day.records||!day.records.length){
+    return '<div class="card"><div class="card-head"><div class="card-title"><span class="sec-no">00</span><h3>往年今日 · '+esc(key)+'</h3></div></div><div class="error">往年同日暂无记录。</div></div>';
+  }
+  var recs=day.records, sm=day.summary;
+  var h='<div class="card"><div class="card-head"><div class="card-title"><span class="sec-no">00</span><h3>往年今日 · '+esc(key)+'</h3></div><span class="card-note">历年 '+sm.count+' 期 · 历史统计不预测</span></div>';
+  recs.forEach(function(x){
+    var balls=x.plains.map(function(n){ return '<span class="ball gray">'+String(n).padStart(2,'0')+'</span>'; }).join('');
+    balls+='<span class="ball '+waveCls(x.specialWave)+' special">'+String(x.special).padStart(2,'0')+'</span>';
+    h+='<div class="draw-item"><div class="draw-top"><b>'+x.year+' 第'+x.issue+'期</b><span>特码 '+String(x.special).padStart(2,'0')+' · '+esc(x.specialZodiac||'')+' · '+esc(x.specialWave||'')+' · '+x.size+' · '+x.parity+' · 尾'+x.tail+'</span></div><div class="balls">'+balls+'</div></div>';
+  });
+  h+='<div class="method"><b>同日汇总：</b>波色 '+sameDayDist(sm.waves)+'；大小 '+sameDayDist(sm.size)+'；单双 '+sameDayDist(sm.parity)+'；尾数 '+sameDayDist(sm.tails)+'；特肖 '+sameDayDist(sm.zodiac)+'；特码均值 '+sm.avg+'。</div></div>';
+  return h;
+}
 function renderDraws(){
   var p=$('panel-draws'), d=state.draws;
+  var h=sameDayCard();
   if(!d || !d.periods || !d.periods.length){
-    if(state.failed.draws){ p.innerHTML='<div class="card"><div class="error">开奖记录读取失败，可能是手机网络慢或文件暂时不可用。</div><button class="retry" onclick="ensureDraws();renderDraws()">重新读取</button></div>'; return; }
-    p.innerHTML = state.loaded.draws
+    if(state.failed.draws){ h+='<div class="card"><div class="error">开奖记录读取失败，可能是手机网络慢或文件暂时不可用。</div><button class="retry" onclick="ensureDraws();renderDraws()">重新读取</button></div>'; }
+    else { h+= state.loaded.draws
       ? '<div class="card"><div class="error">还没有开奖记录。</div></div>'
-      : '<div class="card"><div class="loading">正在读取开奖记录…</div></div>';
-    return;
+      : '<div class="card"><div class="loading">正在读取开奖记录…</div></div>'; }
+    p.innerHTML=h; return;
   }
   var list=d.periods.slice().sort(function(a,b){ return b.issue-a.issue; }).slice(0,30);
-  var h='<div class="card"><div class="card-head"><div class="card-title"><span class="sec-no">01</span><h3>最近开奖</h3></div><span class="card-note">最近 '+list.length+' 期</span></div>';
+  h+='<div class="card"><div class="card-head"><div class="card-title"><span class="sec-no">01</span><h3>最近开奖</h3></div><span class="card-note">最近 '+list.length+' 期</span></div>';
   list.forEach(function(x){
     var balls=(x.numbers||[]).map(function(n){
       var wave=n.wave==='红'?'red':(n.wave==='蓝'?'blue':(n.wave==='绿'?'green':'gray'));
@@ -1952,7 +1977,7 @@ function switchTab(t){
   });
   if(t==='stations'){ ensureDir(); renderStations(); }
   if(t==='history') loadHistory();
-  if(t==='draws'){ ensureDraws(); renderDraws(); }
+  if(t==='draws'){ ensureDraws(); ensureSameDay(); renderDraws(); }
   if(t==='forum'){ ensureForum(); renderForum(); }
   renderTierBar();
 }
