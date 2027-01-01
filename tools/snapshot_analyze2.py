@@ -3,30 +3,58 @@
 """三体系快照分析（通用版）：改料检测 / 跨站共识 / 异常站 / 今日结论"""
 import json, os, re, glob, sys, shutil
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, date
 
 BASE = "/home/user/Doubao/chats/36344898080638210"
+sys.path.insert(0, os.path.join(BASE, "ai-stats"))
+import period_key as PK
+
 ZODIAC = list("鼠牛虎兔龙蛇马羊猴鸡狗猪")
+
+
+def _target_pure():
+    try:
+        d = json.load(open(os.path.join(BASE, "ai-stats", "data", "latest-period.json"), encoding="utf-8"))
+        return int(d.get("period") or 0)
+    except Exception:
+        return 0
+
+
+def _comp(issue, target_pure):
+    """站方纯期号 → 年度感知复合号；复合号直解，同号归当年，其余归历史年。"""
+    if issue is None:
+        return 0
+    s = str(issue).strip()
+    if not s.isdigit():
+        return 0
+    if len(s) >= 6:
+        return PK.to_composite(s)
+    pure = int(s)
+    y = date.today().year if target_pure and pure == target_pure else PK.DEFAULT_YEAR
+    return y * 1000 + pure
+
 
 def _best_snapshot():
     paths = [p for p in glob.glob(os.path.join(BASE, 'snapshots', 'snapshot-*.json'))
              if '-raw' not in os.path.basename(p)]
+    target_pure = _target_pure()
     cands = []
     for p in paths:
         try:
             d = json.load(open(p, encoding='utf-8'))
         except Exception:
             continue
-        issue = int(d.get('issue') or 0)
+        issue_raw = d.get('issue')
+        comp = _comp(issue_raw, target_pure)
         ok = sum(1 for v in (d.get('sites') or {}).values() if v.get('columns'))
         cols = sum(len(v.get('columns') or {}) for v in (d.get('sites') or {}).values())
-        cands.append((issue, ok, cols, str(d.get('generated_at') or ''), os.path.basename(p), p))
+        cands.append((comp, issue_raw, ok, cols, str(d.get('generated_at') or ''), os.path.basename(p), p))
     if not cands:
         return None
-    max_issue = max(x[0] for x in cands)
-    same = [x for x in cands if x[0] == max_issue]
+    max_comp = max(x[0] for x in cands)
+    same = [x for x in cands if x[0] == max_comp]
     # 覆盖率优先；同覆盖率取 generated_at 最新，避免跨午夜按 HHMM 文件名选到旧快照。
-    return max(same, key=lambda x: (x[1], x[2], x[3], x[4]))[5]
+    return max(same, key=lambda x: (x[2], x[3], x[4], x[5]))[6]
 
 
 # 默认不取“文件名最新”，取同一期覆盖最全的一份；晚班漏站时不会把下午的票数打回去。

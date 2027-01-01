@@ -20,6 +20,7 @@ import period_key as PK
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PARENT = os.path.dirname(ROOT)
 LEDGER_PUB = os.path.join(ROOT, "data", "max-zodiac-ledger.json")
+LATEST_PTR = os.path.join(ROOT, "data", "latest-period.json")
 SNAP_DIR = os.path.join(PARENT, "snapshots")
 OUT = os.path.join(ROOT, "data", "current-recommend.json")
 CHANGE_LEDGER = os.path.join(PARENT, "改料台账.json")
@@ -309,6 +310,28 @@ def main():
     _comps = [PK.to_composite(k) for k in _led_keys if PK.to_composite(k)]
     max_comp = max(_comps) if _comps else 0
 
+    # 系统资料期指针（latest-period 短号）：跨年新期短号回到 1，需据此判纯号归属年；
+    # 与快照抓取侧 snapshot_pull._comp_of 同口径。读不到则回落保守（纯号全归历史年）。
+    try:
+        _ptr = load_json(LATEST_PTR) or {}
+        target_pure = int(_ptr.get("period") or 0)
+    except Exception:
+        target_pure = 0
+
+    def _comp(issue):
+        """站方期号 → 年度感知复合号。复合号直解；纯号与指针短号同号归当前年，其余归历史年。"""
+        if issue is None:
+            return 0
+        s = str(issue).strip()
+        if not s.isdigit():
+            return 0
+        if len(s) >= 6:
+            return PK.to_composite(s)
+        pure = int(s)
+        if target_pure and pure == target_pure:
+            return cur_year * 1000 + pure
+        return PK.to_composite(pure)
+
     # 收集所有待开期快照（排除 -raw 原始留档），按 issue 分组、文件名时间升序
     pending = {}
     for sp in sorted(glob.glob(os.path.join(SNAP_DIR, "snapshot-*.json"))):
@@ -324,13 +347,13 @@ def main():
         site_issues = set()
         for v in (snap.get("sites") or {}).values():
             try:
-                si = PK.to_composite(v.get("issue"))
+                si = _comp(v.get("issue"))
                 if si > max_comp:
                     site_issues.add(si)
             except Exception:
                 pass
         if issue is not None:
-            issue = PK.to_composite(issue)
+            issue = _comp(issue)
         if issue is not None and issue > max_comp:
             pending.setdefault(issue, []).append((sp, snap))
         elif site_issues:
@@ -410,7 +433,7 @@ def main():
         for _sk, sd in merged_sites.items():
             # 站内期号隔离：混合快照里非本期(issue!=当前待开期)的上期料站不进榜
             try:
-                sd_iss = PK.to_composite(sd.get("issue"))
+                sd_iss = _comp(sd.get("issue"))
             except Exception:
                 sd_iss = None
             if sd_iss is not None and sd_iss != issue:

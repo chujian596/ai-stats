@@ -25,9 +25,32 @@ SNAPDIR = os.path.join(ROOT, 'snapshots')
 
 import sys
 sys.path.insert(0, os.path.dirname(HERE))
+import period_key as PK
 import build_current_recommend as bcr  # 复用同一套栏目口径
 import consensus_signal as cs  # 复用核心杀/单肖一致度口径
 ZOD = ['鼠', '牛', '虎', '兔', '龙', '蛇', '马', '羊', '猴', '鸡', '狗', '猪']
+
+
+def _target_pure():
+    try:
+        return int((load(os.path.join(DATA, 'latest-period.json'), {}) or {}).get('period') or 0)
+    except Exception:
+        return 0
+
+
+def _comp(issue):
+    """快照纯期号 → 年度感知复合号（同指针短号归当年，其余归历史年）。"""
+    if issue is None:
+        return 0
+    s = str(issue).strip()
+    if not s.isdigit():
+        return 0
+    if len(s) >= 6:
+        return PK.to_composite(s)
+    pure = int(s)
+    tp = _target_pure()
+    y = datetime.now().year if tp and pure == tp else PK.DEFAULT_YEAR
+    return y * 1000 + pure
 
 STAGE_DEF = [
     ('0930', '09:30 上午更新', 6.0, 10.0),
@@ -169,14 +192,20 @@ def latest_issue():
     for g in glob.glob(os.path.join(SNAPDIR, 'snapshot-*-*.json')):
         m = re.match(r'snapshot-(\d+)-\d{4}\.json$', os.path.basename(g))
         if m:
-            issues.append(int(m.group(1)))
+            issues.append((_comp(m.group(1)), int(m.group(1))))
     withdata = []
-    for i in sorted(set(issues)):
+    for comp, i in sorted(issues):
         for f in snap_inventory(i):
             if f['ok'] and f['key'] and f['key'] != 'late':
-                withdata.append(i)
+                withdata.append((comp, i))
                 break
-    return (withdata[-1] if withdata else (sorted(issues)[-1] if issues else 0)), sorted(set(issues), reverse=True)
+    if withdata:
+        latest = withdata[-1][1]
+    elif issues:
+        latest = sorted(issues)[-1][1]
+    else:
+        latest = 0
+    return latest, [i for _, i in sorted(issues, reverse=True)]
 
 
 def consensus_block(issue, stages, files):
@@ -401,9 +430,10 @@ def main():
     rep = period_report(iss)
     rep['history'] = [dict(r) for r in rows if r['period'] != iss][::-1][:12]
     rep['periods'] = rows[::-1]          # 新的在前，供页面选期
-    rep['nextPeriod'] = (iss + 1) if iss else None
+    rep['nextPeriod'] = (PK.next_composite(PK.to_composite(iss), datetime.now()) % 1000) if iss else None
     nxt = load(os.path.join(DATA, 'current-recommend.json'), {}) or {}
-    rep['nextPending'] = str(nxt.get('period')) == str(iss + 1) and not (nxt.get('sites') or [])
+    nxt_short = nxt.get('periodShort') or (PK.period_of(nxt.get('period')) if nxt.get('period') else None)
+    rep['nextPending'] = str(nxt_short) == str(rep['nextPeriod']) and not (nxt.get('sites') or [])
     dump(os.path.join(DATA, 'closure-report.json'), rep)
     print('closure-report.json：期 %s，完成 %d 段，并集 %d 站，改料 %d 条，封存 %s，开奖 %s；归档 %d 期' % (
         rep['period'], sum(1 for x in rep['stages'] if x.get('done')), rep['unionSites'],

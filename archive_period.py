@@ -7,6 +7,8 @@
 import json, os, re, sys, html, subprocess, datetime
 from concurrent.futures import ThreadPoolExecutor
 
+import period_key as PK
+
 BASE = "https://ismkog.xn--n8jaf0byahm4a2c4cybyssjl201en76e.xn--q9jyb4c:21044"
 UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15"
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
@@ -173,11 +175,14 @@ def main():
             draw_counts[di] = draw_counts.get(di, 0) + 1
 
     last_drawn = load_last_drawn_period()
-    target = last_drawn + 1 if last_drawn else None
+    # 跨年感知：已结算期复合号 → 下一期复合号（跨年自动回到新年第 1 期），不再纯号 +1 推成 366。
+    settled_comp = PK.to_composite(last_drawn, year=PK.DEFAULT_YEAR) if last_drawn else 0
+    next_comp = PK.next_composite(settled_comp, datetime.datetime.now()) if settled_comp else 0
+    target = (next_comp % 1000) if next_comp else None
 
     if target and draw_counts.get(target, 0) > 0:
         period = target
-        print(f"  当前期号: {period}（已开奖 {last_drawn} +1；论坛 {draw_counts[period]} 帖）", flush=True)
+        print(f"  当前期号: {period}（已开奖 {last_drawn} 下一期；论坛 {draw_counts[period]} 帖）", flush=True)
     elif draw_counts:
         period = max(draw_counts, key=draw_counts.get)
         if target:
