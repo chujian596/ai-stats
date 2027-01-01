@@ -10,6 +10,8 @@ from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'data')
+sys.path.insert(0, ROOT)
+import period_key as PK
 ZODIACS = list('鼠牛虎兔龙蛇马羊猴鸡狗猪')
 START = 325
 ARMS = ('equal', 'full_cap', 'dim_cap')
@@ -78,8 +80,9 @@ def build(period=None, status='PREVIEW'):
     ind = load('independence.json')
     cur = load('current-recommend.json')
     if period is None:
-        period = int(cur.get('period', 0))
-    if int(cur.get('period', 0)) != int(period):
+        period = PK.period_of(cur.get('period', 0))
+    period = int(PK.period_of(period))
+    if PK.period_of(cur.get('period', 0)) != period:
         raise RuntimeError('current-recommend period mismatch')
     rows = ind.get('sites') or []
     out_arms = {}
@@ -164,6 +167,7 @@ def actual_of(period):
 
 
 def score_one(period):
+    period = int(PK.period_of(period))
     fp = os.path.join(DATA, f'weight-freeze-{period}.json')
     if not os.path.exists(fp):
         print(f'SCORE_SKIP no freeze {period}')
@@ -270,8 +274,11 @@ def aggregate():
 
 
 def write_freeze(period, force=False, preview=False):
+    if period is not None:
+        period = int(PK.period_of(period))
     status = 'PREVIEW' if preview else 'FROZEN'
     out = build(period, status)
+    period = int(out['period'])
     prefix = 'weight-preview-' if preview else 'weight-freeze-'
     fname = prefix + str(period) + '.json'
     path = os.path.join(DATA, fname)
@@ -291,7 +298,7 @@ def write_freeze(period, force=False, preview=False):
 
 def update():
     cur = load('current-recommend.json')
-    period = int(cur.get('period', 0))
+    period = int(PK.period_of(cur.get('period', 0)))
     hh = datetime.now().hour
     mm = datetime.now().minute
     # 只在 18:00-21:29 冻结，避免白天提前锁死影子账

@@ -9,6 +9,10 @@ from statistics import pstdev
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_engine import DATA, ZODIACS, zscores, norm_entropy, rank_desc, top_set, wilson
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+import period_key as PK
+
 START = 325
 STATE_PATH = os.path.join(DATA, 'crowd-validation.json')
 
@@ -52,8 +56,9 @@ def sid(s):
 
 def compute_from_recommend(period):
     cur = load('current-recommend.json')
-    if int(cur.get('period', 0)) != int(period):
-        raise RuntimeError(f'current-recommend period={cur.get("period")} != {period}')
+    # 跨年：cur.period 为复合号（2027001），period 为纯号；按纯号归属校验
+    if PK.period_of(cur.get('period', 0)) != int(period):
+        raise RuntimeError(f'current-recommend period={cur.get("period")} pure!={period}')
     kill_counts = defaultdict(int)
     nine_counts = defaultdict(int)
     first_counts = defaultdict(int)
@@ -140,7 +145,8 @@ def compute_from_recommend(period):
 def freeze(period=None, preview=False, force=False):
     cur = load('current-recommend.json')
     if period is None:
-        period = int(cur.get('period', 0))
+        period = PK.period_of(cur.get('period', 0))
+    period = int(PK.period_of(period))  # 复合号/纯号统一取纯号，文件名与内部 period 按纯号归档
     out = compute_from_recommend(period)
     name = ('crowd-preview-' if preview else 'crowd-freeze-') + str(period) + '.json'
     path = os.path.join(DATA, name)
@@ -209,6 +215,7 @@ def score_pending(force=False):
 
 
 def score(period):
+    period = int(PK.period_of(period))
     fname = f'crowd-freeze-{period}.json'
     if not os.path.exists(os.path.join(DATA, fname)):
         print(f'SCORE_SKIP no {fname}')

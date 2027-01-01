@@ -583,6 +583,8 @@ function esc(s){
 function fmtTime(s){ return String(s||'').replace('T',' ').slice(0,16); }
 // 期号展示：优先读后端复合号拆分出的短号/标签，旧数据回退 period 原始值
 function perShort(c){ return (c && c.periodShort) ? String(c.periodShort) : String((c && c.period) || '—'); }
+// 数据文件一律按纯号命名（forum-1 / ratio-365 …）；后端复合号 2027001 取末三位纯号，旧数据回退 period
+function perFile(c){ var n=parseInt(perShort(c),10); return isNaN(n) ? String((c&&c.period)||'') : String(n); }
 function perLabel(c){ return (c && c.periodLabel) ? String(c.periodLabel) : ('第 ' + String((c && c.period) || '—') + ' 期'); }
 function seqTag(s){return (s && s.seq)?'<span class="seq-no">#'+esc(s.seq)+'</span>':'';}
 function num(n){ return Number(n||0); }
@@ -922,7 +924,7 @@ function loadBase(){
     state.current=r[0]; state.latest=r[1]||{}; state.periods=(r[2]&&r[2].periods)||[];
     state.official=r[3]||{}; state.closure=r[4]||null;
     if(!state.current) state.baseFailed=true;
-    var intensityPer=(state.current&&state.current.period)||(state.latest&&state.latest.period)||'';
+    var intensityPer=state.current?perFile(state.current):((state.latest&&state.latest.period)||'');
     if(intensityPer) loadIntensity(intensityPer);
     renderNow();
     renderTierBar();
@@ -992,7 +994,7 @@ function ensureForum(){
 
 function ensureForumPingteCurrent(){
   if(state.forumPingteFreeze) return;
-  var cur=(state.current&&state.current.period)||(state.latest&&state.latest.period)||'';
+  var cur=state.current?perFile(state.current):((state.latest&&state.latest.period)||'');
   var last=state.forumPingte?state.forumPingte.lastPeriod:null;
   function tryFetch(p){ if(!p) return Promise.resolve(null); return safe(fetchJson('data/pingte-'+p+'.json',9000)); }
   tryFetch(cur).then(function(pt){
@@ -1046,7 +1048,7 @@ function loadIntensity(per){
   });
 }
 function retryIntensity(){
-  var per=(state.current&&state.current.period)||(state.latest&&state.latest.period)||'';
+  var per=state.current?perFile(state.current):((state.latest&&state.latest.period)||'');
   if(per) loadIntensity(per);
 }
 function intensitySection(per){
@@ -1138,7 +1140,7 @@ function renderNow(){
   setTimeout(hydrateCrowd,0);
     return;
   }
-  var per=cur.period|| (state.latest&&state.latest.period) || '';
+  var per=perFile(cur)|| (state.latest&&state.latest.period) || '';
   var perS=perShort(cur), perL=perLabel(cur);
   var st=statusOf(per);
   if(state.failed.official){ st={label:'开奖记录读取失败', detail:'上期特码/生肖没读下来，点下方重试', cls:'pending'}; }
@@ -1670,7 +1672,7 @@ function renderForum(){
 
 function ensureForumFreeze(){
   if(state.forumFreeze) return;
-  var cur=(state.current&&state.current.period)||(state.latest&&state.latest.period)||'';
+  var cur=state.current?perFile(state.current):((state.latest&&state.latest.period)||'');
   var last=state.forumVal?state.forumVal.lastPeriod:null;
   var seq=++state.forumSeq;
   function tryFetch(p){ if(!p) return Promise.resolve(null); return safe(fetchJson('data/crowd-freeze-'+p+'.json',9000)); }
@@ -1694,7 +1696,7 @@ function forumVerdict(v,per){
   line+='<span class="'+(ok(b3)?'ok':'weak')+'">避3 排除最稳 '+fPct(b3.rate)+'</span>（基线 75%）；';
   line+='<span class="'+(ok(t3)?'ok':'weak')+'">前3 推荐 '+fPct(t3.rate)+'</span>（基线 25%）；';
   line+='<span class="'+(ok(t1)?'ok':'weak')+'">首推 '+fPct(t1.rate)+' 偏弱</span>。';
-  var curPer=(state.current&&state.current.period)||(state.latest&&state.latest.period)||'';
+  var curPer=state.current?perFile(state.current):((state.latest&&state.latest.period)||'');
   var pend=(state.forumFreeze && !state.forumFreeze.fallback)?'冻结':'待冻结';
   line+='<br>本期 <b>第 '+esc(curPer)+' 期</b><span class="pending-tag">'+pend+'</span>，共识见下方本期生肖榜；命中率归汇总榜看。';
   return '<section class="card"><div class="card-head"><div class="card-title"><span class="sec-no">01</span><h3>一句话结论</h3></div><span class="card-note">样本 '+n+' 期 · '+statusLabel(v.status)+'</span></div>'
@@ -1726,7 +1728,7 @@ function forumCards3(v,per){
 function forumCurrent(v){
   var fz=state.forumFreeze;
   var per=v.perPeriod||[];
-  var curPer=(state.current&&state.current.period)||(state.latest&&state.latest.period)||'';
+  var curPer=state.current?perFile(state.current):((state.latest&&state.latest.period)||'');
   var sc=fz?(per.find(function(x){return x.period===fz.period;})||null):(per[per.length-1]||{});
   var crowd=fz?fz.fz.crowdScore:(sc.crowdScore||{});
   var counts=fz?fz.fz.counts:null;
