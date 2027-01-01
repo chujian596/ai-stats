@@ -12,9 +12,10 @@
 
 产出: data/current-recommend.json（供 nine-zodiac.html 待开期推荐视图读取）
 """
-import json, os, re, glob, copy, sys
+import json, os, re, glob, copy, sys, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from json_safe import load_json_safe, atomic_write_json
+import period_key as PK
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PARENT = os.path.dirname(ROOT)
@@ -302,8 +303,11 @@ def _snapshot_score(snap):
 
 def main():
     ledger = load_json(LEDGER_PUB) or {"periods": {}}
-    issues = [int(i) for i in ledger.get("periods", {}).keys() if str(i).isdigit()]
-    max_issue = max(issues) if issues else 0
+    now = datetime.datetime.now()
+    cur_year = now.year
+    _led_keys = list(ledger.get("periods", {}).keys())
+    _comps = [PK.to_composite(k) for k in _led_keys if PK.to_composite(k)]
+    max_comp = max(_comps) if _comps else 0
 
     # 收集所有待开期快照（排除 -raw 原始留档），按 issue 分组、文件名时间升序
     pending = {}
@@ -315,22 +319,19 @@ def main():
         except Exception:
             continue
         issue = snap.get("issue")
-        # 混合快照兜底：顶层期号被众数归为上期时，扫描站内已翻下期(>max_issue)的站，
+        # 混合快照兜底：顶层期号被众数归为上期时，扫描站内已翻下期(>max_comp)的站，
         # 按站内 issue 归入对应下期 pending；站点遍历处再按站内 issue 过滤非本期料。
         site_issues = set()
         for v in (snap.get("sites") or {}).values():
             try:
-                si = int(v.get("issue"))
-                if si > max_issue:
+                si = PK.to_composite(v.get("issue"))
+                if si > max_comp:
                     site_issues.add(si)
             except Exception:
                 pass
         if issue is not None:
-            try:
-                issue = int(issue)
-            except Exception:
-                issue = None
-        if issue is not None and issue > max_issue:
+            issue = PK.to_composite(issue)
+        if issue is not None and issue > max_comp:
             pending.setdefault(issue, []).append((sp, snap))
         elif site_issues:
             for si in site_issues:
@@ -341,8 +342,13 @@ def main():
         pending[_issue].sort(key=lambda x: (str(x[1].get("generated_at") or ""), os.path.basename(x[0])))
 
     if not pending:
+        next_per = PK.next_composite(max_comp, now)
+        next_label = PK.fmt_label(next_per) if next_per else ""
+        next_short = PK.fmt_short(next_per) if next_per else ""
         out = {
-            "period": max_issue + 1,
+            "period": next_per,
+            "periodShort": next_short,
+            "periodLabel": next_label,
             "status": "empty",
             "updatedAt": None,
             "source": None,
@@ -404,7 +410,7 @@ def main():
         for _sk, sd in merged_sites.items():
             # 站内期号隔离：混合快照里非本期(issue!=当前待开期)的上期料站不进榜
             try:
-                sd_iss = int(sd.get("issue"))
+                sd_iss = PK.to_composite(sd.get("issue"))
             except Exception:
                 sd_iss = None
             if sd_iss is not None and sd_iss != issue:
@@ -561,6 +567,8 @@ def main():
 
         out = {
             "period": issue,
+            "periodShort": PK.fmt_short(issue),
+            "periodLabel": PK.fmt_label(issue),
             "status": "pending",
             "updatedAt": snap.get("generated_at"),
             "source": os.path.basename(sp),

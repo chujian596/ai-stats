@@ -65,6 +65,25 @@ def to_composite(raw, year=None):
     return c if c is not None else 0
 
 
+def next_composite(c, now_date=None):
+    """推算已结算最大期 c 的下一期复合号。
+
+    c: 复合号 int（to_composite 结果）。now_date 为空取当前日期。
+    跨年判定按日历年份：now 年份 > 已结算年份 → 新年第 1 期（next.year*1000+1）；
+    同年 → 次年内递增（c+1）。不假设每年固定期数（不靠 p=年末值判断跨年）。
+    """
+    if not c:
+        return None
+    y, p = c // 1000, c % 1000
+    if now_date is None:
+        now_date = date.today()
+    elif hasattr(now_date, "year"):
+        now_date = now_date.date() if hasattr(now_date, "date") else now_date
+    if now_date.year > y:
+        return now_date.year * 1000 + 1
+    return c + 1
+
+
 def year_of(raw, year=None):
     r = split(raw, year)
     return r[0] if r else None
