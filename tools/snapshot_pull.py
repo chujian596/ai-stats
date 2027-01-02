@@ -206,9 +206,16 @@ def extract_wanpz(system, site_key, js):
                 if len(p) == 7 and p.isdigit():
                     return int(p)
         return None
-    comps = [c for c in (_comp_from_ck(it.get('cacheKey')) for it in items) if c]
-    target_comp = max(comps) if comps else 0
-    target = target_comp % 1000 if target_comp else 0
+    def _comp_from_issue(v):
+        if v is None:
+            return None
+        s = str(v).strip()
+        if s.isdigit() and len(s) >= 6:  # 7 位复合号，如 2027002
+            return int(s)
+        return None
+
+    row_comps = []
+    ck_comps = [c for c in (_comp_from_ck(it.get('cacheKey')) for it in items) if c]
     for it in items:
         dd = it.get('data')
         if not isinstance(dd, dict) or not dd.get('data'):
@@ -224,6 +231,14 @@ def extract_wanpz(system, site_key, js):
             continue
         rows = dd['data']
         valid.append((it.get('widgetId'), dd.get('ruleId'), title, rows))
+        for r in rows:
+            ci = _comp_from_issue(r.get('issue'))
+            if ci:
+                row_comps.append(ci)
+
+    comps = ck_comps + row_comps
+    target_comp = max(comps) if comps else 0
+    target = target_comp % 1000 if target_comp else 0
 
     if target == 0:
         mx = 0
@@ -244,7 +259,8 @@ def extract_wanpz(system, site_key, js):
             issues = g.get('issues') or []
             rsi = _ii(r.get('shortIssue'))
             iss_n = [_ii(x) for x in issues]
-            if rsi == target or target in iss_n:
+            ri = _comp_from_issue(r.get('issue'))
+            if ri == target_comp or rsi == target or target in iss_n:
                 cur = r
                 break
         if not cur:

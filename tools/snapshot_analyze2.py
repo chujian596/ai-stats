@@ -82,8 +82,16 @@ if os.path.basename(snap_path) != os.path.basename(base_path) and not os.path.ex
 
 # ---------- 1. 改料检测 ----------
 changes = []
+_target_p = _target_pure()
+_cur_comp = _comp(issue, _target_p)
+def _same_period(p):
+    try:
+        d0 = json.load(open(p, encoding='utf-8'))
+    except Exception:
+        return False
+    return d0.get('generated_at', '')[:10] == today and _comp(d0.get('issue'), _target_p) == _cur_comp
 prev_candidates = [p for p in glob.glob(os.path.join(BASE, 'snapshots', 'snapshot-*.json'))
-                   if os.path.basename(p) != os.path.basename(snap_path) and json.load(open(p, encoding='utf-8')).get('generated_at', '')[:10] == today]
+                   if os.path.basename(p) != os.path.basename(snap_path) and _same_period(p)]
 if os.path.exists(base_path) and os.path.basename(base_path) != os.path.basename(snap_path):
     prev_candidates.append(base_path)
 changes_source = None

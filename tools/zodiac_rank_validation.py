@@ -219,11 +219,13 @@ def main():
             if s['direction'] == 'recommend':
                 for fld, name in [('top1', 'Top1命中'), ('top3', 'Top3命中'), ('bottom3Avoid', 'Bottom3规避')]:
                     x = w[fld]
-                    print(f"     {name}: {x['hits']}/{x['n']} = {x['rate']*100:.1f}% 基线 {x['baseline']*100:.1f}% CI {x['ci']}")
+                    rv = f"{x['rate']*100:.1f}%" if x['rate'] is not None else "待定"
+                    print(f"     {name}: {x['hits']}/{x['n']} = {rv} 基线 {x['baseline']*100:.1f}% CI {x['ci']}")
             else:
                 for fld, name in [('top3Avoid', '躲开被杀最多三肖'), ('top1Avoid', '躲开被杀最多一肖'), ('bottom3Hit', '开在被杀最少三肖')]:
                     x = w[fld]
-                    print(f"     {name}: {x['hits']}/{x['n']} = {x['rate']*100:.1f}% 基线 {x['baseline']*100:.1f}% CI {x['ci']}")
+                    rv = f"{x['rate']*100:.1f}%" if x['rate'] is not None else "待定"
+                    print(f"     {name}: {x['hits']}/{x['n']} = {rv} 基线 {x['baseline']*100:.1f}% CI {x['ci']}")
             sl = w['stationLevel']
             print(f"     站次口径: {sl['hit']}/{sl['sites']} = {sl['rate']*100 if sl['rate'] is not None else 0:.1f}% 站次基线 {s['stationBaseline']*100:.1f}%")
 
