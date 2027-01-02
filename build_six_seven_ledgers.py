@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent
 PARENT = ROOT.parent
 SNAP_DIR = PARENT / "snapshots"
 DRAW_LATEST = ROOT / "draw-latest.json"
-HISTORY = PARENT / "official-history.json"
+HISTORY = ROOT / "official-history.json"  # 权威开奖库（带 year/drawnOn）；根目录旧库为残留，勿用
 Z = "鼠牛虎兔龙蛇马羊猴鸡狗猪"
 Z12 = ["马", "蛇", "龙", "兔", "虎", "牛", "鼠", "猪", "狗", "鸡", "猴", "羊"]
 
@@ -170,9 +170,16 @@ def snapshot_pick(snap, n):
     return out
 
 
+def _pure_issue(issue):
+    """复合号 2027001 -> 纯期号 1（快照文件名口径）；纯号原样返回。"""
+    r = PK.split(issue)
+    return r[1] if r else int(str(issue))
+
+
 def find_snapshots(issue):
     """同期快照按 generated_at 真实时间排序；剔除残缺/跨午夜旧版；开奖后快照不参与入账。"""
-    fs = [f for f in glob.glob(str(SNAP_DIR / f"snapshot-{issue}-*.json"))
+    short = _pure_issue(issue)
+    fs = [f for f in glob.glob(str(SNAP_DIR / f"snapshot-{short}-*.json"))
           if "-raw" not in os.path.basename(f) and "raw77" not in os.path.basename(f)]
     dl = deadline_for(issue)
     loaded = []
@@ -252,10 +259,26 @@ def main():
     if args:
         issues = [args[0]]
     else:
-        issues = [k for k in hist_all if find_snapshots(k)[0]]
+        # 与 kill3 口径一致：从快照文件名反推纯期号集合，再按开奖记录取数；
+        # 不从开奖库键直接 glob 快照（复合号/纯号与快照文件名不一致，跨年锚不到快照）。
+        issues = sorted({int(Path(p).name.split('-')[1])
+                          for p in glob.glob(str(SNAP_DIR / "snapshot-*.json"))
+                          if Path(p).name.split('-')[1].isdigit()})
 
     for issue in sorted(issues, key=int):
-        hist = PK.hist_rec(hist_all, issue, datetime.date.today().year)   # 跨年：不读上年同号期
+        early_path, _ = find_snapshots(issue)
+        if not early_path:
+            continue
+        # 跨年撞号：2026 纯号 1 与 2027 复合 2027001 同 p=1，必须按快照时间所属年份过滤，
+        # 否则纯号优先会误取上年同号期。
+        year = None
+        try:
+            ga = load_snapshot(early_path).get("generated_at") or ""
+            if ga[:4].isdigit():
+                year = int(ga[:4])
+        except Exception:
+            pass
+        hist = PK.hist_rec(hist_all, issue, year)
         if not hist:
             print(f"  {issue}期: 历史缺失，跳过")
             continue
