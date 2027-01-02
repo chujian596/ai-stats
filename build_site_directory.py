@@ -32,14 +32,27 @@ def system_of(path):
 
 
 def cohort_of(first_seen, locked, status):
-    """站点批次：legacy=316-324 锁定基线；325=上一轮新增；其余按纳入期号；empty=空站。"""
+    """站点批次：legacy=316-324 锁定基线；325=上一轮新增；added=327 起候选；empty=空站。
+    first_seen 为年度感知复合号（year*1000+short），拆短号判批次；兼容旧纯号。"""
     if status == "empty":
         return "empty"
+    short = None
+    if isinstance(first_seen, int):
+        short = first_seen % 1000 if first_seen >= 2026000 else first_seen
+    elif first_seen not in (None, ""):
+        try:
+            short = int(str(first_seen))
+        except ValueError:
+            short = None
+    if short is not None:
+        if short <= 324:
+            return "legacy"
+        if short == 325:
+            return "325"
+        return "added"
     if locked:
         return "legacy"
-    if first_seen in (325, "325"):
-        return "325"
-    return str(first_seen) if first_seen else "unknown"
+    return "unknown"
 
 
 def host_of(system):
